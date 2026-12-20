@@ -34,7 +34,12 @@ import { isQuotaError } from 'gtfs-zone-web-common/util/storage';
 import Papa from 'papaparse';
 import { CONFIG } from '../config';
 import { MEMORY_MESSAGE, QUOTA_MESSAGE } from './quota';
-import type { FeedPatch, FeedPatchRecord, PatchRename } from '../types/patch';
+import type {
+  FeedPatch,
+  FeedPatchRecord,
+  FilePatch,
+  PatchRename,
+} from '../types/patch';
 import { applyPatch, applyPatches, rowByKey } from './patch-apply';
 import { patchTargets, touchedKeys, type TouchedKeys } from './patch-build';
 import { FeedValidator, type ValidateStep } from './feed-validate';
@@ -1318,13 +1323,20 @@ export function feedWorkerApi(
     /** Drop a running export. */
     exportCancel: (): void => exporter.cancel(),
 
-    /** Replace (or with null remove) a non-table entry, as a patch. */
-    editFile: async (name: string, text: string | null): Promise<Versions> => {
+    /**
+     * Replace (or with null remove) a non-table entry, as a patch. Returns
+     * the patch, or null when the text was already there.
+     */
+    editFile: async (
+      name: string,
+      text: string | null
+    ): Promise<{ versions: Versions; patch: FilePatch | null }> => {
       const before = decode(ctx.store().file(name));
       if (before === text) {
-        return versions();
+        return { versions: versions(), patch: null };
       }
-      return edit({ op: 'file', name, before, after: text });
+      const patch: FilePatch = { op: 'file', name, before, after: text };
+      return { versions: await edit(patch), patch };
     },
   };
 }

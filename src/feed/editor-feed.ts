@@ -720,21 +720,26 @@ export class EditorFeed {
   /** Replace (or with null remove) a non-table entry, as one undo step. */
   async editFile(name: string, text: string | null): Promise<void> {
     const client = this.requireClient();
-    const before = this.currentVersions.current;
-    const versions = await client
+    const { versions, patch } = await client
       .call('editFile', name, text)
       .catch((err: unknown) => {
         reportIfQuota(err);
         throw err;
       });
-    if (this.client !== client || versions.current === before) {
+    if (this.client !== client || !patch) {
       return;
     }
     if (MIRRORED_FILES.includes(name)) {
       this.setFile(name, text);
     }
     this.currentVersions = versions;
-    this.emitEdit({ kind: 'change', versions, tables: [], files: [name] });
+    this.emitEdit({
+      kind: 'change',
+      versions,
+      tables: [],
+      files: [name],
+      patch,
+    });
   }
 
   async undo(): Promise<void> {
