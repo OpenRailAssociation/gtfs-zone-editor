@@ -761,6 +761,37 @@ export function feedWorkerApi(
     }
   };
 
+  /**
+   * Save `next`, whose `compare` differs from the current one, and drop the
+   * open reference and its diff. The old compare file goes only after the
+   * state stops naming it, so a failed save leaves both files for the sweep.
+   */
+  const swapReference = async (next: FeedState): Promise<void> => {
+    const prev = requireState().compare?.name ?? null;
+    const log = await getLog();
+    if (!log.persistent) {
+      throw new Error(
+        '[FeedWorker] no reference files in a session without storage'
+      );
+    }
+    diff = null;
+    reference.close();
+    try {
+      await log.saveState(next);
+    } catch (err) {
+      throw quotaAware(err);
+    }
+    state = next;
+    if (prev && !feedFiles(next).includes(prev)) {
+      try {
+        await deleteBaseFile(prev);
+        console.log(`[FeedWorker] deleted the previous compare file ${prev}`);
+      } catch (e) {
+        console.warn(`[FeedWorker] could not remove ${prev}`, e);
+      }
+    }
+  };
+
   /** Remove OPFS files no stored feed keeps as base or reference. */
   const sweep = async (): Promise<void> => {
     try {
@@ -846,6 +877,7 @@ export function feedWorkerApi(
         baseBytes: 0,
         referenceName: baseName,
         referenceBytes: 0,
+        compare: null,
         label,
         anchorVersion: 0,
         currentVersion: 0,
@@ -1036,15 +1068,13 @@ export function feedWorkerApi(
           '[FeedWorker] no reference file: this session saves nothing, so there is no import to compare with'
         );
       }
+      const name = s.compare?.name ?? s.referenceName;
       try {
-        const ref = await reference.open(s.referenceName);
+        const ref = await reference.open(name);
         diff ??= FeedDiff.compute(ref, ctx.store());
         return ref.counts();
       } catch (err) {
-        console.error(
-          `[FeedWorker] could not open the reference ${s.referenceName}`,
-          err
-        );
+        console.error(`[FeedWorker] could not open the reference ${name}`, err);
         // The store may have loaded before the diff failed; keep neither.
         diff = null;
         reference.close();
@@ -1059,6 +1089,38 @@ export function feedWorkerApi(
     closeReference: (): void => {
       diff = null;
       reference.close();
+    },
+
+    /**
+     * Compare with reference file `name` (already written to OPFS, `bytes`
+     * long) instead of the current one. Closes the open reference and drops
+     * the diff; `openReference` loads the new one. The previous compare file
+     * is deleted once the state names the new one; the import's reference
+     * file never is. Edits, undo and the base are untouched.
+     */
+    setReference: async (
+      name: string,
+      label: string,
+      bytes: number
+    ): Promise<void> => {
+      const s = requireState();
+      if (!name || name === s.referenceName || name === s.baseName) {
+        throw new Error(
+          `[FeedWorker] ${name || '(none)'} cannot be the compare file: it is the feed's base or import reference`
+        );
+      }
+      await swapReference({ ...s, compare: { name, label, bytes } });
+      console.log(`[FeedWorker] comparing with ${label} (${name})`);
+    },
+
+    /** Compare with the import again, deleting the compare file. */
+    clearReference: async (): Promise<void> => {
+      if (!requireState().compare) {
+        console.log('[FeedWorker] already comparing with the import');
+        return;
+      }
+      await swapReference({ ...requireState(), compare: null });
+      console.log('[FeedWorker] comparing with the import');
     },
 
     /** Per table: added, removed and changed rows, and formatting-only changes. */

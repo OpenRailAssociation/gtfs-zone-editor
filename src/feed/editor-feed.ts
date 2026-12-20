@@ -593,6 +593,52 @@ export class EditorFeed {
     }
   }
 
+  /** Label of the reference compared with; null when it is the import. */
+  get referenceLabel(): string | null {
+    return this.feedState?.compare?.label ?? null;
+  }
+
+  /**
+   * Compare with reference file `name` instead (see `setReference`). Drops
+   * the open reference and diff; call `openReference` to load the new one.
+   */
+  async setReference(
+    name: string,
+    label: string,
+    bytes: number
+  ): Promise<void> {
+    const client = this.requireClient();
+    await client
+      .call('setReference', name, label, bytes)
+      .catch((err: unknown) => {
+        reportIfQuota(err);
+        throw err;
+      });
+    if (this.client === client) {
+      this.requireState().compare = { name, label, bytes };
+      this.referenceLoaded = false;
+      console.log(`[EditorFeed] comparing with ${label}`);
+    }
+  }
+
+  /** Compare with the import again (see `clearReference`). */
+  async clearReference(): Promise<void> {
+    const client = this.requireClient();
+    if (!this.requireState().compare) {
+      console.log('[EditorFeed] already comparing with the import');
+      return;
+    }
+    await client.call('clearReference').catch((err: unknown) => {
+      reportIfQuota(err);
+      throw err;
+    });
+    if (this.client === client) {
+      this.requireState().compare = null;
+      this.referenceLoaded = false;
+      console.log('[EditorFeed] comparing with the import');
+    }
+  }
+
   /** Per table counts of the diff against the reference (see `diffSummary`). */
   diffSummary(): Promise<Record<string, DiffCounts>> {
     return this.requireClient().call('diffSummary');

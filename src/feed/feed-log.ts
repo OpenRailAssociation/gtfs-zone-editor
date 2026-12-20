@@ -37,6 +37,12 @@ export interface FeedState {
   referenceName: string;
   /** Size of the reference file in bytes; 0 in session mode. */
   referenceBytes: number;
+  /**
+   * The reference the user picked to compare with instead of the import:
+   * its OPFS file, display label and size. Null compares with
+   * `referenceName`. The file is the feed's own and is deleted with it.
+   */
+  compare: { name: string; label: string; bytes: number } | null;
   label: string;
   /** The version the base plus the bridge represents. */
   anchorVersion: number;
@@ -64,18 +70,21 @@ export function hasEdits(state: FeedState): boolean {
   return state.headVersion > 0 || state.bridgeLength > 0;
 }
 
-/** Bytes of the feed's OPFS files, counting the reference once. */
+/** Bytes of the feed's OPFS files, counting each file once. */
 export function storedBytes(state: FeedState): number {
   const ref =
     state.referenceName && state.referenceName !== state.baseName
       ? state.referenceBytes
       : 0;
-  return state.baseBytes + ref;
+  const compare = state.compare ? state.compare.bytes : 0;
+  return state.baseBytes + ref + compare;
 }
 
-/** OPFS files the feed keeps: its base and its reference. */
+/** OPFS files the feed keeps: its base, its reference and its compare file. */
 export function feedFiles(state: FeedState): string[] {
-  return [...new Set([state.baseName, state.referenceName])].filter(Boolean);
+  return [
+    ...new Set([state.baseName, state.referenceName, state.compare?.name]),
+  ].filter((name): name is string => Boolean(name));
 }
 
 /** One feed's log. */
