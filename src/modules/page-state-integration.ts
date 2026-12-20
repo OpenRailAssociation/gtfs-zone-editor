@@ -9,6 +9,7 @@ import { PageStateManager, initPageStateManager } from './page-state-manager';
 import { buildBreadcrumbs } from './breadcrumbs';
 import type { EditorFeed } from '../feed/editor-feed';
 import { getZoneFeature } from './zone-store';
+import { diffInParams } from '../utils/diff-mode';
 
 /**
  * Initialize the page state system with GTFS integration
@@ -49,7 +50,11 @@ export function initializePageStateWithGTFS(
       case 'location_group':
         return feed.byKey('location_groups', state.location_group_id) !== null;
       case 'shape':
+        // With diff mode asked for, the shape may be one only the reference
+        // has. The reference opens after this check, so the shape page waits
+        // for it and shows the removed page or not found.
         return (
+          diffInParams(new URLSearchParams(pageStateManager.getFeedParams())) ||
           (await feed.findOne('shapes', 'shape_id', state.shape_id)) !== null
         );
       default:

@@ -245,9 +245,13 @@ export class ShapeViewController {
         );
         return renderRemovedEntity('shapes', shape_id);
       }
+      // The slot redraws the page once diff mode comes on, so a reload on
+      // a removed shape's URL lands on its removed page.
       return `
-        <div class="alert alert-error m-4">
-          <span>${t('view.shapeNotFound')}</span>
+        <div data-diff-slot>
+          <div class="alert alert-error m-4">
+            <span>${t('view.shapeNotFound')}</span>
+          </div>
         </div>
       `;
     }
