@@ -94,12 +94,17 @@ import {
   tableDiffCounts,
   type FieldDiff,
 } from './page-diff';
-import { diffDot, diffOldValueHtml } from '../utils/diff-field';
+import {
+  diffDot,
+  diffOldValueHtml,
+  diffRowRevertButton,
+} from '../utils/diff-field';
 import {
   diffRowKey,
   ghostRows,
   matchDiffKeys,
   removedDiffKeys,
+  tableRowRevert,
 } from '../utils/diff-table';
 import {
   absorbRemovedRows,
@@ -558,19 +563,19 @@ const LIST_CELL_MAX = 8;
  * marks are never capped away, so an added or removed one always shows.
  */
 function renderListValues(
-  members: { label: string; diff?: MemberDiff }[]
+  members: { label: string; diff?: MemberDiff; restore?: string }[]
 ): string {
   if (members.length === 0) {
     return '-';
   }
   let plain = 0;
   const lines: string[] = [];
-  for (const { label, diff } of members) {
+  for (const { label, diff, restore } of members) {
     if (diff === 'added') {
       lines.push(`${diffDot('added', false)} ${escapeHtml(label)}`);
     } else if (diff === 'removed') {
       lines.push(
-        `${diffDot('removed', false)} <span class="line-through opacity-60">${escapeHtml(label)}</span>`
+        `${diffDot('removed', false)} <span class="line-through opacity-60">${escapeHtml(label)}</span>${restore ?? ''}`
       );
     } else if (plain++ < LIST_CELL_MAX) {
       lines.push(escapeHtml(label));
@@ -603,6 +608,8 @@ interface ListCellDiff {
    * the group took in, and the reference side of its changed rows.
    */
   references: Record<string, string>[];
+  /** The removed entry holding a struck member's value, to restore it from. */
+  restoreKey: (field: string, value: string) => string | null;
 }
 
 /**
@@ -630,7 +637,7 @@ function renderListCell(
     diff ? diff.references.map(raw) : []
   );
   const seen = new Set<string>();
-  const labelled: { label: string; diff: MemberDiff }[] = [];
+  const labelled: { label: string; diff: MemberDiff; restore?: string }[] = [];
   for (const member of members) {
     const row = group.rows.find((r) => raw(r) === member.value) ?? {
       ...group.rows[0],
@@ -641,7 +648,22 @@ function renderListCell(
       continue;
     }
     seen.add(text);
-    labelled.push({ label: text, diff: member.diff });
+    const restoreKey =
+      diff && member.diff === 'removed'
+        ? diff.restoreKey(field, member.value)
+        : null;
+    labelled.push({
+      label: text,
+      diff: member.diff,
+      ...(restoreKey !== null && {
+        restore: diffRowRevertButton(
+          specStoreName(config.tableName),
+          restoreKey,
+          'restore',
+          { title: t('diff.restoreMember', { value: text }) }
+        ),
+      }),
+    });
   }
   return `<td class="align-middle p-1">
     ${renderPickerTrigger({
@@ -700,6 +722,8 @@ interface TableDiff {
   keys: Map<Record<string, unknown>, string>;
   /** Reference rows of removed entries, shown struck after the live rows. */
   ghosts: Record<string, string>[];
+  /** The entry key of each ghost row. */
+  ghostKeys: Map<Record<string, string>, string>;
   addedColumns: string[];
   removedColumns: string[];
 }
@@ -729,10 +753,17 @@ async function loadTableDiff(
   });
   const removed = removedDiffKeys(entries);
   await loadDiff(store, [...keys.values(), ...removed]);
+  const ghostKeys = new Map<Record<string, string>, string>();
   const ghosts = ghostRows(
     removed.flatMap((key) => {
       const entity = entityDiff(store, key);
-      return entity && 'reference' in entity ? [entity] : [];
+      if (entity && 'reference' in entity) {
+        if (entity.reference) {
+          ghostKeys.set(entity.reference, key);
+        }
+        return [entity];
+      }
+      return [];
     }),
     config.diffRemovedFilter,
     config.fixedValues
@@ -741,6 +772,7 @@ async function loadTableDiff(
     store,
     keys,
     ghosts,
+    ghostKeys,
     addedColumns: counts.addedColumns,
     removedColumns: counts.removedColumns,
   };
@@ -815,7 +847,8 @@ function renderGhostRow(
   config: EditableTableConfig,
   fields: string[],
   ref: Record<string, string>,
-  labels: Map<string, Map<string, string>>
+  labels: Map<string, Map<string, string>>,
+  key: string | undefined
 ): string {
   const cells = fields
     .map((field, i) => {
@@ -836,7 +869,11 @@ function renderGhostRow(
     })
     .join('');
   const joinCells = (config.joinColumns ?? []).map(() => '<td></td>').join('');
-  return `<tr data-diff-removed>${cells}${joinCells}<td></td></tr>`;
+  const restore =
+    key === undefined
+      ? ''
+      : diffRowRevertButton(specStoreName(config.tableName), key, 'restore');
+  return `<tr data-diff-removed>${cells}${joinCells}<td class="align-middle w-8">${restore}</td></tr>`;
 }
 
 function renderCell(
@@ -1016,6 +1053,12 @@ export async function renderEditableTable(
       const listDiff: ListCellDiff | null = diff
         ? {
             kindOf: (r) => entityOf(r)?.kind ?? null,
+            restoreKey: (field, value) => {
+              const ref = (absorbed[groupIndex] ?? []).find(
+                (a) => (a[field] ?? '') === value
+              );
+              return (ref && diff.ghostKeys.get(ref)) ?? null;
+            },
             references: [
               ...(absorbed[groupIndex] ?? []),
               ...groupEntities.flatMap((e) =>
@@ -1084,17 +1127,32 @@ export async function renderEditableTable(
           renderJoinCell(config, column, i, row, key, groupAdded)
         )
         .join('');
+      const rowRevert = diff
+        ? tableRowRevert(
+            group.rows.map((r, i) => {
+              const k = diff.keys.get(r);
+              const e = groupEntities[i];
+              return k && e ? { key: k, kind: e.kind } : null;
+            })
+          )
+        : null;
+      const revertHtml =
+        diff && rowRevert
+          ? diffRowRevertButton(diff.store, rowRevert.key, rowRevert.action)
+          : '';
       const deleteTitle =
         group.rows.length > 1
           ? t('table.deleteRows', { count: group.rows.length })
           : t('table.deleteRow');
-      return `<tr data-et-row="${escapeHtml(key)}" data-et="${escapeHtml(config.instanceId)}">${cells}${joinCells}<td class="align-middle w-8">
+      return `<tr data-et-row="${escapeHtml(key)}" data-et="${escapeHtml(config.instanceId)}">${cells}${joinCells}<td class="align-middle w-8 whitespace-nowrap">${revertHtml}
         <button class="editable-table-delete btn btn-xs btn-ghost text-error" data-et="${escapeHtml(config.instanceId)}" data-key="${escapeHtml(key)}" title="${escapeHtml(deleteTitle)}">${renderTrashIcon('h-3.5 w-3.5')}</button>
       </td></tr>`;
     })
     .join('');
   const ghostHtml = ghosts
-    .map((ref) => renderGhostRow(config, fields, ref, labels))
+    .map((ref) =>
+      renderGhostRow(config, fields, ref, labels, diff?.ghostKeys.get(ref))
+    )
     .join('');
 
   const emptyHtml =

@@ -48,8 +48,8 @@ export function installDiffRevert(deps: DiffRevertDeps): void {
       if (button.hasAttribute('disabled')) {
         return;
       }
-      const { table, key, fields } = button.dataset;
-      // data-diff-whole: the whole entry, with no fields named.
+      const { table, key, fields, rows } = button.dataset;
+      // data-diff-whole: the whole entry (or its `rows`), with no fields named.
       const whole = button.hasAttribute('data-diff-whole');
       if (!table || key === undefined || (!fields && !whole)) {
         throw new Error('[DiffRevert] revert button without its target');
@@ -57,6 +57,9 @@ export function installDiffRevert(deps: DiffRevertDeps): void {
       const req: RevertRequest = { table, key };
       if (fields) {
         req.fields = fields.split(',');
+      }
+      if (rows) {
+        req.rows = rows.split(',');
       }
       if (button.hasAttribute('data-diff-children')) {
         req.children = true;
@@ -69,7 +72,7 @@ export function installDiffRevert(deps: DiffRevertDeps): void {
 }
 
 async function revert(deps: DiffRevertDeps, req: RevertRequest): Promise<void> {
-  const what = `${req.table} ${req.key} ${req.fields?.join(',') ?? '(all)'}${req.children ? ' with children' : ''}`;
+  const what = `${req.table} ${req.key} ${req.fields?.join(',') ?? '(all)'}${req.rows ? ` rows ${req.rows.join(',')}` : ''}${req.children ? ' with children' : ''}`;
   let result: DiffRevert | null;
   try {
     result = await deps.feed.diffRevert(req);

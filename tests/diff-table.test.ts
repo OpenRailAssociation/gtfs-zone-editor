@@ -3,7 +3,8 @@
  * row of an all-fields table matches whatever empty or missing columns it
  * carries, rows sharing a key take that key's live entries (`K`, `K#2`) in
  * order and never a removed one, and a table showing a slice lists only the
- * removed rows of that slice.
+ * removed rows of that slice. A row offers one revert, for the one live
+ * entry it shows: changed reverts, added removes.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
  */
 
@@ -14,6 +15,7 @@ import {
   ghostRows,
   matchDiffKeys,
   removedDiffKeys,
+  tableRowRevert,
 } from '../src/utils/diff-table';
 
 function entries(list: [string, DiffKind][]): Map<string, { kind: DiffKind }> {
@@ -147,5 +149,36 @@ describe('removed rows', () => {
         >,
       ])
     ).toEqual([]);
+  });
+});
+
+describe('tableRowRevert', () => {
+  it('reverts a changed row and removes an added one', () => {
+    expect(tableRowRevert([{ key: 'A', kind: 'changed' }])).toEqual({
+      key: 'A',
+      action: 'revert',
+    });
+    expect(tableRowRevert([{ key: 'A', kind: 'added' }])).toEqual({
+      key: 'A',
+      action: 'remove',
+    });
+  });
+
+  it('takes the one differing entry of a grouped row', () => {
+    expect(tableRowRevert([null, { key: 'B', kind: 'added' }, null])).toEqual({
+      key: 'B',
+      action: 'remove',
+    });
+  });
+
+  it('offers none for an unchanged row or several differing entries', () => {
+    expect(tableRowRevert([null, null])).toBeNull();
+    expect(
+      tableRowRevert([
+        { key: 'A', kind: 'changed' },
+        { key: 'B', kind: 'added' },
+      ])
+    ).toBeNull();
+    expect(tableRowRevert([{ key: 'A', kind: 'removed' }])).toBeNull();
   });
 });
