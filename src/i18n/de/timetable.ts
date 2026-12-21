@@ -76,6 +76,8 @@ export const timetable: Translation<typeof en> = {
   'tt.directionNoTrips': '{name}: Keine Fahrten',
   'tt.error': 'Fehler',
   'tt.diffRemovedTrips': 'Aus diesem Fahrplan entfernte Fahrten: {count}',
+  'tt.diffRemovedPeriod': 'Aus {trip} entfernter Taktzeitraum',
+  'tt.diffAddedPeriod': 'Hinzugefügter Taktzeitraum',
   'tt.noTrips':
     'Dieser Feed hat noch keine Fahrten, daher gibt es keinen Fahrplan.',
   'tt.tripNotFound': 'Die Fahrt {trip} gibt es in diesem Feed nicht.',
