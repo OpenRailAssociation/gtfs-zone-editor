@@ -41,14 +41,19 @@ function dotTitle(state: DiffDotState, formatting: boolean): string {
 
 /**
  * A dot in the state's colour, with its meaning as tooltip. A formatting-only
- * change is hollow, so it reads apart from a real one at a glance.
+ * change is hollow, so it reads apart from a real one at a glance. `detail`
+ * is HTML added to the tooltip under the meaning.
  */
-export function diffDot(state: DiffDotState, formatting: boolean): string {
+export function diffDot(
+  state: DiffDotState,
+  formatting: boolean,
+  detail = ''
+): string {
   const title = dotTitle(state, formatting);
   const shape = formatting
     ? `inline-block size-2 shrink-0 rounded-full border ${DOT_CLASS[state].hollow}`
     : `status ${DOT_CLASS[state].solid} shrink-0`;
-  return `<span class="${shape} field-tooltip-trigger" role="img" data-diff-dot="${state}" aria-label="${escapeHtml(title)}" ${tooltipContentAttr(escapeHtml(title))}></span>`;
+  return `<span class="${shape} field-tooltip-trigger" role="img" data-diff-dot="${state}" aria-label="${escapeHtml(title)}" ${tooltipContentAttr(escapeHtml(title) + detail)}></span>`;
 }
 
 /**

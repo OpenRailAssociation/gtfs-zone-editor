@@ -73,6 +73,8 @@ export const timetable = {
   'tt.diffRemovedTrips': 'Trips removed from this timetable: {count}',
   'tt.diffRemovedPeriod': 'Headway period removed from {trip}',
   'tt.diffAddedPeriod': 'Headway period added',
+  'tt.diffStopTimeRemoved':
+    'Removed from `stop_times.txt` (`stop_sequence` {sequence}). Enter a time above to add it back.',
   'tt.noTrips': 'This feed has no trips yet, so there is no timetable.',
   'tt.tripNotFound': 'Trip {trip} is not in this feed.',
   'tt.tripNotInRoute':
