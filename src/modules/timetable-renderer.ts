@@ -62,6 +62,7 @@ import {
   tripColumnTint,
   type RemovedTrip,
 } from '../utils/timetable-trip-diff';
+import type { StopTimeCellDiff } from '../utils/timetable-stop-time-diff';
 import {
   renderTrashIcon,
   renderRouteWaypointsIcon,
@@ -169,7 +170,11 @@ export class TimetableRenderer {
     pendingRef: StopTimeRef | undefined,
     provisionalFields: readonly string[],
     mode: TimetableViewMode,
-    removedTrips: readonly RemovedTrip[] = []
+    removedTrips: readonly RemovedTrip[] = [],
+    _stopTimeCells: ReadonlyMap<
+      string,
+      ReadonlyMap<number, StopTimeCellDiff>
+    > = new Map()
   ): string {
     this.mode = mode;
     // An on-demand row needs its two window sub-rows even on a feed that has no
