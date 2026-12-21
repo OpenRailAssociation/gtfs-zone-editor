@@ -131,15 +131,31 @@ function fieldSpec(file: string, field: string) {
  *
  * `feed_info` has a single row, so it has nothing to name and both referencing
  * forms are forbidden there.
+ *
+ * With `edited`, only the rules involving one of those columns are judged, so
+ * an existing row whose other columns already break a rule can still be
+ * edited. Check keeps reporting the untouched problem.
  */
 export function validateTranslationRow(
-  row: Record<string, unknown>
+  row: Record<string, unknown>,
+  edited?: readonly string[]
 ): string | null {
+  const judged = (fields: readonly string[]): boolean =>
+    edited === undefined || fields.some((field) => edited.includes(field));
+  const failure = translationRowFailures(row).find((f) => judged(f.fields));
+  return failure?.message ?? null;
+}
+
+/** Every rule the row breaks, each with the columns it involves. */
+function translationRowFailures(
+  row: Record<string, unknown>
+): { fields: readonly string[]; message: string }[] {
   const cell = (field: string): string => str(row[field]).trim();
   const tableName = cell('table_name');
   const recordId = cell('record_id');
   const recordSubId = cell('record_sub_id');
   const fieldValue = cell('field_value');
+  const failures: { fields: readonly string[]; message: string }[] = [];
 
   if (tableName === 'feed_info') {
     for (const [field, value] of [
@@ -148,25 +164,47 @@ export function validateTranslationRow(
       ['field_value', fieldValue],
     ]) {
       if (value !== '') {
-        return t('translations.forbiddenFeedInfo', { field });
+        failures.push({
+          fields: ['table_name', field],
+          message: t('translations.forbiddenFeedInfo', { field }),
+        });
       }
     }
-    return translationTypeError(row);
+  } else {
+    if (recordId !== '' && fieldValue !== '') {
+      failures.push({
+        fields: ['record_id', 'field_value'],
+        message: t('translations.exclusive'),
+      });
+    }
+    if (recordId === '' && fieldValue === '') {
+      failures.push({
+        fields: ['table_name', 'record_id', 'field_value'],
+        message: t('translations.eitherRequired'),
+      });
+    }
+    if (recordSubId !== '' && recordId === '') {
+      failures.push({
+        fields: ['record_id', 'record_sub_id'],
+        message: t('translations.subIdNeedsId'),
+      });
+    }
+    if (tableName === 'stop_times' && recordId !== '' && recordSubId === '') {
+      failures.push({
+        fields: ['table_name', 'record_id', 'record_sub_id'],
+        message: t('translations.stopTimesSubId'),
+      });
+    }
   }
 
-  if (recordId !== '' && fieldValue !== '') {
-    return t('translations.exclusive');
+  const typeError = translationTypeError(row);
+  if (typeError) {
+    failures.push({
+      fields: ['table_name', 'field_name', 'translation'],
+      message: typeError,
+    });
   }
-  if (recordId === '' && fieldValue === '') {
-    return t('translations.eitherRequired');
-  }
-  if (recordSubId !== '' && recordId === '') {
-    return t('translations.subIdNeedsId');
-  }
-  if (tableName === 'stop_times' && recordId !== '' && recordSubId === '') {
-    return t('translations.stopTimesSubId');
-  }
-  return translationTypeError(row);
+  return failures;
 }
 
 /** The translation checked against the type of the field it translates. */
