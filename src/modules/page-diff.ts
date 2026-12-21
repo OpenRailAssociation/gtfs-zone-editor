@@ -275,6 +275,32 @@ export async function removedEntities<T extends string>(
 }
 
 /**
+ * Every changed entity of `table` whose `field` differs, with both rows, from
+ * one fetch per clear; empty while diff mode is off.
+ */
+export async function changedEntities<T extends string>(
+  table: DiffName<T>,
+  field: string
+): Promise<DiffEntity[]> {
+  const at = epoch;
+  const listed = await diffEntries(table);
+  if (!listed || at !== epoch) {
+    return [];
+  }
+  const keys = [...listed]
+    .filter(([, e]) => e.kind === 'changed' && e.changed.includes(field))
+    .map(([k]) => k);
+  await loadDiff(table, keys);
+  if (at !== epoch) {
+    return [];
+  }
+  return keys.flatMap((key) => {
+    const entity = entityDiff(table, key);
+    return entity && 'reference' in entity ? [entity] : [];
+  });
+}
+
+/**
  * One feature of non-table file `name` (`locations.geojson`) on both sides,
  * fetched once per clear; null while diff mode is off, when the feature does
  * not differ, or when a clear overtook the fetch.

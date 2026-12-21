@@ -70,6 +70,7 @@ export const diff = {
     'Column removed: only the reference has values in it',
   'diff.fieldAdded': 'Added',
   'diff.fieldRemoved': 'Removed',
+  'diff.movedOut': 'Moved away, it has no parent now',
   'diff.fieldOldValue': 'Reference value',
   'diff.fieldWasEmpty': 'empty',
   'diff.fieldRenamedFrom': 'renamed from',

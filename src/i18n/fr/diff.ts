@@ -76,6 +76,7 @@ export const diff: Translation<typeof en> = {
     'Colonne supprimée : seule la référence y a des valeurs',
   'diff.fieldAdded': 'Ajouté',
   'diff.fieldRemoved': 'Supprimé',
+  'diff.movedOut': 'Déplacé, il n’a plus de parent',
   'diff.fieldOldValue': 'Valeur de référence',
   'diff.fieldWasEmpty': 'vide',
   'diff.fieldRenamedFrom': 'renommé depuis',
