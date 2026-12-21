@@ -1,8 +1,10 @@
 /**
  * Diff mode state: `diff=1` rides in the feed half of the hash and survives a
  * round trip next to any page state, the summary totals add up every table,
- * and a reference that did not load is named by why (full disk, out of
- * memory, anything else).
+ * a reference that did not load is named by why (full disk, out of memory,
+ * anything else), the banner names the reference (the import when none is
+ * chosen) and offers "Back to the import" only while one is, and a built
+ * reference is recorded right after its build.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
  */
 
@@ -17,6 +19,10 @@ import {
   diffInParams,
   diffLoadError,
   diffTotals,
+  referenceActions,
+  referenceDisplayLabel,
+  swapReference,
+  urlHost,
   withDiffParam,
 } from '../src/utils/diff-mode';
 
@@ -123,5 +129,62 @@ describe('diffLoadError', () => {
       reason: 'other',
       message: t('diff.loadFailed', { message: 'boom' }),
     });
+  });
+});
+
+describe('the reference in the banner', () => {
+  it('is the import when none is chosen', () => {
+    expect(referenceDisplayLabel(null)).toBe(t('diff.referenceImport'));
+    expect(referenceDisplayLabel('Metro 2026')).toBe('Metro 2026');
+  });
+
+  it('offers Back to the import only while a reference is chosen', () => {
+    expect(referenceActions('on', null, false)).toEqual({
+      compareEnabled: true,
+      backToImport: false,
+    });
+    expect(referenceActions('on', 'Metro 2026', false).backToImport).toBe(true);
+  });
+
+  it('disables Compare with in session mode and while loading', () => {
+    expect(referenceActions('on', null, true).compareEnabled).toBe(false);
+    expect(referenceActions('loading', null, false).compareEnabled).toBe(false);
+  });
+
+  it('names a URL by its host', () => {
+    expect(urlHost('https://example.org/gtfs.zip')).toBe('example.org');
+    expect(urlHost('not a url')).toBe('not a url');
+  });
+});
+
+describe('swapReference', () => {
+  function fakeFeed(calls: string[]) {
+    return {
+      closeReference: async () => {
+        calls.push('close');
+      },
+      setReference: async (name: string, label: string, bytes: number) => {
+        calls.push(`set ${name} ${label} ${bytes}`);
+      },
+    };
+  }
+
+  it('closes, builds, then records the reference straight away', async () => {
+    const calls: string[] = [];
+    await swapReference(fakeFeed(calls), 'Metro', async () => {
+      calls.push('build');
+      return { name: 'reference-x.bin', bytes: 42 };
+    });
+    expect(calls).toEqual(['close', 'build', 'set reference-x.bin Metro 42']);
+  });
+
+  it('records nothing when the build fails', async () => {
+    const calls: string[] = [];
+    await expect(
+      swapReference(fakeFeed(calls), 'Metro', () =>
+        Promise.reject(new Error('boom'))
+      )
+    ).rejects.toThrow('boom');
+    expect(calls).toEqual(['close']);
   });
 });

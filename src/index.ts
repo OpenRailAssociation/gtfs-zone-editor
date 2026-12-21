@@ -215,7 +215,11 @@ export class GTFSEditor {
 
     this.pageStateManager = initializePageStateWithGTFS(this.feed);
     createModalRouter<ModalState>(this.pageStateManager);
-    this.diffController = new DiffController(this.feed, this.pageStateManager);
+    this.diffController = new DiffController(
+      this.feed,
+      this.pageStateManager,
+      () => this.uiController.pickReference()
+    );
     installPageDiff({ feed: this.feed, diff: this.diffController });
     installRemovedEntityView({ feed: this.feed, diff: this.diffController });
 

@@ -8,6 +8,12 @@ export const diff = {
   'diff.comparingWith': 'Comparing with {name}',
   'diff.referenceImport': 'the feed as imported',
   'diff.loading': 'Loading the reference feed...',
+  'diff.compareWith': 'Compare with...',
+  'diff.compareWithTitle':
+    'Compare with another feed: a stored feed, a catalog feed, a URL or a file',
+  'diff.backToImport': 'Back to the import',
+  'diff.loadingReference': 'Preparing {name} for comparison...',
+  'diff.pickerNoDelete': 'delete feeds from the Load dialog',
   'diff.added_one': '{count} added',
   'diff.added_other': '{count} added',
   'diff.changed_one': '{count} changed',

@@ -11,6 +11,12 @@ export const diff: Translation<typeof en> = {
   'diff.comparingWith': 'Comparaison avec {name}',
   'diff.referenceImport': "le flux tel qu'importé",
   'diff.loading': 'Chargement du flux de référence...',
+  'diff.compareWith': 'Comparer avec...',
+  'diff.compareWithTitle':
+    'Comparer avec un autre flux : un flux enregistré, un flux du catalogue, une URL ou un fichier',
+  'diff.backToImport': "Revenir à l'import",
+  'diff.loadingReference': 'Préparation de {name} pour la comparaison...',
+  'diff.pickerNoDelete': 'supprimez les flux depuis la fenêtre Charger',
   'diff.added_one': '{count} ajouté',
   'diff.added_other': '{count} ajoutés',
   'diff.changed_one': '{count} modifié',
