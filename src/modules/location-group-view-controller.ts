@@ -29,7 +29,6 @@ import {
   pageDiffOn,
   removedEntities,
 } from './page-diff';
-import { renderRemovedEntity } from './removed-entity-view';
 
 const MEMBER_ROW = 'location-group-member-row';
 const MEMBER_REMOVE = 'location-group-member-remove';
@@ -63,15 +62,6 @@ export class LocationGroupViewController {
     try {
       const group = await this.getGroup(location_group_id);
       if (!group) {
-        const entry = pageDiffOn()
-          ? (await diffEntries(GROUPS_STORE))?.get(location_group_id)
-          : undefined;
-        if (entry?.kind === 'removed') {
-          console.log(
-            `[LocationGroupViewController] ${location_group_id} was removed, showing the reference`
-          );
-          return renderRemovedEntity(GROUPS_STORE, location_group_id);
-        }
         return this.renderError(t('view.groupNotFound'));
       }
 

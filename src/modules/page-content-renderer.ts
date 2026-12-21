@@ -125,7 +125,9 @@ import {
   loadDiff,
   removedEntities,
 } from './page-diff';
-import { diffEntryPage } from '../utils/diff-changes';
+import { diffEntryPage, diffFileName } from '../utils/diff-changes';
+import { removedPageTarget } from '../utils/removed-page';
+import { pageRowExists } from './page-state-integration';
 import { diffBadge, diffDot, diffOldValueHtml } from '../utils/diff-field';
 import {
   entryDot,
@@ -397,6 +399,10 @@ export class PageContentRenderer {
     this.lastMapFocusMs = performance.now() - focusStart;
 
     try {
+      const removed = await this.renderMissingRow(pageState);
+      if (removed !== null) {
+        return removed;
+      }
       // Render based on page type
       switch (pageState.type) {
         case 'home':
@@ -429,6 +435,40 @@ export class PageContentRenderer {
       console.error('Error rendering page:', error);
       return this.renderError(t('page.loadFailed'));
     }
+  }
+
+  /**
+   * The page of a row that is not in the live feed: its removed page when
+   * the diff has it as removed, else not found. Null when the row is live.
+   * The slot redraws the page once diff mode comes on, so a reload on a
+   * removed row's URL lands on its removed page.
+   */
+  private async renderMissingRow(pageState: PageState): Promise<string | null> {
+    const target = removedPageTarget(pageState);
+    if (
+      !target ||
+      !this.dependencies.feed.isOpen ||
+      (await pageRowExists(this.dependencies.feed, pageState))
+    ) {
+      return null;
+    }
+    if (
+      (await diffEntries(target.table))?.get(target.key)?.kind === 'removed'
+    ) {
+      console.log(
+        `[PageContentRenderer] ${target.table} ${target.key} is removed in the diff, showing its removed page`
+      );
+      return await renderRemovedEntity(target.table, target.key);
+    }
+    console.log(
+      `[PageContentRenderer] ${target.table} ${target.key} is not in the live feed`
+    );
+    return `<div data-diff-slot>${this.renderError(
+      tHtml('page.rowNotFound', {
+        id: target.key,
+        file: diffFileName(target.table),
+      })
+    )}</div>`;
   }
 
   /**
