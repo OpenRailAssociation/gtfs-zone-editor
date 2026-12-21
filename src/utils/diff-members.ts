@@ -136,6 +136,17 @@ export function joinMemberChanges(
   return { added, removed };
 }
 
+/**
+ * Whether a row's join columns list any member added or removed, so the row
+ * reads as changed even when its own row is identical (a network that gained
+ * a route).
+ */
+export function joinMembersDiffer(
+  columns: Array<Array<{ diff?: MemberDiff }>>
+): boolean {
+  return columns.some((members) => members.some((m) => m.diff));
+}
+
 /** The key `joinMemberChanges` gives a pair in `added`. */
 export function joinPairKey(group: string, member: string): string {
   return JSON.stringify([group, member]);

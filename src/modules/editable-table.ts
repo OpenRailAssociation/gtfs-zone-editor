@@ -103,6 +103,7 @@ import {
 } from '../utils/diff-table';
 import {
   absorbRemovedRows,
+  joinMembersDiffer,
   listMemberDiffs,
   type MemberDiff,
 } from '../utils/diff-members';
@@ -1020,6 +1021,9 @@ export async function renderEditableTable(
           }
         : null;
       const groupAdded = groupEntities.every((e) => e?.kind === 'added');
+      const membersChanged = joinMembersDiffer(
+        joinColumns.map((column) => column.values(row))
+      );
       let rowDot = '';
       if (groupAdded) {
         rowDot = diffDot('added', false);
@@ -1030,8 +1034,10 @@ export async function renderEditableTable(
           groupEntities.some((e) => e?.kind === 'added')
             ? 'changed'
             : entity.kind,
-          groupEntities.every((e) => !e || e.formatting)
+          !membersChanged && groupEntities.every((e) => !e || e.formatting)
         );
+      } else if (membersChanged) {
+        rowDot = diffDot('changed', false);
       }
       const cells = fields
         .map((field) => {
