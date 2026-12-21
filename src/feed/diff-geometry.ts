@@ -14,6 +14,9 @@
  *   on that side, as a line through their stops (live, and the reference as
  *   the old line). Trips sharing a line give one feature, keyed by the first.
  *
+ * Live and removed features carry a `label` naming the element; the old
+ * geometry of a changed one and a stop's move line carry none.
+ *
  * Built on demand from the current entries and both stores, so it follows
  * every incremental update of the diff.
  */
@@ -47,6 +50,12 @@ export interface DiffFeatureProps {
   formatting: boolean;
   /** Reference key, when the entity is paired through a rename. */
   renamedFrom?: string;
+  /**
+   * Name shown on the map: a stop's stop_name (`old -> new` when it
+   * changed), a shape_id, or a trip's route name and trip_id. Absent on a
+   * changed entity's reference geometry and on move lines.
+   */
+  label?: string;
 }
 
 export type DiffFeature = Feature<Point | LineString, DiffFeatureProps>;
@@ -81,7 +90,8 @@ function props(
   table: DiffFeatureProps['table'],
   key: string,
   entry: DiffEntry,
-  side: DiffFeatureProps['side']
+  side: DiffFeatureProps['side'],
+  label?: string
 ): DiffFeatureProps {
   return {
     table,
@@ -90,7 +100,31 @@ function props(
     side,
     formatting: entry.formatting,
     ...(entry.renamedFrom !== undefined && { renamedFrom: entry.renamedFrom }),
+    ...(label !== undefined && { label }),
   };
+}
+
+/** A stop's label: its name, or `old -> new` when a changed stop's name changed. */
+function stopLabel(
+  key: string,
+  entry: DiffEntry,
+  reference: Row | null,
+  live: Row | null
+): string {
+  const refKey = entry.renamedFrom ?? key;
+  if (entry.kind === 'removed') {
+    return reference?.stop_name || refKey;
+  }
+  const now = live?.stop_name || key;
+  const before = reference?.stop_name?.trim() ?? '';
+  if (
+    entry.kind === 'changed' &&
+    reference &&
+    before !== (live?.stop_name?.trim() ?? '')
+  ) {
+    return `${reference.stop_name || refKey} -> ${now}`;
+  }
+  return now;
 }
 
 function line(
@@ -150,14 +184,26 @@ function stopFeatures(input: DiffGeometryInput['stops']): DiffFeature[] {
     const to = position(live);
     if (entry.kind === 'removed') {
       if (from) {
-        point(from, props('stops', key, entry, 'reference'));
+        point(
+          from,
+          props(
+            'stops',
+            key,
+            entry,
+            'reference',
+            stopLabel(key, entry, reference, live)
+          )
+        );
       }
       continue;
     }
     if (!to) {
       continue;
     }
-    point(to, props('stops', key, entry, 'live'));
+    point(
+      to,
+      props('stops', key, entry, 'live', stopLabel(key, entry, reference, live))
+    );
     if (
       entry.kind === 'changed' &&
       from &&
@@ -180,13 +226,13 @@ function shapeFeatures(
     const old = entry.kind === 'added' ? [] : shapeLine(ref, ids.ref);
     if (entry.kind === 'removed') {
       if (old.length >= 2) {
-        out.push(line(old, props('shapes', key, entry, 'reference')));
+        out.push(line(old, props('shapes', key, entry, 'reference', key)));
       }
       continue;
     }
     const now = shapeLine(live, ids.live);
     if (now.length >= 2) {
-      out.push(line(now, props('shapes', key, entry, 'live')));
+      out.push(line(now, props('shapes', key, entry, 'live', key)));
     }
     if (old.length >= 2 && !sameLine(old, now)) {
       out.push(line(old, props('shapes', key, entry, 'reference')));
@@ -204,6 +250,26 @@ function tripRow(s: ReferenceStore, tripId: string): Row | null {
 function hasShape(s: ReferenceStore, trip: Row | null): boolean {
   const id = trip?.shape_id;
   return !!id && s.hasTable('shapes') && usableShape(s.shapeCoords(id));
+}
+
+/** A trip's label: its route's short or long name, then its trip_id. */
+function tripLabelsOf(
+  s: ReferenceStore
+): (tripId: string, trip: Row | null) => string {
+  const names = new Map<string, string>();
+  return (tripId, trip) => {
+    const routeId = trip?.route_id ?? '';
+    let name = names.get(routeId);
+    if (name === undefined) {
+      const route =
+        routeId && s.hasTable('routes')
+          ? (s.find('routes', 'route_id', routeId)[0]?.row ?? null)
+          : null;
+      name = route?.route_short_name || route?.route_long_name || '';
+      names.set(routeId, name);
+    }
+    return name ? `${name} ${tripId}` : tripId;
+  };
 }
 
 /** Positions of every stop of `s`, by stop_id, read on first use. */
@@ -238,6 +304,8 @@ function stopListFeatures(
   const out: Feature<LineString, DiffFeatureProps>[] = [];
   const refPos = positionsOf(ref);
   const livePos = positionsOf(live);
+  const refLabel = tripLabelsOf(ref);
+  const liveLabel = tripLabelsOf(live);
   const drawn = new Set<string>();
   const draw = (
     stops: string[],
@@ -270,11 +338,23 @@ function stopListFeatures(
     ) {
       continue;
     }
-    if (entry.kind !== 'removed' && !hasShape(live, tripRow(live, ids.live))) {
-      draw(after, livePos(), props('trips', key, entry, 'live'));
+    if (entry.kind !== 'removed') {
+      const trip = tripRow(live, ids.live);
+      if (!hasShape(live, trip)) {
+        draw(
+          after,
+          livePos(),
+          props('trips', key, entry, 'live', liveLabel(ids.live, trip))
+        );
+      }
     }
-    if (entry.kind !== 'added' && !hasShape(ref, tripRow(ref, ids.ref))) {
-      draw(before, refPos(), props('trips', key, entry, 'reference'));
+    if (entry.kind !== 'added') {
+      const trip = tripRow(ref, ids.ref);
+      if (!hasShape(ref, trip)) {
+        const label =
+          entry.kind === 'removed' ? refLabel(ids.ref, trip) : undefined;
+        draw(before, refPos(), props('trips', key, entry, 'reference', label));
+      }
     }
   }
   return out;

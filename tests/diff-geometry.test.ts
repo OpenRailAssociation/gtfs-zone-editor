@@ -5,7 +5,9 @@
  * between them, a formatting-only move gives one point; a changed shape
  * gives its live and reference lines; a trip without a shape whose stop
  * list changed gives both stop list lines. After an edit the geometry
- * equals a fresh diff's, and the edit's undo gives no geometry.
+ * equals a fresh diff's, and the edit's undo gives no geometry. Live and
+ * removed features carry a name label (`old -> new` for a renamed stop);
+ * a changed entity's old geometry and a move line carry none.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
  */
 
@@ -189,6 +191,70 @@ describe('diff geometry', () => {
         ],
       },
     ]);
+  });
+
+  it('labels live and removed features by name, not old geometry', async () => {
+    const live = await store({
+      ...CSVS,
+      stops:
+        'stop_id,stop_name,stop_lat,stop_lon\nS1,Uno,47.05,8.0\nS2,Two,47.15,8.1\nS4,,47.4,8.4\n',
+      shapes: CSVS.shapes.replace('SH1,47.1,8.1,2', 'SH1,47.15,8.1,2'),
+    });
+    const g = FeedDiff.compute(await store(CSVS), live).geometry(live);
+    const labels = (features: DiffFeature[]) =>
+      features
+        .map(
+          (f) =>
+            `${f.properties.key}:${f.properties.side}:${f.properties.label ?? '-'}`
+        )
+        .sort();
+    expect(labels(g.stops.features)).toEqual([
+      'S1:live:One -> Uno',
+      'S1:move:-',
+      'S1:reference:-',
+      'S2:live:Two',
+      'S2:move:-',
+      'S2:reference:-',
+      'S3:reference:Three',
+      'S4:live:S4',
+    ]);
+    expect(labels(g.shapes.features)).toEqual([
+      'SH1:live:SH1',
+      'SH1:reference:-',
+    ]);
+  });
+
+  it('labels a stop list with its route name and trip_id', async () => {
+    const changed = CSVS.stop_times.replace(
+      'T2,09:10:00,09:10:00,S2,2',
+      'T2,09:10:00,09:10:00,S3,2'
+    );
+    const ref = await store(CSVS);
+    const live = await store({ ...CSVS, stop_times: changed });
+    const g = FeedDiff.compute(ref, live).geometry(live);
+    expect(
+      g.stopLists.features.map((f) => [f.properties.side, f.properties.label])
+    ).toEqual([
+      ['live', '1 T2'],
+      ['reference', undefined],
+    ]);
+
+    const gone = await store({
+      ...CSVS,
+      trips: 'route_id,service_id,trip_id,shape_id\nR1,WD,T1,SH1\n',
+      stop_times: CSVS.stop_times
+        .split('\n')
+        .filter((l) => !l.startsWith('T2'))
+        .join('\n'),
+    });
+    const removed = FeedDiff.compute(ref, gone).geometry(gone);
+    expect(
+      removed.stopLists.features.map((f) => [
+        f.properties.state,
+        f.properties.side,
+        f.properties.label,
+      ])
+    ).toEqual([['removed', 'reference', '1 T2']]);
   });
 
   it('follows an edit, and is empty after its undo', async () => {
