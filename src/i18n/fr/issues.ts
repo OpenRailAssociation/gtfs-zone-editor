@@ -474,6 +474,8 @@ export const issues: Translation<typeof en> = {
   'issues.missingSuggestedField': 'sans un champ suggéré',
   'issues.missingSuggestedNote':
     "Facultatif en GTFS, mais les calculateurs d'itinéraires et les applications voyageurs s'en servent pour afficher les tarifs, l'accessibilité, les vélos à bord et les couleurs des lignes.",
+  'issues.fieldCleanupNote':
+    'Certaines de ces lignes ont une correction rapide dans {cleanup}.',
   'issues.unknownColumn': 'Colonnes inconnues',
   'issues.unknownColumnNote':
     "Conservée et exportée comme colonne d'extension ; les consommateurs GTFS l'ignorent.",

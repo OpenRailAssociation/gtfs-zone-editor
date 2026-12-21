@@ -480,6 +480,8 @@ export const issues: Translation<typeof en> = {
   'issues.missingSuggestedField': 'ohne ein vorgeschlagenes Feld',
   'issues.missingSuggestedNote':
     'In GTFS optional, aber Routenplaner und Fahrgast-Apps zeigen damit Tarife, Barrierefreiheit, Fahrradmitnahme und Linienfarben an.',
+  'issues.fieldCleanupNote':
+    'Für einige dieser Zeilen gibt es eine Schnellkorrektur unter {cleanup}.',
   'issues.unknownColumn': 'Unbekannte Spalten',
   'issues.unknownColumnNote':
     'Als Erweiterungsspalte behalten und exportiert; GTFS-Verbraucher ignorieren sie.',

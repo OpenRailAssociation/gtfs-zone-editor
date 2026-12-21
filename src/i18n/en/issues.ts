@@ -453,6 +453,8 @@ export const issues = {
   'issues.missingSuggestedField': 'missing a suggested field',
   'issues.missingSuggestedNote':
     'Optional in GTFS, but trip planners and rider apps use it to show fares, accessibility, bikes on board and route colors.',
+  'issues.fieldCleanupNote':
+    'Some of these rows have a quick fix in {cleanup}.',
   'issues.unknownColumn': 'Unknown columns',
   'issues.unknownColumnNote':
     'Kept and exported as an extension column; GTFS consumers ignore it.',
