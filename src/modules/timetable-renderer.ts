@@ -160,6 +160,11 @@ export class TimetableRenderer {
   /** The render in progress' removed headway periods, by shown trip_id. */
   private removedFrequencies: ReadonlyMap<string, readonly RemovedFrequency[]> =
     new Map();
+  /** The render in progress' stop_times diff, by trip_id then strip position. */
+  private stopTimeCells: ReadonlyMap<
+    string,
+    ReadonlyMap<number, StopTimeCellDiff>
+  > = new Map();
 
   constructor() {
     this.cellRenderer = new TimetableCellRenderer();
@@ -184,13 +189,14 @@ export class TimetableRenderer {
       string,
       readonly RemovedFrequency[]
     > = new Map(),
-    _stopTimeCells: ReadonlyMap<
+    stopTimeCells: ReadonlyMap<
       string,
       ReadonlyMap<number, StopTimeCellDiff>
     > = new Map()
   ): string {
     this.mode = mode;
     this.removedFrequencies = removedFrequencies;
+    this.stopTimeCells = stopTimeCells;
     // An on-demand row needs its two window sub-rows even on a feed that has no
     // window anywhere yet, or a newly added zone row has nothing to type into
     // and can never be saved. The roster function cannot see the row refs, so
@@ -233,7 +239,12 @@ export class TimetableRenderer {
 
   /** The compact popover's rows for one stop_time. */
   public renderStopTimePopover(params: StopTimeCellParams): string {
-    return this.cellRenderer.renderStopTimePopover(params);
+    return this.cellRenderer.renderStopTimePopover({
+      ...params,
+      diff:
+        params.diff ??
+        this.stopTimeCells.get(params.trip_id)?.get(params.stopIndex),
+    });
   }
 
   /**
@@ -1434,6 +1445,7 @@ export class TimetableRenderer {
                 trip.frequencies.length > 0 ? trip.firstDepartureTime : null,
               orderWarnings: orderWarningsByTrip.get(trip.trip_id)!,
               mode: ctx.mode,
+              diff: this.stopTimeCells.get(trip.trip_id)?.get(stopIndex),
             });
           })
           .join('');
