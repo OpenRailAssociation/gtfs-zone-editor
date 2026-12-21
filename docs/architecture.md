@@ -83,6 +83,17 @@ moves `baseName` to a new file but keeps the reference file, and the base file
 sweep keeps every file a stored feed names as base or reference (`feedFiles`
 in `src/feed/feed-log.ts`). Deleting the feed, evicting it as unedited, or
 Settings -> Reset deletes the reference with the base.
+
+The user can compare with another reference instead. `setReference(name,
+label, bytes)` in the feed worker records an already written OPFS file as
+`compare` in the feed state, so the choice survives a reload, and
+`clearReference()` goes back to the import; `openReference()` opens
+`compare.name` when set, else `referenceName`. A swap closes the open
+reference and drops the diff, saves the state, and only then deletes the
+previous compare file; the import's reference file is never deleted by a
+swap. Edits, undo and the base are untouched. `feedFiles` and `storedBytes`
+count the compare file, so the sweep and eviction keep it and deleting the
+feed deletes it.
 `tests/reference-file.test.ts` holds this.
 
 ## Diff reference store
