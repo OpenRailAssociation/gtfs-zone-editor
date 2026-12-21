@@ -456,6 +456,7 @@ export const ISSUE_CODES = {
   invalid_area_assignment: { provenance: 'editor' },
   frequency_end_ambiguous: { provenance: 'editor' },
   fare_product_without_default_rider_category: { provenance: 'editor' },
+  translation_invalid_value: { provenance: 'editor' },
   shape_simplifiable: { provenance: 'editor' },
   route_text_contrast: { provenance: 'editor' },
   missing_suggested_field: { provenance: 'editor' },

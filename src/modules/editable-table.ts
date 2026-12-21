@@ -220,8 +220,14 @@ export interface EditableTableConfig {
    * just before it is written. Per-field validation comes from the spec; this
    * is for the conditional rules that span fields, such as a timeframe needing
    * both of its times or neither. Returns an error message, or null to allow.
+   * `edited` names the columns an edit to an existing row changed, so the
+   * check can skip rules that only involve untouched columns; it is absent
+   * for a new row, which is judged whole.
    */
-  validateRow?: (row: Record<string, unknown>) => string | null;
+  validateRow?: (
+    row: Record<string, unknown>,
+    edited?: readonly string[]
+  ) => string | null;
   /**
    * Post-write hooks. The write and its patch have already landed by the time
    * these run; they exist so the host can re-render and refresh row counts.
@@ -1709,7 +1715,9 @@ async function commitCell(
       (r) => rowKey(state.config, r) === key
     );
     const rowError = before
-      ? state.config.validateRow?.({ ...before, [field]: coerced.value })
+      ? state.config.validateRow?.({ ...before, [field]: coerced.value }, [
+          field,
+        ])
       : null;
     if (rowError) {
       markCellError(span, rowError);
@@ -1928,7 +1936,7 @@ async function commitListCell(
   });
 
   for (const record of records) {
-    const rowError = config.validateRow?.(record);
+    const rowError = config.validateRow?.(record, [field]);
     if (rowError) {
       markCellError(span, rowError);
       return;

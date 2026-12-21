@@ -101,6 +101,8 @@ export const issues: Translation<typeof en> = {
   'issues.bikeAllowance': 'auf einer Fährlinie ohne `bikes_allowed`',
   'issues.translationUnexpectedValue':
     'mit einer `record_id` oder `record_sub_id`, die leer sein muss',
+  'issues.translationInvalidValue':
+    'mit einer `translation`, die nicht zum Typ des übersetzten Felds passt',
   'issues.routeNameMissing': 'ohne `route_short_name` und `route_long_name`',
   'issues.missingStopName': 'ohne `stop_name`',
   'issues.stopWithoutLocation': 'ohne Koordinaten',
@@ -478,6 +480,8 @@ export const issues: Translation<typeof en> = {
   'issues.missingSuggestedField': 'ohne ein vorgeschlagenes Feld',
   'issues.missingSuggestedNote':
     'In GTFS optional, aber Routenplaner und Fahrgast-Apps zeigen damit Tarife, Barrierefreiheit, Fahrradmitnahme und Linienfarben an.',
+  'issues.fieldCleanupNote':
+    'Für einige dieser Zeilen gibt es eine Schnellkorrektur unter {cleanup}.',
   'issues.unknownColumn': 'Unbekannte Spalten',
   'issues.unknownColumnNote':
     'Als Erweiterungsspalte behalten und exportiert; GTFS-Verbraucher ignorieren sie.',

@@ -350,6 +350,7 @@ above. The `editor` codes have no matching notice:
 | `invalid_area_assignment` | error | stop_areas naming a location_type other than 0 or 1 |
 | `frequency_end_ambiguous` | warning | an exact_times end_time on a departure |
 | `fare_product_without_default_rider_category` | error | a fare product with several rider categories and no default |
+| `translation_invalid_value` | error | a translations row whose `translation` does not fit the type of the field it translates (a URL, email, phone number, color, ...), as the translations editor rejects it |
 | `shape_simplifiable` | info | shapes the simplifier would drop points from |
 | `route_text_contrast` | info | near `route_color_contrast`, on a different metric |
 | `missing_suggested_field` | info | an empty optional field worth filling: `agency_fare_url`, `wheelchair_boarding` (stops and stations without a parent), `wheelchair_accessible`, `bikes_allowed`, `route_color`, `route_text_color` |

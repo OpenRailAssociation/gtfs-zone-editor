@@ -191,6 +191,7 @@ import {
   urlIndex,
 } from '../utils/route-rules';
 import { translationUnexpectedValues } from '../utils/translation-rules';
+import { translationValueProblem } from '../utils/translation-value';
 import { areasOverlap, type ZoneArea, zoneArea } from '../utils/zone-geometry';
 import { t } from '../i18n/messages';
 
@@ -2605,6 +2606,23 @@ function* translations(c: Sweep): Pass {
     }
     const field = row.field_name ?? '';
     const recordId = row.record_id ?? '';
+    const valueProblem = fieldsOf(table).has(field)
+      ? translationValueProblem(row)
+      : null;
+    if (valueProblem) {
+      c.error(
+        `Row ${rowNum}: ${valueProblem.message}`,
+        valueProblem.code,
+        file,
+        rowNum,
+        {
+          file,
+          id: rowId('translations', row),
+          field: valueProblem.field,
+          value: row.translation ?? '',
+        }
+      );
+    }
     const recordSubId = row.record_sub_id ?? '';
     const fieldValue = row.field_value ?? '';
 
