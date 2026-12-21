@@ -20,7 +20,7 @@ import { removedFeatureFields } from '../utils/zone-diff';
 import type { DiffController } from './diff-controller';
 import { openModal } from './navigation-actions';
 import { getPageStateManager, pageStateHref } from './page-state-manager';
-import { pageDiffOn } from './page-diff';
+import { guardDiffRead, pageDiffOn } from './page-diff';
 
 type Row = Readonly<Record<string, string>>;
 
@@ -98,17 +98,24 @@ export async function renderRemovedEntity(
   // The slot makes the page redraw when diff mode or the diff changes.
   const open = (body: string) =>
     `<div class="p-4 space-y-4" data-diff-slot data-removed-page="${escapeHtml(table)}">${header(key, file)}${body}</div>`;
-
-  if (!pageDiffOn()) {
-    return open(`
+  const diffOff = () =>
+    open(`
       <div class="alert alert-info">
         <span>${tHtml('diff.removedPage.diffOff', { file })}</span>
         <button type="button" class="btn btn-sm" data-removed-diff-on>${escapeHtml(t('diff.removedPage.turnOn'))}</button>
       </div>`);
+
+  if (!pageDiffOn()) {
+    return diffOff();
   }
 
+  // A read that diff mode closing dropped gives null like an entity that is
+  // not in the diff, so diff mode is checked again after the reads.
   if (isDiffFile(table)) {
-    const fileEntity = await feed.diffFileEntity(table, key);
+    const fileEntity = await guardDiffRead(feed.diffFileEntity(table, key));
+    if (!pageDiffOn()) {
+      return diffOff();
+    }
     // A whole file opens in Files, which shows the reference.
     if (fileEntity?.kind !== 'removed' || fileEntity.part !== 'feature') {
       console.log(`[RemovedEntityView] ${table} ${key} is in the live feed`);
@@ -117,11 +124,14 @@ export async function renderRemovedEntity(
     return open(removedFeatureBody(fileEntity, file));
   }
 
-  const entity = await feed.diffEntity(table, key);
+  const entity = await guardDiffRead(feed.diffEntity(table, key));
   const companionTable = COMPANIONS[table];
   const companion = companionTable
-    ? await feed.diffEntity(companionTable, key)
+    ? await guardDiffRead(feed.diffEntity(companionTable, key))
     : null;
+  if (!pageDiffOn()) {
+    return diffOff();
+  }
   const removed = [entity, companion].filter(
     (e): e is DiffEntity | DiffGroupEntity => e?.kind === 'removed'
   );
@@ -151,6 +161,9 @@ export async function renderRemovedEntity(
   }
   if (table === 'calendar' && entity?.kind === 'removed') {
     const dates = await removedServiceDates(feed, key);
+    if (!pageDiffOn()) {
+      return diffOff();
+    }
     if (dates.length > 0) {
       sections.push(groupSection('calendar_dates', dates, 'service_id'));
     }
@@ -279,9 +292,10 @@ async function removedServiceDates(
   feed: RemovedEntityDeps['feed'],
   service_id: string
 ): Promise<Row[]> {
-  const keys = (
-    await feed.diffList('calendar_dates', 0, Number.MAX_SAFE_INTEGER)
-  )
+  const listed = await guardDiffRead(
+    feed.diffList('calendar_dates', 0, Number.MAX_SAFE_INTEGER)
+  );
+  const keys = (listed ?? [])
     .filter(
       (entry) =>
         entry.kind === 'removed' &&
@@ -291,8 +305,10 @@ async function removedServiceDates(
   if (keys.length === 0) {
     return [];
   }
-  const entities = await feed.diffEntities('calendar_dates', keys);
-  return entities.flatMap((e) =>
+  const entities = await guardDiffRead(
+    feed.diffEntities('calendar_dates', keys)
+  );
+  return (entities ?? []).flatMap((e) =>
     'reference' in e && e.reference ? [e.reference] : []
   );
 }

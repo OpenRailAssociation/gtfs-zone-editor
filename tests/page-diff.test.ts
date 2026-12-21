@@ -6,7 +6,9 @@
  * leaves nothing behind. A field reads its old value, a new column without
  * one, formatting only and a rename of its id; an added entity marks no
  * field. A page's removed entities come with their reference rows from the
- * same cache, and so do a `locations.geojson` feature's two sides. Tables
+ * same cache, and so do a `locations.geojson` feature's two sides. A read
+ * that diff mode closing (or a feed swap) makes fail gives nothing instead
+ * of throwing, whether the cache or a caller outside it made it. Tables
  * are named as in the store (`stops`); a file name (`stops.txt`) is refused.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
  */
@@ -281,6 +283,29 @@ describe('reads racing diff mode', () => {
     f.replace();
     release();
     await expect(loading).resolves.toBeUndefined();
+  });
+
+  it('gives null for a direct read that diff mode closing failed', async () => {
+    const f = fakes();
+    pd.installPageDiff(f);
+    let reject!: (err: Error) => void;
+    const reading = pd.guardDiffRead(
+      new Promise<string>((_, r) => {
+        reject = r;
+      })
+    );
+    f.setView(OFF);
+    reject(NO_DIFF);
+    expect(await reading).toBeNull();
+  });
+
+  it('passes a direct read through, and its failure while diff mode stays on', async () => {
+    const f = fakes();
+    pd.installPageDiff(f);
+    expect(await pd.guardDiffRead(Promise.resolve('ok'))).toBe('ok');
+    await expect(
+      pd.guardDiffRead(Promise.reject(new Error('worker crashed')))
+    ).rejects.toThrow('worker crashed');
   });
 
   it('still fails a read while diff mode stays on', async () => {

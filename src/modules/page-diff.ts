@@ -138,6 +138,14 @@ async function readWhileOpen<T>(
   }
 }
 
+/**
+ * A diff read made outside this cache, guarded as the cache's own are: null
+ * when diff mode closed or the feed was replaced while it ran.
+ */
+export function guardDiffRead<T>(read: Promise<T>): Promise<T | null> {
+  return readWhileOpen(modeEpoch, read);
+}
+
 function emit(): void {
   for (const listener of listeners) {
     try {
