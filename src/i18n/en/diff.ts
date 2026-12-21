@@ -19,6 +19,7 @@ export const diff = {
   'diff.changed_other': '{count} changed',
   'diff.removed_one': '{count} removed',
   'diff.removed_other': '{count} removed',
+  'diff.movedTo': 'Moved to {name}',
   'diff.formatting_one': '{count} formatting only',
   'diff.formatting_other': '{count} formatting only',
   'diff.noChanges': 'No changes',

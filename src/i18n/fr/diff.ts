@@ -22,6 +22,7 @@ export const diff: Translation<typeof en> = {
   'diff.changed_other': '{count} modifiés',
   'diff.removed_one': '{count} supprimé',
   'diff.removed_other': '{count} supprimés',
+  'diff.movedTo': 'Déplacé vers {name}',
   'diff.formatting_one': '{count} de mise en forme seulement',
   'diff.formatting_other': '{count} de mise en forme seulement',
   'diff.noChanges': 'Aucun changement',
