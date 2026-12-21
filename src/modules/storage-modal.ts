@@ -45,7 +45,7 @@ import { openModal } from './navigation-actions';
 import type { PageState } from '../types/page-state';
 import { renderModalLoading } from '../utils/modal-loading';
 import { t, tHtml } from '../i18n/messages';
-import { htmlParts, htmlText } from '../utils/html-text';
+import { htmlText } from '../utils/html-text';
 import { getPageStateManager, pageStateHref } from './page-state-manager';
 
 const STORAGE_KEYS = {
@@ -269,13 +269,15 @@ function exportSizeList(
   const saving: IssueInstance[] = savings.map((s) => ({
     id: `saves:${s.key}`,
     label: htmlText(s.label),
-    detail: htmlParts(
-      tHtml('storage.saves', {
-        size: formatBytes(s.bytes),
-        rows: formatNumber(s.rows),
-        file: s.file,
-      })
-    ),
+    detail: [
+      {
+        html: tHtml('storage.saves', {
+          size: formatBytes(s.bytes),
+          rows: formatNumber(s.rows),
+          file: s.file,
+        }),
+      },
+    ],
     href: pageStateHref({
       ...getPageStateManager().getPageState(),
       modal: { type: 'check', table: s.key },
