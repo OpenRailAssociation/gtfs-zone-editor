@@ -43,10 +43,17 @@ import { openModal } from './navigation-actions';
 import { specStoreName } from '../utils/spec-field-edit';
 import { validateTransferRow } from '../utils/fares-rules';
 import { t } from '../i18n/messages';
-import { entityDiff, loadDiff, pageDiffOn, removedEntities } from './page-diff';
+import {
+  changedEntities,
+  entityDiff,
+  loadDiff,
+  pageDiffOn,
+  removedEntities,
+} from './page-diff';
 import { getPageStateManager } from './page-state-manager';
 import { diffBadge, diffDot } from '../utils/diff-field';
 import {
+  movedChildStops,
   removedChildStops,
   renderRemovedStopRow,
   type RemovedStop,
@@ -137,21 +144,35 @@ export class StopViewController {
         );
       }
 
-      const [childStops, connectedPathways, removedStops, removedPathways] =
-        await Promise.all([
-          isStation
-            ? this.getChildStops(stop_id)
-            : Promise.resolve([] as Stops[]),
-          !isStation
-            ? this.getConnectedPathways(stop_id)
-            : Promise.resolve({ out: [] as Pathways[], in: [] as Pathways[] }),
-          // Only stations and platforms list children.
-          isStation || locationType === 0
-            ? removedEntities('stops')
-            : Promise.resolve([]),
-          !isStation ? removedEntities('pathways') : Promise.resolve([]),
-        ]);
-      const removedChildren = removedChildStops(removedStops, stop_id);
+      const [
+        childStops,
+        connectedPathways,
+        removedStops,
+        movedStops,
+        removedPathways,
+      ] = await Promise.all([
+        isStation
+          ? this.getChildStops(stop_id)
+          : Promise.resolve([] as Stops[]),
+        !isStation
+          ? this.getConnectedPathways(stop_id)
+          : Promise.resolve({ out: [] as Pathways[], in: [] as Pathways[] }),
+        // Only stations and platforms list children.
+        isStation || locationType === 0
+          ? removedEntities('stops')
+          : Promise.resolve([]),
+        isStation || locationType === 0
+          ? changedEntities('stops', 'parent_station')
+          : Promise.resolve([]),
+        !isStation ? removedEntities('pathways') : Promise.resolve([]),
+      ]);
+      const removedChildren = [
+        ...removedChildStops(removedStops, stop_id),
+        ...movedChildStops(movedStops, stop_id, (id) => {
+          const parent = this.dependencies.feed.byKey('stops', id);
+          return parent?.stop_name || id;
+        }),
+      ];
       const removedOut = removedPathwaysAt(removedPathways, stop_id, 'to');
       const removedIn = removedPathwaysAt(removedPathways, stop_id, 'from');
       await Promise.all([
@@ -843,7 +864,7 @@ export class StopViewController {
         }
 
         const removedLink = (e.target as Element).closest<HTMLAnchorElement>(
-          'a[data-diff-removed]'
+          'a[data-diff-removed], a[data-diff-moved]'
         );
         if (removedLink) {
           // Following the bare href would drop the feed params, `diff=1` with them.
@@ -853,7 +874,7 @@ export class StopViewController {
             removedLink.getAttribute('href')!.replace(/^#/, '')
           );
           console.log(
-            `[StopViewController] opening removed entity ${removedLink.dataset.diffRemoved}`
+            `[StopViewController] opening ${removedLink.dataset.diffMoved ? 'moved' : 'removed'} stop ${removedLink.dataset.diffMoved ?? removedLink.dataset.diffRemoved}`
           );
           await manager.navigateTo(state);
           return;

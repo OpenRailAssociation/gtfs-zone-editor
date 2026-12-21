@@ -75,6 +75,7 @@ export const diff: Translation<typeof en> = {
     'Spalte entfernt: nur die Referenz hat darin Werte',
   'diff.fieldAdded': 'Hinzugefügt',
   'diff.fieldRemoved': 'Entfernt',
+  'diff.movedOut': 'Verschoben, ohne übergeordneten Halt',
   'diff.fieldOldValue': 'Referenzwert',
   'diff.fieldWasEmpty': 'leer',
   'diff.fieldRenamedFrom': 'umbenannt von',
