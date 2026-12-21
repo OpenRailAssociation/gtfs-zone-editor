@@ -25,7 +25,13 @@ import { formatDate, weekdayName } from 'gtfs-zone-web-common/i18n/fmt';
 import type { DiffEntity, DiffKind } from '../feed/feed-diff';
 import { diffRowKey, matchDiffKeys } from '../utils/diff-table';
 import { diffDot } from '../utils/diff-field';
-import { diffEntries, entityDiff, loadDiff, pageDiffOn } from './page-diff';
+import {
+  diffEntries,
+  entityDiff,
+  loadDiff,
+  pageDiffOn,
+  removedEntities,
+} from './page-diff';
 
 export interface ServiceData {
   calendar: Record<string, unknown> | null;
@@ -36,9 +42,13 @@ export interface ServiceData {
   diff?: ServiceDiff;
 }
 
-/** A live service that differs from the reference (ADR 0001). */
+/**
+ * How a service differs from the reference (ADR 0001). A removed service is
+ * in the reference only: its `ServiceData` holds the reference rows and it
+ * draws as a read-only ghost row.
+ */
 export interface ServiceDiff {
-  kind: Exclude<DiffKind, 'removed'>;
+  kind: DiffKind;
   formatting: boolean;
   renamedFrom?: string;
   /** Days live runs on and the reference does not, sorted. */
@@ -87,6 +97,9 @@ const PALETTE: string[] = [
   '#9c755f',
   '#bab0ac',
 ];
+
+/** Row color for a service no live calendar row defines. */
+const UNDEFINED_SERVICE_COLOR = '#9ca3af';
 
 export function getServiceColor(index: number): string {
   return PALETTE[index % PALETTE.length];
@@ -254,8 +267,9 @@ export async function loadServiceDiffs(
       list.push(key);
     }
   }
-  const ids = (only ? [...new Set(only)] : [...data.keys()]).filter((sid) =>
-    data.has(sid)
+  // A removed service's diff is its own, set by loadRemovedServices.
+  const ids = (only ? [...new Set(only)] : [...data.keys()]).filter(
+    (sid) => data.has(sid) && data.get(sid)?.diff?.kind !== 'removed'
   );
   await Promise.all([
     loadDiff(
@@ -327,6 +341,135 @@ export async function loadServiceDiffs(
   console.log(
     `[ServiceTimeline] ${changed.length} of ${ids.length} service(s) differ from the reference`
   );
+}
+
+/**
+ * The services the reference has and live does not, grouped from the
+ * reference rows of removed calendar and calendar_dates entries. A service
+ * `isLive` knows, or one renamed in live (`renamedFrom`), is left out: its
+ * removed rows are lost days of a live service, which its own row marks.
+ */
+export function removedServiceRows(
+  calendarRows: Record<string, unknown>[],
+  dateRows: Record<string, unknown>[],
+  isLive: (sid: string) => boolean,
+  renamedFrom: ReadonlySet<string>
+): Map<string, Pick<ServiceData, 'calendar' | 'exceptions'>> {
+  const result = new Map<
+    string,
+    Pick<ServiceData, 'calendar' | 'exceptions'>
+  >();
+  const keep = (sid: string) => !isLive(sid) && !renamedFrom.has(sid);
+  const of = (sid: string) => {
+    let service = result.get(sid);
+    if (!service) {
+      service = { calendar: null, exceptions: [] };
+      result.set(sid, service);
+    }
+    return service;
+  };
+  for (const row of calendarRows) {
+    const sid = String(row.service_id ?? '');
+    if (keep(sid)) {
+      of(sid).calendar = row;
+    }
+  }
+  for (const row of dateRows) {
+    const sid = String(row.service_id ?? '');
+    if (keep(sid)) {
+      of(sid).exceptions.push(row);
+    }
+  }
+  return new Map([...result].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/**
+ * The services removed from live, as ghost timeline rows: their reference
+ * rows, with every day they ran on as no longer run. Empty while diff mode
+ * is off.
+ */
+export async function loadRemovedServices(live: {
+  has(sid: string): boolean;
+}): Promise<ServiceDataMap> {
+  const result: ServiceDataMap = new Map();
+  if (!pageDiffOn()) {
+    return result;
+  }
+  const [calendarEntries, dateEntries, calendarRows, dateRows] =
+    await Promise.all([
+      diffEntries('calendar'),
+      diffEntries('calendar_dates'),
+      removedEntities('calendar'),
+      removedEntities('calendar_dates'),
+    ]);
+  const renamedFrom = new Set<string>();
+  for (const entry of calendarEntries?.values() ?? []) {
+    if (entry.renamedFrom !== undefined) {
+      renamedFrom.add(entry.renamedFrom);
+    }
+  }
+  // A renamed service's calendar_dates entries name the reference row's key,
+  // or its bare service_id when it has no calendar row.
+  for (const entry of dateEntries?.values() ?? []) {
+    if (entry.renamedFrom !== undefined) {
+      renamedFrom.add(entry.renamedFrom);
+      renamedFrom.add(calendarDateKeyService(entry.renamedFrom));
+    }
+  }
+  const services = removedServiceRows(
+    calendarRows.map((e) => e.row),
+    dateRows.map((e) => e.row),
+    (sid) => live.has(sid),
+    renamedFrom
+  );
+  for (const [sid, { calendar, exceptions }] of services) {
+    result.set(sid, {
+      calendar,
+      exceptions,
+      color: UNDEFINED_SERVICE_COLOR,
+      label: sid,
+      diff: {
+        kind: 'removed',
+        formatting: false,
+        runs: [],
+        stopped: [...serviceRunDays(calendar, exceptions)].sort(),
+      },
+    });
+  }
+  if (result.size > 0) {
+    console.log(
+      `[ServiceTimeline] ${result.size} service(s) removed from the reference`
+    );
+  }
+  return result;
+}
+
+/**
+ * Per date, the services that run on it now and not in the reference
+ * (`runs`), or ran on it and no longer do (`stopped`), from each service's
+ * `diff`.
+ */
+export function serviceDayMarks(
+  data: ServiceDataMap
+): Map<string, Map<string, 'runs' | 'stopped'>> {
+  const marks = new Map<string, Map<string, 'runs' | 'stopped'>>();
+  const mark = (date: string, sid: string, how: 'runs' | 'stopped') => {
+    let day = marks.get(date);
+    if (!day) {
+      day = new Map();
+      marks.set(date, day);
+    }
+    day.set(sid, how);
+  };
+  for (const [sid, sd] of data) {
+    for (const date of sd.diff?.runs ?? []) {
+      mark(date, sid, 'runs');
+    }
+    for (const date of sd.diff?.stopped ?? []) {
+      mark(date, sid, 'stopped');
+    }
+  }
+  return marks;
 }
 
 /**
@@ -452,9 +595,6 @@ export function countTripsByService(
   }
   return counts;
 }
-
-/** Row color for a service no calendar row defines. */
-const UNDEFINED_SERVICE_COLOR = '#9ca3af';
 
 /**
  * Scope a loaded map to a set of services. Colors stay as assigned by
@@ -898,10 +1038,11 @@ export function renderServiceTimelineRows(
         })
         .join('');
 
+      const removed = sd.diff?.kind === 'removed';
       const labelCell = `<td class="sticky left-0 z-10 bg-base-200 px-2 py-1 border-b border-base-300/30" style="width:${labelColPx}px;min-width:${labelColPx}px;max-width:${labelColPx}px">
         <span class="inline-flex items-center gap-1 overflow-hidden max-w-full">
           <span class="w-2 h-2 rounded-full flex-shrink-0" style="background-color:${escapeHtml(sd.color)}"></span>
-          <span class="truncate field-tooltip-trigger" tabindex="0" data-tooltip-content="${escapeHtml(sid)}">${escapeHtml(sid)}</span>
+          <span class="truncate field-tooltip-trigger${removed ? ' line-through opacity-60' : ''}" tabindex="0" data-tooltip-content="${escapeHtml(sid)}">${escapeHtml(sid)}</span>
           ${options.labelMarks?.get(sid) ?? (sd.diff ? diffDot(sd.diff.kind, sd.diff.formatting) : '')}
         </span>
       </td>`;
@@ -928,6 +1069,11 @@ export function renderServiceTimelineRows(
           <button type="button" class="btn btn-ghost btn-xs px-1" disabled title="${t('timeline.clickRow')}">${renderPencilIcon('h-3 w-3')}</button>
         </td>`;
 
+      // Ghost rows are read-only (ADR 0001), so they take no click.
+      if (removed) {
+        const emptyEdit = `<td class="w-8 min-w-8 px-1 py-1 border-b border-base-300/30"></td>`;
+        return `<tr data-diff-removed data-service-id="${escapeHtml(sid)}">${labelCell}${dotCell}${tripCell}${emptyEdit}${cells}</tr>`;
+      }
       return `<tr class="timeline-row cursor-pointer hover:bg-base-300/20" data-service-id="${escapeHtml(sid)}"${routeAttr}>${labelCell}${dotCell}${tripCell}${editCell}${cells}</tr>`;
     })
     .join('');
