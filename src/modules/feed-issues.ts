@@ -568,6 +568,9 @@ const ISSUE_KINDS: Record<IssueCode, IssueKind> = {
   translation_unexpected_value: {
     label: rowsLabel(tHtml('issues.translationUnexpectedValue')),
   },
+  translation_invalid_value: {
+    label: rowsLabel(tHtml('issues.translationInvalidValue')),
+  },
   route_both_short_and_long_name_missing: {
     label: rowsLabel(tHtml('issues.routeNameMissing')),
   },

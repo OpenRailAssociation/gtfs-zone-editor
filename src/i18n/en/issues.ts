@@ -93,6 +93,8 @@ export const issues = {
   'issues.bikeAllowance': 'on a ferry route without `bikes_allowed`',
   'issues.translationUnexpectedValue':
     'with a `record_id` or `record_sub_id` that must be empty',
+  'issues.translationInvalidValue':
+    'with a `translation` that does not fit the type of the field it translates',
   'issues.routeNameMissing': 'without `route_short_name` or `route_long_name`',
   'issues.missingStopName': 'without a `stop_name`',
   'issues.stopWithoutLocation': 'without coordinates',

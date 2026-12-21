@@ -102,6 +102,8 @@ export const issues: Translation<typeof en> = {
   'issues.bikeAllowance': "d'une ligne de ferry sans `bikes_allowed`",
   'issues.translationUnexpectedValue':
     'avec un `record_id` ou `record_sub_id` qui doit être vide',
+  'issues.translationInvalidValue':
+    'avec une `translation` qui ne correspond pas au type du champ traduit',
   'issues.routeNameMissing': 'sans `route_short_name` ni `route_long_name`',
   'issues.missingStopName': 'sans `stop_name`',
   'issues.stopWithoutLocation': 'sans coordonnées',
