@@ -68,6 +68,7 @@ import {
   type RemovedFrequency,
   type RemovedTrip,
 } from '../utils/timetable-trip-diff';
+import type { StopTimeCellDiff } from '../utils/timetable-stop-time-diff';
 import {
   renderTrashIcon,
   renderRouteWaypointsIcon,
@@ -182,6 +183,10 @@ export class TimetableRenderer {
     removedFrequencies: ReadonlyMap<
       string,
       readonly RemovedFrequency[]
+    > = new Map(),
+    _stopTimeCells: ReadonlyMap<
+      string,
+      ReadonlyMap<number, StopTimeCellDiff>
     > = new Map()
   ): string {
     this.mode = mode;

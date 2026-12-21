@@ -34,6 +34,7 @@ import {
   loadDiff,
   onPageDiffChanged,
   removedEntities,
+  tableDiffCounts,
 } from './page-diff';
 import {
   removedFrequenciesOf,
@@ -41,6 +42,10 @@ import {
   type RemovedFrequency,
   type RemovedTrip,
 } from '../utils/timetable-trip-diff';
+import {
+  stopTimeCellDiffs,
+  type StopTimeCellDiff,
+} from '../utils/timetable-stop-time-diff';
 import { contentLeft, tripColumnScrollLeft } from '../utils/timetable-trip';
 import { CONFIG } from '../config';
 import {
@@ -3330,11 +3335,12 @@ export class ScheduleController {
         }
       }
 
-      const removedTrips = await this.loadTripsDiff(
+      const { removedTrips, stopTimeCells } = await this.loadTripsDiff(
         route_id,
         service_id,
         selectedDirection,
-        timetableData.trips.map((trip) => trip.trip_id)
+        timetableData.trips.map((trip) => trip.trip_id),
+        timetableData
       );
       const removedFrequencies = await this.loadFrequenciesDiff(
         timetableData.trips
@@ -3346,7 +3352,8 @@ export class ScheduleController {
         this.provisionalFields,
         this.viewMode,
         removedTrips,
-        removedFrequencies
+        removedFrequencies,
+        stopTimeCells
       );
     } catch (error) {
       console.error('Error rendering schedule:', error);
@@ -3582,29 +3589,64 @@ export class ScheduleController {
    */
   /**
    * Load the diff of the shown trips for the renderer to read, and return
-   * the trips removed from this timetable. A removed trip names the route's
-   * or the service's reference id when it was renamed.
+   * the trips removed from this timetable and each shown trip's stop_times
+   * diff by strip position. A removed trip names the route's or the
+   * service's reference id when it was renamed.
    */
   private async loadTripsDiff(
     route_id: string,
     service_id: string,
     direction_id: string,
-    tripIds: string[]
-  ): Promise<RemovedTrip[]> {
-    const [, removed, , calendar, calendarDates] = await Promise.all([
+    tripIds: string[],
+    data: TimetableData
+  ): Promise<{
+    removedTrips: RemovedTrip[];
+    stopTimeCells: Map<string, Map<number, StopTimeCellDiff>>;
+  }> {
+    const started = performance.now();
+    const [, removed, , calendar, calendarDates, , stops] = await Promise.all([
       loadDiff('trips', tripIds),
       removedEntities('trips'),
       loadDiff('routes', [route_id]),
       diffEntries('calendar'),
       diffEntries('calendar_dates'),
+      loadDiff('stop_times', tripIds),
+      tableDiffCounts('stops')?.renamed ? diffEntries('stops') : null,
     ]);
+    const stopRenames = new Map<string, string>();
+    for (const [key, entry] of stops ?? []) {
+      if (entry.renamedFrom !== undefined) {
+        stopRenames.set(entry.renamedFrom, key);
+      }
+    }
+    const stripRefs = data.sequence?.stops.map((stop) => stop.ref) ?? [];
+    const stopTimeCells = new Map<string, Map<number, StopTimeCellDiff>>();
+    for (const trip of data.trips) {
+      const entity = entityDiff('stop_times', trip.trip_id);
+      if (entity && 'pairs' in entity && trip.editableStopTimes) {
+        stopTimeCells.set(
+          trip.trip_id,
+          stopTimeCellDiffs(
+            entity,
+            trip.editableStopTimes,
+            stripRefs,
+            stopRenames
+          )
+        );
+      }
+    }
+    if (stopTimeCells.size > 0) {
+      console.log(
+        `[ScheduleController] stop_times diff of ${stopTimeCells.size} trips in ${Math.round(performance.now() - started)} ms`
+      );
+    }
     const routeRename = entityDiff('routes', route_id)?.renamedFrom;
     // A renamed service's entry is keyed by its live service_id: in calendar,
     // or in calendar_dates when it has no calendar row.
     const serviceRename =
       calendar?.get(service_id)?.renamedFrom ??
       calendarDates?.get(service_id)?.renamedFrom;
-    return removedTripsOf(removed, {
+    const removedTrips = removedTripsOf(removed, {
       routeIds:
         routeRename === undefined ? [route_id] : [route_id, routeRename],
       serviceIds:
@@ -3613,6 +3655,7 @@ export class ScheduleController {
           : [service_id, serviceRename],
       direction_id,
     });
+    return { removedTrips, stopTimeCells };
   }
 
   /**
