@@ -291,7 +291,7 @@ function isKeyField(tableName: string, field: string): boolean {
  * Groups are recomputed from `config.rows` wherever they are needed rather
  * than being cached, so they always describe the rows the user is looking at.
  */
-interface RowGroup {
+export interface RowGroup {
   /** Key of the first row, standing in for the group in the DOM. */
   key: string;
   keys: string[];
@@ -384,7 +384,7 @@ function crossProductBlocks(
  * With no list columns each row is its own group, which renders exactly as the
  * plain one-row-per-record table it was before.
  */
-function groupRows(config: EditableTableConfig): RowGroup[] {
+export function groupRows(config: EditableTableConfig): RowGroup[] {
   const lists = listFields(config);
   if (lists.length === 0) {
     return config.rows.map((row) => ({
