@@ -8,6 +8,8 @@ export const diff = {
   'diff.comparingWith': 'Comparing with {name}',
   'diff.referenceImport': 'the feed as imported',
   'diff.loading': 'Loading the reference feed...',
+  'diff.labels': 'Labels',
+  'diff.labelsTitle': 'Name the changed stops, shapes and trips on the map',
   'diff.compareWith': 'Compare with...',
   'diff.compareWithTitle':
     'Compare with another feed: a stored feed, a catalog feed, a URL or a file',

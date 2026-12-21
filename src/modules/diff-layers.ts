@@ -3,10 +3,12 @@
  * basemap and the normal feed layers, and the stops, shapes and stop lists
  * that differ from the reference are drawn above it in their state's colour.
  * The old point or line of a changed element sits under the new one,
- * hollow or dashed; a formatting-only change is drawn faint.
+ * hollow or dashed; a formatting-only change is drawn faint. With labels on,
+ * each live or removed element carries a pill with its name.
  */
 
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import { contrastTextColor } from 'gtfs-zone-web-common/gtfs/route-colors';
 import {
   clearThemeColorCache,
   resolveThemeColor,
@@ -19,14 +21,19 @@ import {
   DIFF_LINES_CLICK_LAYER,
   DIFF_STATE_TOKENS,
   DIFF_STOPS_CLICK_LAYER,
+  LABEL_FILTER,
+  LABEL_IMAGE_EXPRESSION,
+  LABEL_SORT_KEY,
   MOVE_FILTER,
   OLD_GEOMETRY_FILTER,
   diffClickTarget,
   diffColorExpression,
+  diffLabelImages,
   diffLines,
   diffOpacityExpression,
   emptyDiffCollection,
 } from '../utils/diff-map-style';
+import { diffLabelImage } from '../utils/diff-label-image';
 import type { DiffController, DiffView } from './diff-controller';
 import { openTimetable } from './navigation-actions';
 import { guardDiffRead } from './page-diff';
@@ -42,6 +49,9 @@ const LINES_LAYER = 'diff-lines';
 const MOVE_LAYER = 'diff-stops-move';
 const STOPS_OLD_LAYER = 'diff-stops-old';
 const STOPS_LAYER = 'diff-stops';
+const LINES_LABEL_LAYER = 'diff-lines-label';
+const STOPS_LABEL_LAYER = 'diff-stops-label';
+const LABEL_LAYERS = [LINES_LABEL_LAYER, STOPS_LABEL_LAYER];
 
 /** Bottom to top; every one sits above all the normal layers. */
 const LAYER_ORDER = [
@@ -49,10 +59,12 @@ const LAYER_ORDER = [
   LINES_OLD_LAYER,
   LINES_CASING_LAYER,
   LINES_LAYER,
+  LINES_LABEL_LAYER,
   DIFF_LINES_CLICK_LAYER,
   MOVE_LAYER,
   STOPS_OLD_LAYER,
   STOPS_LAYER,
+  STOPS_LABEL_LAYER,
   DIFF_STOPS_CLICK_LAYER,
 ];
 
@@ -65,6 +77,9 @@ export class DiffLayers {
   private fetching = false;
   private fetchAgain = false;
   private on = false;
+  private labels = false;
+  /** Label image ids added to the map, to drop on a theme change or exit. */
+  private labelImages = new Set<string>();
 
   constructor(
     private map: MapLibreMap,
@@ -78,8 +93,66 @@ export class DiffLayers {
   }
 
   attach(diff: DiffController): void {
+    this.labels = diff.labels;
     diff.onChange((view) => this.follow(view));
+    diff.onLabelsChange((on) => this.setLabels(on));
     this.follow(diff.view);
+  }
+
+  /** Show or hide the labels; the geometry already carries them. */
+  private setLabels(on: boolean): void {
+    this.labels = on;
+    if (!this.map.getLayer(VEIL_LAYER)) {
+      return;
+    }
+    if (on) {
+      this.addLabelImages();
+    }
+    for (const id of LABEL_LAYERS) {
+      this.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    }
+  }
+
+  /**
+   * Render every label the geometry needs, up front: the map's one missing
+   * image resolver belongs to the route labels. Only while labels are on,
+   * so a large diff renders none it does not show.
+   */
+  private addLabelImages(): void {
+    if (!this.geometry) {
+      return;
+    }
+    const t0 = performance.now();
+    const colors = this.colors();
+    const edge = this.base();
+    let added = 0;
+    for (const [id, { state, text }] of diffLabelImages(this.geometry)) {
+      if (this.map.hasImage(id)) {
+        continue;
+      }
+      const fill = colors[state];
+      this.map.addImage(
+        id,
+        diffLabelImage(text, fill, contrastTextColor(fill), edge),
+        { pixelRatio: 2 }
+      );
+      this.labelImages.add(id);
+      added++;
+    }
+    if (added > 0) {
+      console.log(
+        `[DiffLayers] rendered ${added} label image(s) in ${Math.round(performance.now() - t0)}ms`
+      );
+    }
+  }
+
+  private removeLabelImages(): void {
+    for (const id of this.labelImages) {
+      if (this.map.hasImage(id)) {
+        this.map.removeImage(id);
+      }
+    }
+    this.labelImages.clear();
   }
 
   private follow(view: DiffView): void {
@@ -146,6 +219,9 @@ export class DiffLayers {
     this.ensureLayers();
     const stops = this.map.getSource<GeoJSONSource>(STOPS_SOURCE);
     const lines = this.map.getSource<GeoJSONSource>(LINES_SOURCE);
+    if (this.labels) {
+      this.addLabelImages();
+    }
     stops?.setData(this.geometry.stops);
     lines?.setData(diffLines(this.geometry));
     console.log(
@@ -211,6 +287,24 @@ export class DiffLayers {
         'line-opacity': diffOpacityExpression(1),
       },
     });
+    const visibility = this.labels ? 'visible' : 'none';
+    map.addLayer({
+      id: LINES_LABEL_LAYER,
+      type: 'symbol',
+      source: LINES_SOURCE,
+      filter: LABEL_FILTER,
+      layout: {
+        visibility,
+        'symbol-placement': 'line',
+        'symbol-spacing': 400,
+        'symbol-sort-key': LABEL_SORT_KEY,
+        'icon-image': LABEL_IMAGE_EXPRESSION,
+        'icon-rotation-alignment': 'viewport',
+        'icon-allow-overlap': false,
+        'icon-padding': 4,
+      },
+      paint: { 'icon-opacity': diffOpacityExpression(1) },
+    });
     map.addLayer({
       id: DIFF_LINES_CLICK_LAYER,
       type: 'line',
@@ -262,6 +356,23 @@ export class DiffLayers {
       },
     });
     map.addLayer({
+      id: STOPS_LABEL_LAYER,
+      type: 'symbol',
+      source: STOPS_SOURCE,
+      minzoom: 13,
+      filter: ['all', ['==', ['geometry-type'], 'Point'], LABEL_FILTER],
+      layout: {
+        visibility,
+        'symbol-sort-key': LABEL_SORT_KEY,
+        'icon-image': LABEL_IMAGE_EXPRESSION,
+        'icon-anchor': 'left',
+        'icon-offset': [9, 0],
+        'icon-allow-overlap': false,
+        'icon-padding': 4,
+      },
+      paint: { 'icon-opacity': diffOpacityExpression(1) },
+    });
+    map.addLayer({
       id: DIFF_STOPS_CLICK_LAYER,
       type: 'circle',
       source: STOPS_SOURCE,
@@ -301,6 +412,7 @@ export class DiffLayers {
         this.map.removeSource(id);
       }
     }
+    this.removeLabelImages();
   }
 
   /** Repaint with the new theme's colours. */
@@ -320,6 +432,11 @@ export class DiffLayers {
     this.map.setPaintProperty(STOPS_OLD_LAYER, 'circle-stroke-color', color);
     this.map.setPaintProperty(STOPS_LAYER, 'circle-color', color);
     this.map.setPaintProperty(STOPS_LAYER, 'circle-stroke-color', base);
+    // The label colours are baked into their images.
+    this.removeLabelImages();
+    if (this.labels) {
+      this.addLabelImages();
+    }
   }
 
   /** Open what a clicked diff feature names. */

@@ -11,6 +11,9 @@ export const diff: Translation<typeof en> = {
   'diff.comparingWith': 'Comparaison avec {name}',
   'diff.referenceImport': "le flux tel qu'importé",
   'diff.loading': 'Chargement du flux de référence...',
+  'diff.labels': 'Libellés',
+  'diff.labelsTitle':
+    'Nommer les arrêts, tracés et courses modifiés sur la carte',
   'diff.compareWith': 'Comparer avec...',
   'diff.compareWithTitle':
     'Comparer avec un autre flux : un flux enregistré, un flux du catalogue, une URL ou un fichier',
