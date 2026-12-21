@@ -26,7 +26,7 @@ import { CONFIG } from '../config';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { renderModalLoading } from '../utils/modal-loading';
 import { diffDot } from '../utils/diff-field';
-import { onPageDiffChanged, pageDiffOn, removedEntities } from './page-diff';
+import { onPageDiffChanged, removedEntities } from './page-diff';
 import {
   bindListSearch,
   mountLazyList,
@@ -142,14 +142,7 @@ async function buildGroups(
     }
   }
   // A group whose live rows are all gone still lists its removed ones.
-  // Diff mode turning off mid-read rejects; the live groups still list, and
-  // the redraw that follows the change rebuilds them.
-  const removed = pageDiffOn()
-    ? await removedEntities('transfers').catch((err: unknown) => {
-        console.error('[Transfers] removed transfers not read:', err);
-        return [];
-      })
-    : [];
+  const removed = await removedEntities('transfers');
   for (const { row } of removed) {
     groupFor(row.from_stop_id ?? '').removed++;
   }

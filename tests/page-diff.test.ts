@@ -74,9 +74,13 @@ function fakes(on = true) {
   const editListeners: ((e: FeedEditEvent) => void)[] = [];
   const replacedListeners: (() => void)[] = [];
   let gate: Promise<void> = Promise.resolve();
+  let failure: Error | null = null;
   const feed = {
     diffList: vi.fn(async (table: string) => {
       await gate;
+      if (failure) {
+        throw failure;
+      }
       return table === 'stops'
         ? Object.values(ENTITIES).map(({ key, kind, changed, formatting }) => ({
             key,
@@ -88,6 +92,9 @@ function fakes(on = true) {
     }),
     diffEntities: vi.fn(async (_table: string, keys: string[]) => {
       await gate;
+      if (failure) {
+        throw failure;
+      }
       return keys.flatMap((k) => ENTITIES[k] ?? []);
     }),
     diffFileEntity: vi.fn(
@@ -119,6 +126,9 @@ function fakes(on = true) {
     },
     edit: () => editListeners.forEach((l) => l({} as FeedEditEvent)),
     replace: () => replacedListeners.forEach((l) => l()),
+    fail(err: Error | null) {
+      failure = err;
+    },
     hold(): () => void {
       let release!: () => void;
       gate = new Promise((r) => {
@@ -228,6 +238,64 @@ describe('page diff cache', () => {
     release();
     await loading;
     expect(pd.entityDiff('stops', 'S1')).toBeNull();
+  });
+});
+
+describe('reads racing diff mode', () => {
+  const NO_DIFF = new Error('[FeedWorker] no diff; call openReference');
+  const OFF: DiffView = { status: 'off', summary: null, totals: null };
+
+  it('gives no entries when diff mode closes during the listing', async () => {
+    const f = fakes();
+    pd.installPageDiff(f);
+    const release = f.hold();
+    const listing = pd.diffEntries('stops');
+    const removed = pd.removedEntities('stops');
+    f.fail(NO_DIFF);
+    f.setView(OFF);
+    release();
+    expect(await listing).toBeNull();
+    expect(await removed).toEqual([]);
+  });
+
+  it('loads nothing when diff mode closes during the fetch', async () => {
+    const f = fakes();
+    pd.installPageDiff(f);
+    await pd.diffEntries('stops');
+    const release = f.hold();
+    const loading = pd.loadDiff('stops', ['S1']);
+    await vi.waitFor(() => expect(f.feed.diffEntities).toHaveBeenCalled());
+    f.fail(NO_DIFF);
+    f.setView(OFF);
+    release();
+    await loading;
+    expect(pd.entityDiff('stops', 'S1')).toBeNull();
+  });
+
+  it('gives nothing when the feed is swapped during a read', async () => {
+    const f = fakes();
+    pd.installPageDiff(f);
+    const release = f.hold();
+    const loading = pd.loadDiff('stops', ['S1']);
+    f.fail(NO_DIFF);
+    f.replace();
+    release();
+    await expect(loading).resolves.toBeUndefined();
+  });
+
+  it('still fails a read while diff mode stays on', async () => {
+    const f = fakes();
+    pd.installPageDiff(f);
+    f.fail(new Error('worker crashed'));
+    await expect(pd.loadDiff('stops', ['S1'])).rejects.toThrow(
+      'worker crashed'
+    );
+    // An edit's clear is not a change of diff mode.
+    const release = f.hold();
+    const loading = pd.diffEntries('stops');
+    f.edit();
+    release();
+    await expect(loading).rejects.toThrow('worker crashed');
   });
 });
 
