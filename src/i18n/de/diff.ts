@@ -87,6 +87,15 @@ export const diff: Translation<typeof en> = {
   'diff.badgeFormatting': 'Nur Formatierung',
   'diff.badgeRenamed': 'Umbenannt von {id}',
   'diff.badgeRemoved': 'Entfernt',
+  'diff.revertField': '`{field}` auf den Referenzwert zurücksetzen',
+  'diff.revertLocation':
+    'Position (`stop_lat` und `stop_lon`) auf den Referenzwert zurücksetzen',
+  'diff.revertParentsText':
+    'Die zurückgesetzten Werte verweisen auf entfernte Zeilen. Diese werden im selben Rückgängig-Schritt ebenfalls wiederhergestellt:',
+  'diff.revertParentsApply_one':
+    'Zurücksetzen und {count} Zeile wiederherstellen',
+  'diff.revertParentsApply_other':
+    'Zurücksetzen und {count} Zeilen wiederherstellen',
   'diff.revert.row': '{key} in `{file}` zurücksetzen',
   'diff.revert.fields': '`{fields}` von {key} in `{file}` zurücksetzen',
   'diff.revert.rows_one': '{count} Zeile von {key} in `{file}` zurücksetzen',

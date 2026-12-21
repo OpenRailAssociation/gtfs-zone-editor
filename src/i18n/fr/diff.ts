@@ -88,6 +88,13 @@ export const diff: Translation<typeof en> = {
   'diff.badgeFormatting': 'Mise en forme seulement',
   'diff.badgeRenamed': 'Renommé depuis {id}',
   'diff.badgeRemoved': 'Supprimé',
+  'diff.revertField': 'Rétablir `{field}` à la valeur de référence',
+  'diff.revertLocation':
+    'Rétablir la position (`stop_lat` et `stop_lon`) à la valeur de référence',
+  'diff.revertParentsText':
+    'Les valeurs rétablies pointent vers des lignes supprimées. Elles sont restaurées aussi, dans la même étape d’annulation :',
+  'diff.revertParentsApply_one': 'Rétablir et restaurer {count} ligne',
+  'diff.revertParentsApply_other': 'Rétablir et restaurer {count} lignes',
   'diff.revert.row': 'Rétablir {key} dans `{file}`',
   'diff.revert.fields': 'Rétablir `{fields}` de {key} dans `{file}`',
   'diff.revert.rows_one': 'Rétablir {count} ligne de {key} dans `{file}`',

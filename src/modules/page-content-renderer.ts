@@ -1153,7 +1153,14 @@ export class PageContentRenderer {
           : '';
       dot = diffDot(diff.kind, diff.formatting);
       old = diffOldValueHtml(
-        was === '' ? t('page.notInNetwork') : this.networkLabel(was)
+        was === '' ? t('page.notInNetwork') : this.networkLabel(was),
+        {
+          revert: {
+            table: 'route_networks',
+            key: route_id,
+            field: 'network_id',
+          },
+        }
       );
     }
 

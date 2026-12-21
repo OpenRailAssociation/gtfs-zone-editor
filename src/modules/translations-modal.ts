@@ -164,13 +164,17 @@ async function loadMatrixDiff(
         state: 'changed',
         formatting: entity.formatting,
         old: text?.old ?? null,
+        revert: { table: STORE, key, field: 'translation' },
       };
     },
     source: (row) => {
       const key = sourceKey(row);
-      return key === null
-        ? null
-        : fieldDiff(entry.table, key, row.field ?? field);
+      const sourceField = row.field ?? field;
+      const diff =
+        key === null ? null : fieldDiff(entry.table, key, sourceField);
+      return diff && key !== null
+        ? { ...diff, revert: { table: entry.table, key, field: sourceField } }
+        : null;
     },
   };
 }

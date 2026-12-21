@@ -81,6 +81,13 @@ export const diff = {
   'diff.badgeFormatting': 'Formatting only',
   'diff.badgeRenamed': 'Renamed from {id}',
   'diff.badgeRemoved': 'Removed',
+  'diff.revertField': 'Revert `{field}` to the reference value',
+  'diff.revertLocation':
+    'Revert the location (`stop_lat` and `stop_lon`) to the reference value',
+  'diff.revertParentsText':
+    'The reverted values point at removed rows. They are restored too, in the same undo step:',
+  'diff.revertParentsApply_one': 'Revert and restore {count} row',
+  'diff.revertParentsApply_other': 'Revert and restore {count} rows',
   'diff.revert.row': 'Revert {key} in `{file}`',
   'diff.revert.fields': 'Revert `{fields}` of {key} in `{file}`',
   'diff.revert.rows_one': 'Revert {count} row of {key} in `{file}`',

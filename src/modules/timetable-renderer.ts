@@ -59,7 +59,11 @@ import {
 } from './timetable-selectors';
 import { fieldIssueMarker } from './feed-issues';
 import { entityDiff, fieldDiff, type FieldDiff } from './page-diff';
-import { diffDot, diffOldValueHtml } from '../utils/diff-field';
+import {
+  diffDot,
+  diffOldValueHtml,
+  diffRevertButton,
+} from '../utils/diff-field';
 import {
   frequencySlots,
   renderRemovedPeriodCell,
@@ -816,8 +820,10 @@ export class TimetableRenderer {
           `<div>${escapeHtml(title)}</div>${this.oldFrequencyValueHtml(field, value, diff)}`
         )
       : `title="${escapeHtml(title)}"`;
+    // The old value sits in a tooltip, where nothing can be clicked, so the
+    // revert button goes beside the dot.
     const dot = diff
-      ? `<span class="mr-1 inline-flex">${diffDot(diff.state, diff.formatting)}</span>`
+      ? `<span class="mr-1 inline-flex items-center">${diffDot(diff.state, diff.formatting)}${diff.old === null ? '' : diffRevertButton('frequencies', frequencyPeriodKey({ ...period }), field)}</span>`
       : '';
     return `
       <span
@@ -937,7 +943,7 @@ export class TimetableRenderer {
     return `
       <td class="text-center p-2 ${tripColumnTint(entityDiff('trips', trip_id))}">
         ${marker ? `<span class="inline-flex max-w-full items-center gap-1">${span}${marker}</span>` : span}
-        ${this.oldTripValueHtml(config, value, diff)}
+        ${this.oldTripValueHtml(trip_id, config, value, diff)}
       </td>
     `;
   }
@@ -947,6 +953,7 @@ export class TimetableRenderer {
    * label) unless only its formatting differs: then both raw values.
    */
   private oldTripValueHtml(
+    trip_id: string,
     config: FieldConfig,
     value: string,
     diff: FieldDiff | null
@@ -954,14 +961,15 @@ export class TimetableRenderer {
     if (!diff || diff.old === null) {
       return '';
     }
+    const revert = { table: 'trips', key: trip_id, field: config.field };
     if (diff.formatting) {
-      return diffOldValueHtml(diff.old, { now: value });
+      return diffOldValueHtml(diff.old, { now: value, revert });
     }
     const option =
       config.type === 'select'
         ? config.options?.find((opt) => String(opt.value) === diff.old)
         : undefined;
-    return diffOldValueHtml(option ? option.label : diff.old);
+    return diffOldValueHtml(option ? option.label : diff.old, { revert });
   }
 
   /**

@@ -48,6 +48,7 @@ import { DiffController } from './modules/diff-controller';
 import { DiffChangesList } from './modules/diff-changes-list';
 import { installPageDiff, onPageDiffChanged } from './modules/page-diff';
 import { installRemovedEntityView } from './modules/removed-entity-view';
+import { installDiffRevert } from './modules/diff-revert-ui';
 import { TabLockController } from './modules/tab-lock';
 import { humanLabel } from './utils/patch-label';
 import { bindExtensionColumns } from './utils/extension-fields';
@@ -222,6 +223,7 @@ export class GTFSEditor {
     );
     installPageDiff({ feed: this.feed, diff: this.diffController });
     installRemovedEntityView({ feed: this.feed, diff: this.diffController });
+    installDiffRevert({ feed: this.feed });
 
     // A route_color shared by every route renders as no color. Registered
     // before the map's edit listener so its re-render reads the new state.

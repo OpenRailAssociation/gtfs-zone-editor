@@ -17,7 +17,11 @@ import { deleteOp, insertOp, updateOp } from '../feed/patch-build';
 import { specStoreName, validateFieldValue } from '../utils/spec-field-edit';
 import { translationTypeError } from '../utils/translation-value';
 import { yieldToEventLoop } from '../utils/async-yield';
-import { diffDot, diffOldValueHtml } from '../utils/diff-field';
+import {
+  diffDot,
+  diffOldValueHtml,
+  type RevertTarget,
+} from '../utils/diff-field';
 import type { FieldDiff } from './page-diff';
 import {
   translatableFields,
@@ -86,6 +90,8 @@ export interface TranslationTextDiff {
   formatting: boolean;
   /** The reference translation; null for an added one. */
   old: string | null;
+  /** What the old value's revert button takes back. */
+  revert?: RevertTarget;
 }
 
 /** Where the removed translations of an entry show. */
@@ -101,7 +107,7 @@ export interface MatrixDiff {
   removed: RemovedTranslations;
   translation: (row: Record<string, unknown>) => TranslationTextDiff | null;
   /** The source field of a by record or feed_info row. */
-  source: (row: MatrixRow) => FieldDiff | null;
+  source: (row: MatrixRow) => (FieldDiff & { revert?: RevertTarget }) | null;
 }
 
 export interface MatrixView {
@@ -648,10 +654,10 @@ function renderOriginal(view: MatrixView, row: MatrixRow): string {
   const old =
     diff.old === null
       ? ''
-      : diffOldValueHtml(
-          diff.old,
-          diff.formatting ? { now: row.original } : {}
-        );
+      : diffOldValueHtml(diff.old, {
+          ...(diff.formatting && { now: row.original }),
+          ...(diff.revert && { revert: diff.revert }),
+        });
   return `<td class="${cls}"><div class="flex items-center gap-1">${diffDot(diff.state, diff.formatting)}<span>${escapeHtml(row.original)}</span></div>${old}</td>`;
 }
 
@@ -709,10 +715,10 @@ function cellDiffHtml(
   const below =
     diff.old === null
       ? ''
-      : diffOldValueHtml(
-          diff.old,
-          diff.formatting ? { now: str(own.translation) } : {}
-        );
+      : diffOldValueHtml(diff.old, {
+          ...(diff.formatting && { now: str(own.translation) }),
+          ...(diff.revert && { revert: diff.revert }),
+        });
   return { dot: diffDot(diff.state, diff.formatting), below };
 }
 
