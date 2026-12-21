@@ -322,7 +322,7 @@ export class DiffChangesList {
     );
     return {
       id: entry.key,
-      label: diffEntryLabel(table, entry.key),
+      ...diffEntryLabel(table, entry.key),
       swatch: KIND_SWATCH[entry.kind],
       detail: entryDetail(entry),
       ...(page && { href: pageStateHref(page) }),

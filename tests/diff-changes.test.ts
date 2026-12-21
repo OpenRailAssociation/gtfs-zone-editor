@@ -3,7 +3,8 @@
  * that edits it: store tables show as their file names, a file is listed only
  * when something in it differs, a removed entity opens its read-only page, and a
  * trip-bound entry opens its trip's timetable. A `locations.geojson` feature
- * opens its zone page.
+ * opens its zone page. An entry that stands for a whole file is labelled by
+ * that file, styled as a GTFS file name.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
  */
@@ -164,9 +165,29 @@ describe('diffEntryPage', () => {
 });
 
 describe('diffEntryLabel', () => {
-  it('names a whole-file entry by its file', () => {
-    expect(diffEntryLabel('notes.md', '')).toBe('notes.md');
-    expect(diffEntryLabel('locations.geojson', 'z1')).toBe('z1');
-    expect(diffEntryLabel('stops', 'S1')).toBe('S1');
+  it('names a whole-file entry by its file, styled as one', () => {
+    expect(diffEntryLabel('notes.md', '')).toEqual({
+      label: 'notes.md',
+      file: true,
+    });
+    expect(diffEntryLabel('locations.geojson', '')).toEqual({
+      label: 'locations.geojson',
+      file: true,
+    });
+    expect(diffEntryLabel('feed_info', 'feed_info')).toEqual({
+      label: 'feed_info.txt',
+      file: true,
+    });
+  });
+
+  it('names any other entry by its key', () => {
+    expect(diffEntryLabel('locations.geojson', 'z1')).toEqual({
+      label: 'z1',
+      file: false,
+    });
+    expect(diffEntryLabel('stops', 'S1')).toEqual({
+      label: 'S1',
+      file: false,
+    });
   });
 });
