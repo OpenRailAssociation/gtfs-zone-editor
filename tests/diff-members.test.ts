@@ -3,7 +3,7 @@
  * 0001, nothing hidden): a removed row whose group is still live shows as a
  * struck member there and not twice, a group added whole marks no member, a
  * member moved to another group is added there and removed from the old one,
- * and a pane's tab sums the counts of every table it shows.
+ * a row whose join members changed reads as changed, and a pane's tab sums the counts of every table it shows.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
  */
 
@@ -13,6 +13,7 @@ import {
   absorbRemovedRows,
   diffTabCountsHtml,
   joinMemberChanges,
+  joinMembersDiffer,
   joinPairKey,
   listMemberDiffs,
 } from '../src/utils/diff-members';
@@ -116,6 +117,24 @@ describe('joinMemberChanges', () => {
       'stop_id'
     );
     expect(removed.size).toBe(0);
+  });
+});
+
+describe('joinMembersDiffer', () => {
+  it('is true when any column lists an added or removed member', () => {
+    expect(
+      joinMembersDiffer([
+        [{ diff: null }],
+        [{ diff: null }, { diff: 'removed' }],
+      ])
+    ).toBe(true);
+    expect(joinMembersDiffer([[{ diff: 'added' }]])).toBe(true);
+  });
+
+  it('is false when no member differs or there are no join columns', () => {
+    expect(joinMembersDiffer([[{ diff: null }, {}]])).toBe(false);
+    expect(joinMembersDiffer([[]])).toBe(false);
+    expect(joinMembersDiffer([])).toBe(false);
   });
 });
 
