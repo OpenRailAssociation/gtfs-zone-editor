@@ -88,5 +88,14 @@ export const diff: Translation<typeof en> = {
   'diff.badgeFormatting': 'Mise en forme seulement',
   'diff.badgeRenamed': 'Renommé depuis {id}',
   'diff.badgeRemoved': 'Supprimé',
+  'diff.revert.row': 'Rétablir {key} dans `{file}`',
+  'diff.revert.fields': 'Rétablir `{fields}` de {key} dans `{file}`',
+  'diff.revert.rows_one': 'Rétablir {count} ligne de {key} dans `{file}`',
+  'diff.revert.rows_other': 'Rétablir {count} lignes de {key} dans `{file}`',
+  'diff.revert.restore': 'Restaurer {key} dans `{file}`',
+  'diff.revert.remove': 'Retirer {key} de `{file}`',
+  'diff.revert.rename': 'Renommer {from} en {to} dans `{file}`',
+  'diff.revert.renameTaken':
+    'Impossible de renommer {from} en {to} : `{file}` contient déjà {to}',
   'shortcut.diff': 'Activer ou désactiver le mode diff',
 };

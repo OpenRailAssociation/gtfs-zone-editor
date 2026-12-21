@@ -20,7 +20,8 @@
  * Diff mode: `openReference()` loads the reference file as a second,
  * read-only store and diffs it against the live one; `closeReference()`
  * drops both. `diffSummary`, `diffList`, `diffEntity`, `diffEntities`,
- * `diffFileEntity` and `diffGeometry` read the diff.
+ * `diffFileEntity` and `diffGeometry` read the diff; `diffRevert` builds
+ * the ops that take an entry back to the reference.
  */
 
 import type {
@@ -58,6 +59,7 @@ import {
 } from './feed-diff';
 import type { DiffGeometry } from './diff-geometry';
 import type { DiffFileEntity } from './diff-files';
+import type { DiffRevert, RevertRequest } from './diff-revert';
 import { FeedReference, type ReferenceStore } from './feed-reference';
 import { MapTiles, type MapRoutesBuilt, type MapTileLayer } from './map-tiles';
 import {
@@ -1209,6 +1211,14 @@ export function feedWorkerApi(
      */
     diffFileEntity: (name: string, key: string): DiffFileEntity | null =>
       requireDiff().fileEntity(ctx.store(), name, key),
+
+    /**
+     * The ops that revert one diff entry, or some of its fields, to the
+     * reference; null when the entry is not in the diff. Nothing is
+     * written: send the ops through `edit`.
+     */
+    diffRevert: (req: RevertRequest): DiffRevert | null =>
+      requireDiff().revert(ctx.store(), req),
 
     /** `diffEntity` for many keys in one call, leaving out unchanged ones. */
     diffEntities: (

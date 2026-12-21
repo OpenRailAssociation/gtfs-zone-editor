@@ -81,5 +81,14 @@ export const diff = {
   'diff.badgeFormatting': 'Formatting only',
   'diff.badgeRenamed': 'Renamed from {id}',
   'diff.badgeRemoved': 'Removed',
+  'diff.revert.row': 'Revert {key} in `{file}`',
+  'diff.revert.fields': 'Revert `{fields}` of {key} in `{file}`',
+  'diff.revert.rows_one': 'Revert {count} row of {key} in `{file}`',
+  'diff.revert.rows_other': 'Revert {count} rows of {key} in `{file}`',
+  'diff.revert.restore': 'Restore {key} in `{file}`',
+  'diff.revert.remove': 'Remove {key} from `{file}`',
+  'diff.revert.rename': 'Rename {from} back to {to} in `{file}`',
+  'diff.revert.renameTaken':
+    '{from} cannot be renamed back to {to}: `{file}` already has {to}',
   'shortcut.diff': 'Turn diff mode on or off',
 } as const;

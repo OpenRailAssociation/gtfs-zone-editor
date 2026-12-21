@@ -11,7 +11,8 @@ import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import type { EditorFeed } from '../feed/editor-feed';
 import type { DiffEntity, DiffGroupEntity } from '../feed/feed-diff';
-import { firstValue } from '../feed/patch-apply';
+import { COMPANIONS } from '../feed/diff-revert';
+import { firstValue, GROUPED } from '../feed/patch-apply';
 import { t, tHtml } from '../i18n/messages';
 import { diffEntryPage, diffFileName } from '../utils/diff-changes';
 import { diffBadge, diffOldValueHtml } from '../utils/diff-field';
@@ -34,18 +35,6 @@ interface RemovedEntityDeps {
 
 /** Rows drawn per group table; a long shape would otherwise stall the page. */
 const GROUP_ROW_LIMIT = 500;
-
-/** Tables whose removed entity brings the rows of another table along. */
-const COMPANIONS: Record<string, string> = {
-  trips: 'stop_times',
-  stop_times: 'trips',
-};
-
-/** The column of a group table that is the page's own key. */
-const GROUP_ID: Record<string, string> = {
-  stop_times: 'trip_id',
-  shapes: 'shape_id',
-};
 
 let deps: RemovedEntityDeps | null = null;
 
@@ -255,7 +244,7 @@ function fieldsSection(table: string, row: Row): string {
  * the group (the page's own key) and without columns empty in every row.
  */
 function groupSection(table: string, rows: Row[], idColumn?: string): string {
-  const skip = idColumn ?? GROUP_ID[table];
+  const skip = idColumn ?? GROUPED[table];
   const columns: string[] = [];
   for (const row of rows) {
     for (const col of Object.keys(row)) {

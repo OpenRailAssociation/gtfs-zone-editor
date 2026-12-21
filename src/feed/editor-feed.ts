@@ -44,6 +44,7 @@ import type {
 } from './feed-diff';
 import type { DiffGeometry } from './diff-geometry';
 import type { DiffFileEntity } from './diff-files';
+import type { DiffRevert, RevertRequest } from './diff-revert';
 import type { ExportFileSize } from './feed-export';
 import type { FeedState, NetworksMode } from './feed-log';
 import { QUOTA_MESSAGE } from './quota';
@@ -662,6 +663,16 @@ export class EditorFeed {
     key: string
   ): Promise<DiffEntity | DiffGroupEntity | null> {
     return this.requireClient().call('diffEntity', table, key);
+  }
+
+  /**
+   * The ops that revert one diff entry (or `fields` of it) to the reference,
+   * with its label, a rename to take back, and the parent and child entries
+   * restored or available; null when the entry is not in the diff. Send the
+   * ops with `apply`.
+   */
+  diffRevert(req: RevertRequest): Promise<DiffRevert | null> {
+    return this.requireClient().call('diffRevert', req);
   }
 
   /** The differing entities of `keys` in one call; unchanged keys are left out. */

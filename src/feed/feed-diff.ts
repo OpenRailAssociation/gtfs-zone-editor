@@ -80,6 +80,12 @@ import {
 } from './diff-stop-times';
 import { diffGeometry, type DiffGeometry } from './diff-geometry';
 import { FileDiff, isDiffFile, type DiffFileEntity } from './diff-files';
+import {
+  planRevert,
+  type DiffRevert,
+  type RevertRequest,
+  type RevertSource,
+} from './diff-revert';
 import type { ReferenceStore } from './feed-reference';
 import { firstValue, keyOf, rowByKey } from './patch-apply';
 import type { TouchedKeys } from './patch-build';
@@ -1062,6 +1068,50 @@ export class FeedDiff {
     keys: string[]
   ): (DiffEntity | DiffGroupEntity)[] {
     return keys.flatMap((key) => this.entity(live, table, key) ?? []);
+  }
+
+  /**
+   * The ops that take entry `req` (or some of its fields) back to the
+   * reference, built from reference rows read through the rename maps
+   * (`diff-revert.ts`); null when the entry is not in the diff.
+   */
+  revert(live: ReferenceStore, req: RevertRequest): DiffRevert | null {
+    return planRevert(this.revertSource(live), req);
+  }
+
+  private revertSource(live: ReferenceStore): RevertSource {
+    const mappers = new Map<string, TableDiff>();
+    return {
+      live,
+      entity: (table, key) => this.entity(live, table, key),
+      mapRow: (table, row) => {
+        let d = mappers.get(table);
+        if (!d) {
+          d = new TableDiff(table, columnsOf(this.ref, live, table), this.maps);
+          mappers.set(table, d);
+        }
+        return d.mapRow(row);
+      },
+      entries: (table, kind) => {
+        if (table in GROUP_DIFFS) {
+          return [...(this.groups.get(table)?.entries ?? [])]
+            .filter(([, e]) => e.kind === kind)
+            .map(([key]) => ({ key, row: null }));
+        }
+        return [...(this.tables.get(table)?.entries ?? [])]
+          .filter(([, at]) => at.entry.kind === kind)
+          .flatMap(([key, at]) => {
+            const row =
+              kind === 'removed'
+                ? this.ref.row(table, at.refId)
+                : (at.liveRow ??
+                  (at.liveKey === null
+                    ? null
+                    : rowByKey(live, table, at.liveKey)));
+            return row ? [{ key, row }] : [];
+          });
+      },
+    };
   }
 
   /** Map geometry of the stops, shapes and stop lists that differ. */
