@@ -25,6 +25,7 @@ import {
 import {
   TimetableDataProcessor,
   TimetableData,
+  type AlignedTrip,
 } from './timetable-data-processor';
 import { TimetableRenderer } from './timetable-renderer';
 import {
@@ -34,7 +35,12 @@ import {
   onPageDiffChanged,
   removedEntities,
 } from './page-diff';
-import { removedTripsOf, type RemovedTrip } from '../utils/timetable-trip-diff';
+import {
+  removedFrequenciesOf,
+  removedTripsOf,
+  type RemovedFrequency,
+  type RemovedTrip,
+} from '../utils/timetable-trip-diff';
 import { contentLeft, tripColumnScrollLeft } from '../utils/timetable-trip';
 import { CONFIG } from '../config';
 import {
@@ -3330,13 +3336,17 @@ export class ScheduleController {
         selectedDirection,
         timetableData.trips.map((trip) => trip.trip_id)
       );
+      const removedFrequencies = await this.loadFrequenciesDiff(
+        timetableData.trips
+      );
 
       return this.renderer.renderTimetableHTML(
         timetableData,
         this.pendingRow?.ref,
         this.provisionalFields,
         this.viewMode,
-        removedTrips
+        removedTrips,
+        removedFrequencies
       );
     } catch (error) {
       console.error('Error rendering schedule:', error);
@@ -3603,6 +3613,32 @@ export class ScheduleController {
           : [service_id, serviceRename],
       direction_id,
     });
+  }
+
+  /**
+   * Load the diff of the shown trips' headway periods for the renderer to
+   * read, and return each shown trip's removed periods by trip_id. Runs after
+   * `loadTripsDiff`, whose trip entries say which trips were renamed.
+   */
+  private async loadFrequenciesDiff(
+    trips: readonly AlignedTrip[]
+  ): Promise<Map<string, RemovedFrequency[]>> {
+    const [, removed] = await Promise.all([
+      loadDiff(
+        'frequencies',
+        trips.flatMap((trip) =>
+          trip.frequencies.map((period) => frequencyPeriodKey({ ...period }))
+        )
+      ),
+      removedEntities('frequencies'),
+    ]);
+    return removedFrequenciesOf(
+      removed,
+      trips.map((trip) => ({
+        trip_id: trip.trip_id,
+        renamedFrom: entityDiff('trips', trip.trip_id)?.renamedFrom,
+      }))
+    );
   }
 
   async refreshCurrentTimetable(target?: TimetableTarget): Promise<void> {

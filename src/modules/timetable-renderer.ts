@@ -33,7 +33,10 @@ import {
   visibleStopTimeFields,
   WINDOW_FIELDS,
 } from './timetable-fields';
-import { describeFrequency } from '../utils/frequency-rules';
+import {
+  describeFrequency,
+  frequencyPeriodKey,
+} from '../utils/frequency-rules';
 import { renderTimeHtml } from '../utils/time-formatter';
 import { getEnumOptions } from '../types/gtfs-enums';
 import { TripsSchema, GTFS_TABLES } from '../types/gtfs';
@@ -58,8 +61,11 @@ import { fieldIssueMarker } from './feed-issues';
 import { entityDiff, fieldDiff, type FieldDiff } from './page-diff';
 import { diffDot, diffOldValueHtml } from '../utils/diff-field';
 import {
+  frequencySlots,
+  renderRemovedPeriodCell,
   renderRemovedTrips,
   tripColumnTint,
+  type RemovedFrequency,
   type RemovedTrip,
 } from '../utils/timetable-trip-diff';
 import {
@@ -150,6 +156,9 @@ export class TimetableRenderer {
    * which every frozen-column cell's width depends on.
    */
   private mode: TimetableViewMode = 'compact';
+  /** The render in progress' removed headway periods, by shown trip_id. */
+  private removedFrequencies: ReadonlyMap<string, readonly RemovedFrequency[]> =
+    new Map();
 
   constructor() {
     this.cellRenderer = new TimetableCellRenderer();
@@ -169,9 +178,14 @@ export class TimetableRenderer {
     pendingRef: StopTimeRef | undefined,
     provisionalFields: readonly string[],
     mode: TimetableViewMode,
-    removedTrips: readonly RemovedTrip[] = []
+    removedTrips: readonly RemovedTrip[] = [],
+    removedFrequencies: ReadonlyMap<
+      string,
+      readonly RemovedFrequency[]
+    > = new Map()
   ): string {
     this.mode = mode;
+    this.removedFrequencies = removedFrequencies;
     // An on-demand row needs its two window sub-rows even on a feed that has no
     // window anywhere yet, or a newly added zone row has nothing to type into
     // and can never be saved. The roster function cannot see the row refs, so
@@ -569,9 +583,18 @@ export class TimetableRenderer {
    */
   private renderFrequencyBand(data: TimetableData): string {
     const trips = data.trips;
-    const bandSize = trips.reduce(
-      (max, trip) => Math.max(max, trip.frequencies.length),
-      0
+    const slotsOf = new Map(
+      trips.map((trip) => [
+        trip.trip_id,
+        frequencySlots(
+          trip.frequencies,
+          this.removedFrequencies.get(trip.trip_id) ?? []
+        ),
+      ])
+    );
+    const bandSize = Math.max(
+      0,
+      ...[...slotsOf.values()].map((slots) => slots.length)
     );
 
     const labelCell = (label: string, muted = false): string => `
@@ -625,17 +648,27 @@ export class TimetableRenderer {
     for (let i = 0; i < bandSize; i++) {
       const cells = trips
         .map((trip) => {
-          const period = trip.frequencies[i];
-          if (!period) {
+          const slot = slotsOf.get(trip.trip_id)?.[i];
+          if (!slot) {
             return emptyPeriodCell;
           }
+          if (slot.removed) {
+            return renderRemovedPeriodCell(slot.removed);
+          }
+          const period = slot.live;
+          const key = frequencyPeriodKey({ ...period });
+          const added = entityDiff('frequencies', key)?.kind === 'added';
+          const addedAttrs = added
+            ? `class="text-center p-2 group outline -outline-offset-2 outline-success" data-diff-period="added" title="${escapeHtml(t('tt.diffAddedPeriod'))}"`
+            : 'class="text-center p-2 group"';
           return `
-            <td class="text-center p-2 group">
+            <td ${addedAttrs}>
               ${FREQUENCY_FIELDS.map((field) =>
                 this.renderFrequencySpan(
                   period,
                   field,
-                  frequencyFieldKind(field)
+                  frequencyFieldKind(field),
+                  fieldDiff('frequencies', key, field)
                 )
               ).join('')}
               <div class="flex justify-end">
@@ -726,7 +759,8 @@ export class TimetableRenderer {
   private renderFrequencySpan(
     period: TripFrequency,
     field: FrequencyField,
-    kind: 'time' | 'number' | 'enum'
+    kind: 'time' | 'number' | 'enum',
+    diff: FieldDiff | null
   ): string {
     const value = String(period[field] ?? '');
 
@@ -759,17 +793,56 @@ export class TimetableRenderer {
       title = value === '' ? t('tt.emptyEquivalent', { field }) : field;
     }
 
+    // The span is a fixed-height sub-row, so the old value goes in the
+    // tooltip rather than under the value as on trip properties.
+    const tip = diff
+      ? tooltipContentAttr(
+          `<div>${escapeHtml(title)}</div>${this.oldFrequencyValueHtml(field, value, diff)}`
+        )
+      : `title="${escapeHtml(title)}"`;
+    const dot = diff
+      ? `<span class="mr-1 inline-flex">${diffDot(diff.state, diff.formatting)}</span>`
+      : '';
     return `
       <span
-        class="freq-span block h-6 leading-6 truncate font-mono text-xs cursor-pointer rounded px-1 hover:bg-base-200${muted ? ' opacity-60' : ''}"
+        class="freq-span block h-6 leading-6 truncate font-mono text-xs cursor-pointer rounded px-1 hover:bg-base-200${muted ? ' opacity-60' : ''}${diff ? ' field-tooltip-trigger' : ''}"
         data-trip-id="${escapeHtml(period.trip_id)}"
         data-start-time="${escapeHtml(period.start_time)}"
         data-field="${field}"
         data-field-kind="${kind}"
         data-value="${escapeHtml(value)}"
-        title="${escapeHtml(title)}"
-      >${displayHtml}</span>
+        ${tip}
+      >${dot}${displayHtml}</span>
     `;
+  }
+
+  /**
+   * A changed period field's reference value: an exact_times code by its
+   * label, both raw values when only formatting differs.
+   */
+  private oldFrequencyValueHtml(
+    field: FrequencyField,
+    value: string,
+    diff: FieldDiff
+  ): string {
+    if (diff.old === null) {
+      return '';
+    }
+    if (diff.renamed) {
+      return diffOldValueHtml(diff.old, { prefix: t('diff.fieldRenamedFrom') });
+    }
+    if (diff.formatting) {
+      return diffOldValueHtml(diff.old, { now: value });
+    }
+    const option =
+      field === 'exact_times'
+        ? getEnumOptions('exact_times')?.find(
+            (opt) => String(opt.value) === diff.old
+          )
+        : undefined;
+    return diffOldValueHtml(
+      option ? `${diff.old} - ${option.label}` : diff.old
+    );
   }
 
   /**

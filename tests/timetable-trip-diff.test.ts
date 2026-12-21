@@ -3,16 +3,22 @@
  * tinted in their state's colour, and every trip the reference ran in the
  * shown route and service (each by its live or reference id) and direction
  * that live no longer has is listed under the grid, escaped, linking to its
- * read-only page, and only those.
+ * read-only page, and only those. Each shown trip's removed headway periods
+ * (by its live or reference trip_id) take their own struck, read-only slots
+ * in the frequency band, interleaved with its live periods by start_time.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
  */
 
 import { describe, expect, it } from 'vitest';
 import type { Row } from 'gtfs-zone-web-common/gtfs/store/feed-store';
 import {
+  frequencySlots,
+  removedFrequenciesOf,
   removedTripsOf,
+  renderRemovedPeriodCell,
   renderRemovedTrips,
   tripColumnTint,
+  type RemovedFrequency,
   type RemovedTrip,
 } from '../src/utils/timetable-trip-diff';
 
@@ -129,5 +135,83 @@ describe('renderRemovedTrips', () => {
     const params = new URLSearchParams(href?.replaceAll('&amp;', '&'));
     expect(params.get('removed_table')).toBe('trips');
     expect(params.get('removed_key')).toBe('T1');
+  });
+});
+
+function period(trip_id: string, start_time: string): RemovedFrequency {
+  return {
+    key: `${trip_id}:${start_time}`,
+    row: { trip_id, start_time, end_time: '10:00:00', headway_secs: '600' },
+  };
+}
+
+describe('removedFrequenciesOf', () => {
+  it('keeps only periods of shown trips, by live trip_id, in start_time order', () => {
+    const byTrip = removedFrequenciesOf(
+      [
+        period('T1', '9:00:00'),
+        period('T1', '07:00:00'),
+        period('T9', '07:00:00'),
+        period('T2', '06:00:00'),
+      ],
+      [{ trip_id: 'T1' }, { trip_id: 'T2' }]
+    );
+    expect(byTrip.get('T1')?.map((p) => p.key)).toEqual([
+      'T1:07:00:00',
+      'T1:9:00:00',
+    ]);
+    expect(byTrip.get('T2')?.map((p) => p.key)).toEqual(['T2:06:00:00']);
+    expect(byTrip.has('T9')).toBe(false);
+  });
+
+  it("files a renamed trip's reference periods under its live id", () => {
+    const byTrip = removedFrequenciesOf(
+      [period('OLD', '07:00:00')],
+      [{ trip_id: 'NEW', renamedFrom: 'OLD' }, { trip_id: 'OLD' }]
+    );
+    expect(byTrip.get('NEW')?.map((p) => p.key)).toEqual(['OLD:07:00:00']);
+    expect(byTrip.has('OLD')).toBe(false);
+  });
+});
+
+describe('frequencySlots', () => {
+  it('interleaves removed periods with live ones by start_time', () => {
+    const live = [
+      { start_time: '06:00:00' },
+      { start_time: '08:00:00' },
+      { start_time: 'garbage' },
+    ];
+    const slots = frequencySlots(live, [
+      period('T1', '07:00:00'),
+      period('T1', '08:00:00'),
+    ]);
+    expect(
+      slots.map((s) => (s.live ? s.live.start_time : `-${s.removed.key}`))
+    ).toEqual([
+      '06:00:00',
+      '-T1:07:00:00',
+      '08:00:00',
+      '-T1:08:00:00',
+      'garbage',
+    ]);
+  });
+
+  it('is the live periods alone when none was removed', () => {
+    const live = [{ start_time: '06:00:00' }];
+    expect(frequencySlots(live, [])).toEqual([{ live: live[0] }]);
+  });
+});
+
+describe('renderRemovedPeriodCell', () => {
+  it('strikes the reference values, escaped, with no edit hooks', () => {
+    const html = renderRemovedPeriodCell({
+      key: 'T1:07:00:00',
+      row: { trip_id: 'T1', start_time: '07:00:00', headway_secs: '<600>' },
+    });
+    expect(html).toContain('data-diff-removed-period="T1:07:00:00"');
+    expect(html).toContain('&lt;600&gt;');
+    expect(html.match(/line-through text-error/g)).toHaveLength(4);
+    expect(html).toContain('status-error');
+    expect(html).not.toMatch(/freq-span|freq-delete|freq-add/);
   });
 });
