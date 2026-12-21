@@ -18,11 +18,26 @@ import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { t } from '../i18n/messages';
 import type { ListBoxSlots } from './list-box-slots';
 import type { DiffEntry } from '../feed/feed-diff';
-import { diffEntries, removedEntities } from './page-diff';
+import {
+  diffEntries,
+  entityDiff,
+  loadDiff,
+  removedEntities,
+} from './page-diff';
 import { diffEntryPage } from '../utils/diff-changes';
 import { diffBadge } from '../utils/diff-field';
-import { entryDot, renderRemovedList, withDiffDot } from '../utils/diff-lists';
-import { getRouteDisplay, renderCardLabel } from '../utils/entity-display';
+import {
+  entryDot,
+  movedOut,
+  renderRemovedList,
+  withDiffDot,
+} from '../utils/diff-lists';
+import {
+  getAgencyDisplay,
+  getRouteDisplay,
+  renderCardLabel,
+  renderOptionLabel,
+} from '../utils/entity-display';
 
 export interface AgencyViewDependencies {
   feed: EditorFeed;
@@ -198,12 +213,49 @@ export class AgencyViewController {
     const removed = (await removedEntities('routes')).filter(({ row }) =>
       accepted.has(normalizeAgencyId(row.agency_id))
     );
-    return renderRemovedList(
-      removed.map(({ key, row }) => ({
+    const moved = await this.routesMovedOut(accepted);
+    return renderRemovedList([
+      ...removed.map(({ key, row }) => ({
         label: renderCardLabel(getRouteDisplay(row)),
         page: diffEntryPage('routes', { kind: 'removed', key }, null),
-      }))
+      })),
+      ...moved.map(({ reference, live }) => ({
+        label: renderCardLabel(getRouteDisplay(reference)),
+        page: { type: 'route' as const, route_id: String(live.route_id) },
+        note: escapeHtml(
+          t('diff.movedTo', { name: this.agencyName(live.agency_id) })
+        ),
+      })),
+    ]);
+  }
+
+  /** Routes the reference gave this agency that live gives another. */
+  private async routesMovedOut(
+    accepted: ReadonlySet<string>
+  ): Promise<ReturnType<typeof movedOut>> {
+    const entries = await diffEntries('routes');
+    const keys = [...(entries ?? [])]
+      .filter(
+        ([, e]) => e.kind === 'changed' && e.changed.includes('agency_id')
+      )
+      .map(([key]) => key);
+    if (keys.length === 0) {
+      return [];
+    }
+    await loadDiff('routes', keys);
+    const entities = keys.flatMap((key) => {
+      const entity = entityDiff('routes', key);
+      return entity && 'reference' in entity ? [entity] : [];
+    });
+    return movedOut(entities, (row) =>
+      accepted.has(normalizeAgencyId(row.agency_id))
     );
+  }
+
+  private agencyName(agency_id: string | undefined): string {
+    const id = normalizeAgencyId(agency_id);
+    const row = this.dependencies.feed.byKey('agency', id);
+    return row ? renderOptionLabel(getAgencyDisplay(row)) : id;
   }
 
   /** Routes of this agency, unassigned ones included for a single agency. */

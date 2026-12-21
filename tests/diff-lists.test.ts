@@ -3,7 +3,8 @@
  * difference (ADR 0001): a route's service is changed when any of its trips
  * or their times differ, or a trip left it; added only when the reference
  * ran none of the route's trips there; services the route no longer runs are
- * listed apart, struck, as are removed rows.
+ * listed apart, struck, as are removed rows and rows moved out of the page's
+ * group (a route now under another agency).
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
  */
 
@@ -11,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { t } from '../src/i18n/messages';
 import {
   entryDot,
+  movedOut,
   renderRemovedList,
   routeServiceDiff,
   withDiffDot,
@@ -117,5 +119,45 @@ describe('list pieces', () => {
     expect(html).toContain('line-through');
     expect(html).toMatch(/href="#[^"]*removed[^"]*"/);
     expect(html.match(/<a /g)).toHaveLength(1);
+  });
+});
+
+describe('movedOut', () => {
+  const inA = (row: { agency_id?: string }) => row.agency_id === 'A';
+  const entity = (
+    key: string,
+    kind: 'added' | 'removed' | 'changed',
+    reference: string | null,
+    live: string | null
+  ) => ({
+    key,
+    kind,
+    reference:
+      reference === null ? null : { route_id: key, agency_id: reference },
+    live: live === null ? null : { route_id: key, agency_id: live },
+  });
+
+  it('keeps changed rows that left the group', () => {
+    const moved = movedOut(
+      [
+        entity('R1', 'changed', 'A', 'B'),
+        entity('R2', 'changed', 'B', 'A'),
+        entity('R3', 'changed', 'A', 'A'),
+        entity('R4', 'removed', 'A', null),
+        entity('R5', 'added', null, 'B'),
+      ],
+      inA
+    );
+    expect(moved.map((m) => m.key)).toEqual(['R1']);
+    expect(moved[0]?.live.agency_id).toBe('B');
+  });
+});
+
+describe('renderRemovedList note', () => {
+  it('shows the note unstruck after the label', () => {
+    const html = renderRemovedList([
+      { label: 'Line 1', page: null, note: 'Moved to B' },
+    ]);
+    expect(html).toMatch(/line-through[^>]*>Line 1<\/div><div[^>]*>Moved to B/);
   });
 });
