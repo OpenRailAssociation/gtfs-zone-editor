@@ -13,6 +13,7 @@ import { getNaturalKeyField } from 'gtfs-zone-web-common/gtfs/spec/primary-keys'
 import type { Row } from 'gtfs-zone-web-common/gtfs/store/feed-store';
 import { sameValueFor } from '../feed/diff-cells';
 import { removedDiffKeys } from '../utils/diff-table';
+import { GROUP_COLUMNS, type GroupRowDiff } from '../utils/diff-group-rows';
 import { WHOLE_FILE, type DiffFileFeature } from '../feed/diff-files';
 import type { EditorFeed } from '../feed/editor-feed';
 import type {
@@ -353,8 +354,24 @@ export function fieldDiff<T extends string>(
   ) {
     return null;
   }
-  const old = entity.reference?.[field] ?? '';
-  const now = entity.live?.[field] ?? '';
+  return changedField(
+    table,
+    field,
+    entity.reference?.[field] ?? '',
+    entity.live?.[field] ?? '',
+    entity.formatting,
+    entity.renamedFrom !== undefined && getNaturalKeyField(table) === field
+  );
+}
+
+function changedField(
+  table: string,
+  field: string,
+  old: string,
+  now: string,
+  formatting: boolean,
+  renamed: boolean
+): FieldDiff {
   const addedColumns = deps?.diff.view.summary?.[table]?.addedColumns ?? [];
   if (old === '' && addedColumns.includes(field)) {
     return {
@@ -366,10 +383,41 @@ export function fieldDiff<T extends string>(
   }
   return {
     state: 'changed',
-    formatting:
-      entity.formatting || (sameValueFor(table, field)?.(old, now) ?? false),
+    formatting: formatting || (sameValueFor(table, field)?.(old, now) ?? false),
     old,
-    renamed:
-      entity.renamedFrom !== undefined && getNaturalKeyField(table) === field,
+    renamed,
   };
+}
+
+/**
+ * How `field` of a stop_times or shapes row differs, from the row's diff in
+ * its group (`groupRowDiff`); null when it does not, or when the row is
+ * added. A renamed group's id column differs on every row.
+ */
+export function groupFieldDiff<T extends string>(
+  table: DiffName<T>,
+  entity: DiffGroupEntity,
+  row: GroupRowDiff,
+  field: string
+): FieldDiff | null {
+  if (row.renamedId && GROUP_COLUMNS[table]?.id === field) {
+    return {
+      state: 'changed',
+      formatting: false,
+      old: entity.renamedFrom ?? '',
+      renamed: true,
+    };
+  }
+  const pair = row.pair;
+  if (row.kind !== 'changed' || !pair || !pair.changed.includes(field)) {
+    return null;
+  }
+  return changedField(
+    table,
+    field,
+    pair.reference?.[field] ?? '',
+    pair.live?.[field] ?? '',
+    pair.formatting,
+    false
+  );
 }
