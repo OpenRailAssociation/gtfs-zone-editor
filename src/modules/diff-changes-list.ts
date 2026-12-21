@@ -36,6 +36,7 @@ import {
 } from '../utils/diff-changes';
 import type { DiffController, DiffView } from './diff-controller';
 import { openModal } from './navigation-actions';
+import { guardDiffRead } from './page-diff';
 import { pageStateHref, type PageStateManager } from './page-state-manager';
 
 /** Entries fetched from the worker per page. */
@@ -279,8 +280,10 @@ export class DiffChangesList {
     if (!this.diffController.enabled) {
       return null;
     }
-    const entries = await this.feed.diffList(table, offset, limit);
-    if (generation !== this.loadGeneration) {
+    const entries = await guardDiffRead(
+      this.feed.diffList(table, offset, limit)
+    );
+    if (entries === null || generation !== this.loadGeneration) {
       return null;
     }
     console.log(

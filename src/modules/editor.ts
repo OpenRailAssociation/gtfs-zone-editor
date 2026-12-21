@@ -31,6 +31,7 @@ import {
   diffEntries,
   entityDiff,
   fieldDiff,
+  guardDiffRead,
   loadDiff,
   pageDiffSummary,
   tableDiffCounts,
@@ -193,8 +194,9 @@ export class Editor {
       isDiffFile(key) &&
       key !== GTFS_TABLES.LOCATIONS_GEOJSON
     ) {
-      const entity = await feed.diffFileEntity(key, WHOLE_FILE);
-      if (this.currentFile !== fileName) {
+      const entity = await guardDiffRead(feed.diffFileEntity(key, WHOLE_FILE));
+      // A diff change while it ran redraws this panel through refreshDiff.
+      if (this.currentFile !== fileName || pageDiffSummary() !== summary) {
         return;
       }
       if (entity?.part === 'file') {

@@ -29,6 +29,7 @@ import {
 } from '../utils/diff-map-style';
 import type { DiffController, DiffView } from './diff-controller';
 import { openTimetable } from './navigation-actions';
+import { guardDiffRead } from './page-diff';
 import type { PageStateManager } from './page-state-manager';
 
 const STOPS_SOURCE = 'diff-stops';
@@ -107,16 +108,14 @@ export class DiffLayers {
       do {
         this.fetchAgain = false;
         const seq = ++this.seq;
-        let geometry: DiffGeometry;
+        let geometry: DiffGeometry | null;
         try {
-          geometry = await this.feed.diffGeometry();
+          geometry = await guardDiffRead(this.feed.diffGeometry());
         } catch (err) {
-          if (seq === this.seq && this.on) {
-            console.error('[DiffLayers] diff geometry failed', err);
-          }
+          console.error('[DiffLayers] diff geometry failed', err);
           continue;
         }
-        if (seq !== this.seq || !this.on) {
+        if (geometry === null || seq !== this.seq || !this.on) {
           continue;
         }
         this.geometry = geometry;
