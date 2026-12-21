@@ -33,6 +33,7 @@ import {
   focusTopPaint,
   stationDotPaint,
   stopFillColor,
+  stopsBackgroundLayout,
   stopsBackgroundPaint,
   type StopStyleOptions,
 } from 'gtfs-zone-web-common/map/stop-layer-style';
@@ -697,6 +698,7 @@ export class LayerManager {
       'source-layer': STOPS_SOURCE_LAYER,
       minzoom: this.stopsMinZoom(),
       ...this.stopsFilterSpec(),
+      layout: stopsBackgroundLayout(),
       paint: stopsBackgroundPaint(
         this.stopStyle(options),
         this.stopFadeOpacity(null)
