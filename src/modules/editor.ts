@@ -31,6 +31,8 @@ import {
   diffEntries,
   entityDiff,
   fieldDiff,
+  type FieldDiff,
+  groupFieldDiff,
   guardDiffRead,
   loadDiff,
   pageDiffSummary,
@@ -40,7 +42,8 @@ import { diffDot } from '../utils/diff-field';
 import { diffRowKey, matchDiffKeys } from '../utils/diff-table';
 import { fileDiffDot, fileDiffKey } from '../utils/files-diff';
 import { isDiffFile, WHOLE_FILE } from '../feed/diff-files';
-import type { DiffCounts } from '../feed/feed-diff';
+import type { DiffCounts, DiffEntry, DiffKind } from '../feed/feed-diff';
+import { GROUP_COLUMNS, groupRowDiff } from '../utils/diff-group-rows';
 import { GTFS_TABLES } from '../types/gtfs';
 
 interface PendingUpdate extends PendingCell {
@@ -49,11 +52,15 @@ interface PendingUpdate extends PendingCell {
 
 type CSVRow = Record<string, string | number | boolean>;
 
+/** How one grid row differs, for `markGridDiff`. */
+interface GridRowDiff {
+  kind: DiffKind;
+  formatting: boolean;
+  field: (col: string) => FieldDiff | null;
+}
+
 /** editable-table instance id for an overlay file open in the Files view. */
 const OVERLAY_TABLE_ID = 'files-overlay';
-
-/** Tables diffed per trip or shape, whose entries are not single rows. */
-const GROUP_TABLES = new Set(['stop_times', 'shapes']);
 
 export class Editor {
   private currentFile: string | null = null;
@@ -69,6 +76,14 @@ export class Editor {
   private gridDiffStore: string | null = null;
   /** Entry key of each grid row that differs, by row index. */
   private gridDiffKeys: (string | null)[] = [];
+  /**
+   * For stop_times and shapes, the entries by trip_id or shape_id. Their
+   * rows find an entry through their group id as they render, and only the
+   * groups of rendered rows are fetched, since the file can be huge.
+   */
+  private gridGroupEntries: ReadonlyMap<string, DiffEntry> | null = null;
+  /** Groups whose entity was asked for since the grid diff last loaded. */
+  private gridGroupsAsked = new Set<string>();
 
   initialize(feed: EditorFeed): void {
     this.feed = feed;
@@ -81,6 +96,7 @@ export class Editor {
 
     this.gridDiffStore = null;
     this.gridDiffKeys = [];
+    this.gridGroupEntries = null;
 
     // Non-table entries: a .txt opens as a read-only grid, anything else
     // (locations.geojson, non-CSV passthrough files) as text.
@@ -219,17 +235,24 @@ export class Editor {
 
   /**
    * The diff entry key of each grid row, loaded into the page diff cache.
-   * Tables diffed per trip or shape are left unmarked.
+   * Tables diffed per trip or shape keep only their entries here; their
+   * groups load as rows render (`markGridDiff`).
    */
   private async loadGridDiff(store: string, rows: CSVRow[]): Promise<void> {
     const fileName = this.currentFile;
     this.gridDiffStore = null;
     this.gridDiffKeys = [];
-    if (GROUP_TABLES.has(store)) {
-      return;
-    }
+    this.gridGroupEntries = null;
+    this.gridGroupsAsked = new Set();
     const entries = await diffEntries(store);
     if (!entries) {
+      return;
+    }
+    if (GROUP_COLUMNS[store]) {
+      if (this.currentFile === fileName) {
+        this.gridDiffStore = store;
+        this.gridGroupEntries = entries;
+      }
       return;
     }
     const keys = matchDiffKeys(
@@ -294,12 +317,24 @@ export class Editor {
         );
       }
     });
+    const rowDiff = this.gridGroupEntries
+      ? this.gridGroupRowDiff(store, this.gridGroupEntries, scrollArea)
+      : (index: number): GridRowDiff | null => {
+          const key = this.gridDiffKeys[index] ?? null;
+          const entity = key ? entityDiff(store, key) : null;
+          return key && entity
+            ? {
+                kind: entity.kind,
+                formatting: entity.formatting,
+                field: (col) => fieldDiff(store, key, col),
+              }
+            : null;
+        };
     scrollArea
       .querySelectorAll<HTMLTableRowElement>('tbody tr[data-row]')
       .forEach((tr) => {
-        const key = this.gridDiffKeys[Number(tr.dataset.row)] ?? null;
-        const entity = key ? entityDiff(store, key) : null;
-        if (!key || !entity) {
+        const entity = rowDiff(Number(tr.dataset.row));
+        if (!entity) {
           return;
         }
         const first = tr.querySelector<HTMLElement>('td');
@@ -312,7 +347,7 @@ export class Editor {
           );
         }
         tr.querySelectorAll<HTMLElement>('td[data-col]').forEach((td) => {
-          const diff = fieldDiff(store, key, td.dataset.col ?? '');
+          const diff = entity.field(td.dataset.col ?? '');
           if (!diff) {
             return;
           }
@@ -338,6 +373,72 @@ export class Editor {
                   });
         });
       });
+  }
+
+  /**
+   * How each rendered row of stop_times or shapes differs, from its trip's or
+   * shape's entity. Groups of rendered rows not fetched yet are fetched, then
+   * the grid is marked again.
+   */
+  private gridGroupRowDiff(
+    store: string,
+    entries: ReadonlyMap<string, DiffEntry>,
+    scrollArea: HTMLElement
+  ): (index: number) => GridRowDiff | null {
+    const rows = this.tableData ?? [];
+    const idCol = GROUP_COLUMNS[store].id;
+    const groupOf = (index: number): string | null => {
+      const id = rows[index]?.[idCol];
+      const entry = id === undefined ? undefined : entries.get(String(id));
+      return entry && entry.kind !== 'removed' ? String(id) : null;
+    };
+    const missing = new Set<string>();
+    scrollArea
+      .querySelectorAll<HTMLTableRowElement>('tbody tr[data-row]')
+      .forEach((tr) => {
+        const id = groupOf(Number(tr.dataset.row));
+        if (
+          id &&
+          entries.get(id)?.kind === 'changed' &&
+          !this.gridGroupsAsked.has(id)
+        ) {
+          missing.add(id);
+        }
+      });
+    if (missing.size > 0) {
+      missing.forEach((id) => this.gridGroupsAsked.add(id));
+      const asked = this.gridGroupsAsked;
+      loadDiff(store, [...missing])
+        .then(() => {
+          if (this.gridGroupsAsked === asked) {
+            this.markGridDiff();
+          }
+        })
+        .catch((err: unknown) =>
+          console.error('[Editor] grid group diff load failed:', err)
+        );
+    }
+    return (index) => {
+      const id = groupOf(index);
+      if (!id) {
+        return null;
+      }
+      if (entries.get(id)?.kind === 'added') {
+        return { kind: 'added', formatting: false, field: () => null };
+      }
+      const entity = entityDiff(store, id);
+      if (!entity || !('pairs' in entity)) {
+        return null;
+      }
+      const row = groupRowDiff(store, entity, rows[index]);
+      return (
+        row && {
+          kind: row.kind,
+          formatting: row.formatting,
+          field: (col) => groupFieldDiff(store, entity, row, col),
+        }
+      );
+    };
   }
 
   /**

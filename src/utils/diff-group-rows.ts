@@ -1,0 +1,94 @@
+/**
+ * How one live row of stop_times or shapes finds its diff inside the entity
+ * of its trip or shape, whose rows pair on their sequence (ADR 0001).
+ */
+
+import type { DiffGroupRow } from '../feed/diff-groups';
+import type { DiffGroupEntity, DiffKind } from '../feed/feed-diff';
+
+/** The group id and sequence columns of each table diffed per group. */
+export const GROUP_COLUMNS: Readonly<
+  Record<string, { id: string; seq: string }>
+> = {
+  stop_times: { id: 'trip_id', seq: 'stop_sequence' },
+  shapes: { id: 'shape_id', seq: 'shape_pt_sequence' },
+};
+
+/** What a live row of a differing group shows. */
+export interface GroupRowDiff {
+  kind: DiffKind;
+  formatting: boolean;
+  /** The row's pair; null when only the group's id was renamed. */
+  pair: DiffGroupRow | null;
+  /** The group was renamed, so the id column differs on every row. */
+  renamedId: boolean;
+}
+
+function seqNumber(v: unknown): number {
+  const s = v === undefined || v === null ? '' : String(v);
+  const n = Number(s);
+  return s !== '' && Number.isFinite(n) ? n : Infinity;
+}
+
+const indexes = new WeakMap<DiffGroupEntity, Map<number, DiffGroupRow[]>>();
+
+/** Pairs with a live row by sequence number, built once per entity. */
+function pairsBySeq(
+  entity: DiffGroupEntity,
+  seqCol: string
+): Map<number, DiffGroupRow[]> {
+  let index = indexes.get(entity);
+  if (!index) {
+    index = new Map();
+    for (const pair of entity.pairs) {
+      if (!pair.live) {
+        continue;
+      }
+      const n = seqNumber(pair.live[seqCol]);
+      const list = index.get(n);
+      if (list) {
+        list.push(pair);
+      } else {
+        index.set(n, [pair]);
+      }
+    }
+    indexes.set(entity, index);
+  }
+  return index;
+}
+
+function sameRow(
+  live: Record<string, string>,
+  row: Record<string, unknown>
+): boolean {
+  return Object.entries(live).every(([col, v]) => String(row[col] ?? '') === v);
+}
+
+/**
+ * The diff of live `row` of `table` within its group's `entity`; null when
+ * the row is unchanged. A repeated sequence has several pairs, so the row
+ * takes the one whose live row it equals, else the first.
+ */
+export function groupRowDiff(
+  table: string,
+  entity: DiffGroupEntity,
+  row: Record<string, unknown>
+): GroupRowDiff | null {
+  const cols = GROUP_COLUMNS[table];
+  if (!cols) {
+    throw new Error(`[DiffGroupRows] ${table} is not diffed per group`);
+  }
+  const renamedId =
+    entity.renamedFrom !== undefined && entity.changed.includes(cols.id);
+  const list = pairsBySeq(entity, cols.seq).get(seqNumber(row[cols.seq]));
+  const pair =
+    list?.find((p) => p.live !== null && sameRow(p.live, row)) ??
+    list?.[0] ??
+    null;
+  if (pair && pair.kind !== 'unchanged') {
+    return { kind: pair.kind, formatting: pair.formatting, pair, renamedId };
+  }
+  return renamedId
+    ? { kind: 'changed', formatting: false, pair: null, renamedId }
+    : null;
+}
