@@ -92,7 +92,14 @@ describe('reference file', () => {
     expect(ref).toBe(state.baseName);
     expect([...files]).toEqual([ref]);
 
-    await api.editFile('notes.txt', 'one');
+    const edited = await api.editFile('notes.txt', 'one');
+    expect(edited.patch).toEqual({
+      op: 'file',
+      name: 'notes.txt',
+      before: null,
+      after: 'one',
+    });
+    expect((await api.editFile('notes.txt', 'one')).patch).toBeNull();
     const second = await api.compact();
     expect(second).not.toBe(ref);
     expect(new Set(files)).toEqual(new Set([ref, second]));
