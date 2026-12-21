@@ -8,8 +8,7 @@ import { pathwayModeLabel } from '../utils/pathway-modes';
 import { pageHeaderEyebrow } from 'gtfs-zone-web-common/ui/breadcrumb-trail';
 import { t } from '../i18n/messages';
 import { diffBadge } from '../utils/diff-field';
-import { diffEntries, entityDiff, pageDiffOn } from './page-diff';
-import { renderRemovedEntity } from './removed-entity-view';
+import { entityDiff, pageDiffOn } from './page-diff';
 
 function escapeAttr(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -36,17 +35,7 @@ export class PathwayViewController {
     try {
       const pathway = await this.getPathwayData(pathway_id);
       if (!pathway) {
-        if (
-          (await diffEntries('pathways'))?.get(pathway_id)?.kind === 'removed'
-        ) {
-          console.log(
-            `[PathwayViewController] ${pathway_id} was removed, showing the reference`
-          );
-          return renderRemovedEntity('pathways', pathway_id);
-        }
-        // The slot redraws the page once diff mode comes on, so a reload on
-        // a removed pathway's URL lands on its removed page.
-        return `<div data-diff-slot>${this.renderError(t('view.pathwayNotFound'))}</div>`;
+        return this.renderError(t('view.pathwayNotFound'));
       }
 
       const [fromStop, toStop] = await Promise.all([

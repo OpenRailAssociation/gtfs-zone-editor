@@ -33,7 +33,6 @@ import type { DiffFileFeature } from '../feed/diff-files';
 import { diffBadge, diffDot } from '../utils/diff-field';
 import { featureFieldDiff, ZONE_FIELD_PROPERTIES } from '../utils/zone-diff';
 import { diffEntries, loadFeatureDiff, pageDiffOn } from './page-diff';
-import { renderRemovedEntity } from './removed-entity-view';
 
 /**
  * Own row class rather than the shared ROUTE_REF_ROW: the agency view
@@ -166,12 +165,6 @@ export class ZoneViewController {
         ? ((await diffEntries(LOCATIONS_GEOJSON))?.get(location_id) ?? null)
         : null;
       if (!feature) {
-        if (diffEntry?.kind === 'removed') {
-          console.log(
-            `[ZoneViewController] ${location_id} was removed, showing the reference`
-          );
-          return renderRemovedEntity(LOCATIONS_GEOJSON, location_id);
-        }
         return this.renderError(tHtml('view.zoneMissing', { id: location_id }));
       }
 

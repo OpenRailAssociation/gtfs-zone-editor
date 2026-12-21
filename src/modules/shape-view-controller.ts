@@ -51,8 +51,7 @@ import { simplifyShapeRows } from '../utils/shape-simplify';
 import { formatDistance, formatLength, getUnits } from '../utils/units';
 import { getShapeTolerance } from '../utils/shape-tolerance';
 import { t, tHtml } from '../i18n/messages';
-import { diffEntries, entityDiff, loadDiff, pageDiffOn } from './page-diff';
-import { renderRemovedEntity } from './removed-entity-view';
+import { entityDiff, loadDiff, pageDiffOn } from './page-diff';
 import { diffBadge, diffOldValueHtml } from '../utils/diff-field';
 import { shapeDiffStats, shapeLength } from '../utils/shape-diff';
 import type { DiffGroupEntity } from '../feed/feed-diff';
@@ -238,20 +237,9 @@ export class ShapeViewController {
     ]);
     const tripCount = sequences.reduce((n, seq) => n + seq.trips.length, 0);
     if (rows.length === 0) {
-      const entry = (await diffEntries('shapes'))?.get(shape_id);
-      if (entry?.kind === 'removed') {
-        console.log(
-          `[ShapeViewController] ${shape_id} is removed in the diff, showing its removed page`
-        );
-        return renderRemovedEntity('shapes', shape_id);
-      }
-      // The slot redraws the page once diff mode comes on, so a reload on
-      // a removed shape's URL lands on its removed page.
       return `
-        <div data-diff-slot>
-          <div class="alert alert-error m-4">
-            <span>${t('view.shapeNotFound')}</span>
-          </div>
+        <div class="alert alert-error m-4">
+          <span>${t('view.shapeNotFound')}</span>
         </div>
       `;
     }
