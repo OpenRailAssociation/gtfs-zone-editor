@@ -188,6 +188,23 @@ has stop_times on the other side. With all this, the diff always equals a
 fresh full diff. `tests/feed-diff.test.ts`, `tests/diff-renames.test.ts`
 and `tests/feed-diff-incremental.test.ts` hold this.
 
+**Revert.** `diffRevert` (`FeedDiff.revert`, `src/feed/diff-revert.ts`)
+builds the ops that take one entry, or some of its fields, back to the
+reference; it writes nothing, so the ops go through `apply` like any edit.
+Values are reference rows read through the rename maps, never the raw rows
+`diffEntity` gives, so a reverted row points at the live ids. A changed row
+is updated (a table keyed on all fields deletes and inserts); a removed row
+is inserted with the rows it owns (`OWNED_ROWS`: a trip's stop_times and
+frequencies, a service's calendar_dates, a route's route_networks) and,
+recursively, every removed row it points at that live lacks (`parents`,
+from the spec's foreign keys); removed rows pointing at it are listed as
+`children` and restored only when asked. An added row is deleted with the
+added rows it owns. stop_times revert per row on stop_sequence, deletes
+before inserts; shapes revert whole. A row's own renamed id is not
+written: the result names the `rename` to take back, refused when live
+already holds the old id. `tests/diff-revert.test.ts` holds that after the
+ops the entry is gone or narrowed and the diff equals a fresh full diff.
+
 **Files.** Non-table archive entries are diffed in `src/feed/diff-files.ts`
 and sit in the summary and lists under their file name (`notes.md`,
 `locations.geojson`; table names never hold a `.`, `isDiffFile`). A
