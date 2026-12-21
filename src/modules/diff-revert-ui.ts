@@ -20,10 +20,16 @@ export interface DiffRevertDeps {
 
 let installed = false;
 
-const revertedListeners: ((req: RevertRequest) => void)[] = [];
+type RevertedListener = (req: RevertRequest, button: HTMLElement) => void;
 
-/** Call `listener` after each revert this module applied. */
-export function onDiffReverted(listener: (req: RevertRequest) => void): void {
+const revertedListeners: RevertedListener[] = [];
+
+/**
+ * Call `listener` after each revert this module applied, with the button
+ * that asked for it, so a view that does not redraw on an edit (such as the
+ * Files grid) can tell its own reverts apart.
+ */
+export function onDiffReverted(listener: RevertedListener): void {
   revertedListeners.push(listener);
 }
 
@@ -65,13 +71,19 @@ export function installDiffRevert(deps: DiffRevertDeps): void {
         req.children = true;
       }
       button.setAttribute('disabled', '');
-      void revert(deps, req).finally(() => button.removeAttribute('disabled'));
+      void revert(deps, req, button).finally(() =>
+        button.removeAttribute('disabled')
+      );
     },
     true
   );
 }
 
-async function revert(deps: DiffRevertDeps, req: RevertRequest): Promise<void> {
+async function revert(
+  deps: DiffRevertDeps,
+  req: RevertRequest,
+  button: HTMLElement
+): Promise<void> {
   const what = `${req.table} ${req.key} ${req.fields?.join(',') ?? '(all)'}${req.rows ? ` rows ${req.rows.join(',')}` : ''}${req.children ? ' with children' : ''}`;
   let result: DiffRevert | null;
   try {
@@ -101,7 +113,7 @@ async function revert(deps: DiffRevertDeps, req: RevertRequest): Promise<void> {
   }
   console.log(`[DiffRevert] ${result.label}: ${result.ops.length} op(s)`);
   if (await deps.feed.apply(result.ops, result.label)) {
-    revertedListeners.forEach((listener) => listener(req));
+    revertedListeners.forEach((listener) => listener(req, button));
   }
 }
 

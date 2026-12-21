@@ -46,6 +46,7 @@ import {
 import { diffRowKey, matchDiffKeys } from '../utils/diff-table';
 import { fileDiffDot, fileDiffKey } from '../utils/files-diff';
 import { isDiffFile, WHOLE_FILE } from '../feed/diff-files';
+import { onDiffReverted } from './diff-revert-ui';
 import type { DiffCounts, DiffEntry, DiffKind } from '../feed/feed-diff';
 import {
   GROUP_COLUMNS,
@@ -97,6 +98,23 @@ export class Editor {
 
   initialize(feed: EditorFeed): void {
     this.feed = feed;
+    // A revert is a feed edit the grid did not make, and the grid only
+    // redraws on undo and redo.
+    onDiffReverted((_req, button) => {
+      const scrollArea = document.getElementById('scrollArea');
+      if (scrollArea?.contains(button)) {
+        void this.rebuildGridKeepingScroll(scrollArea.scrollTop);
+      }
+    });
+  }
+
+  private async rebuildGridKeepingScroll(scrollTop: number): Promise<void> {
+    console.log('[Editor] redrawing the grid after a diff revert');
+    await this.buildTableEditor();
+    const scrollArea = document.getElementById('scrollArea');
+    if (scrollArea) {
+      scrollArea.scrollTop = scrollTop;
+    }
   }
 
   async openFile(fileName: string): Promise<void> {
