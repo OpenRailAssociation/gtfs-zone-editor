@@ -262,6 +262,34 @@ export const CLEANUP_KEYS = {
   simplifyShapes: 'shapes.txt:shape_simplifiable:shape_id',
 } as const;
 
+/**
+ * The cleanup group whose fix fills an empty recommended or suggested field,
+ * by `file:field`. That field's missing-field note links to it.
+ */
+export const FIELD_CLEANUPS: Readonly<Record<string, string>> = {
+  'routes.txt:route_text_color':
+    'routes.txt:route_text_contrast:route_text_color',
+};
+
+/**
+ * A missing-field note, followed by a link to the cleanup that fills the field
+ * while that cleanup has rows to fix.
+ */
+function missingFieldNote(
+  baseNote: () => string
+): NonNullable<IssueKind['note']> {
+  return (group) => {
+    const note = baseNote();
+    const cleanupKey = FIELD_CLEANUPS[`${group.file}:${group.field}`];
+    const cleanup = cleanupKey ? getFeedIssueGroup(cleanupKey) : undefined;
+    if (!cleanup || getIssueActions(cleanup).length === 0) {
+      return note;
+    }
+    const link = `<button type="button" class="link link-primary" data-check-issue="${escapeHtml(cleanupKey)}">${feedIssueGroupLabel(cleanup).label}</button>`;
+    return `${note} ${fillHtml(tHtml('issues.fieldCleanupNote'), { cleanup: link })}`;
+  };
+}
+
 /** The notification text after a cleanup wrote proposed values. */
 function describeCleanupValues(result: CleanupValuesResult): string {
   const parts = [t('fix.written', { count: result.written })];
@@ -875,7 +903,7 @@ const ISSUE_KINDS: Record<IssueCode, IssueKind> = {
       (field) => tHtml('issues.missingNamed', { field }),
       tHtml('issues.missingRecommendedField')
     ),
-    note: () => tHtml('issues.missingRecommendedNote'),
+    note: missingFieldNote(() => tHtml('issues.missingRecommendedNote')),
     detail: (entity) => {
       if (entity.file === 'feed_info.txt') {
         return undefined;
@@ -891,7 +919,7 @@ const ISSUE_KINDS: Record<IssueCode, IssueKind> = {
       (field) => tHtml('issues.missingNamed', { field }),
       tHtml('issues.missingSuggestedField')
     ),
-    note: () => tHtml('issues.missingSuggestedNote'),
+    note: missingFieldNote(() => tHtml('issues.missingSuggestedNote')),
     detail: (entity) =>
       entity.file === 'trips.txt' ? tripContext(entity.id) : undefined,
   },
