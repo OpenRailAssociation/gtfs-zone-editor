@@ -86,8 +86,8 @@ export function updateOp(
 /**
  * One undo step from several ops, in the order given (put deletes before
  * inserts on the same key), plus whole non-table entries replaced after
- * them. A single op without a rename or files is sent on its own; nothing
- * to do gives null.
+ * them. A single op without a label, rename or files is sent on its own;
+ * nothing to do gives null.
  */
 export function batch(
   ops: (SingleGTFSPatch | null)[],
@@ -100,7 +100,7 @@ export function batch(
   if (kept.length === 0 && changed.length === 0) {
     return null;
   }
-  if (kept.length === 1 && !rename && changed.length === 0) {
+  if (kept.length === 1 && !label && !rename && changed.length === 0) {
     return kept[0];
   }
   const patch: BatchGTFSPatch = { op: 'batch', ops: kept };

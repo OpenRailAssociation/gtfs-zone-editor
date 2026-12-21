@@ -45,6 +45,10 @@ function renderFieldDiffs(patch: FeedPatch): string {
   if (patch.op === 'file') {
     return '';
   }
+  // A labelled single op is a batch only to carry its label.
+  if (patch.op === 'batch' && patch.ops.length === 1 && !patch.files) {
+    return renderFieldDiffs(patch.ops[0]);
+  }
   if (patch.op === 'batch') {
     const opTypes = new Set(patch.ops.map((op) => op.op));
     let key:

@@ -261,7 +261,12 @@ export class StopViewController {
     const entity = pageDiffOn()
       ? entityDiff('stops', String(stop.stop_id))
       : null;
-    const badge = entity ? diffBadge(entity) : '';
+    const badge = entity
+      ? diffBadge(entity, {
+          revert: { table: 'stops', key: String(stop.stop_id) },
+          remove: { table: 'stops', id: String(stop.stop_id) },
+        })
+      : '';
 
     return `
       <div class="space-y-4">

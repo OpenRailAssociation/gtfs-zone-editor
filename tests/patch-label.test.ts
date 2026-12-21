@@ -6,6 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { batch, updateOp } from '../src/feed/patch-build';
 import { humanLabel } from '../src/utils/patch-label';
 import { t } from '../src/i18n/messages';
 import type { FeedPatch } from '../src/types/patch';
@@ -43,5 +44,14 @@ describe('humanLabel', () => {
 
   it('names the file of a file patch', () => {
     expect(humanLabel(SAMPLES.file)).toContain('notes.txt');
+  });
+
+  it('keeps the label given for a single op', () => {
+    const before = { stop_id: 'S1', stop_name: 'One' };
+    const op = updateOp('stops', before, { ...before, stop_name: 'Uno' })!;
+    expect(humanLabel(batch([op], 'Revert stop_name of S1')!)).toBe(
+      'Revert stop_name of S1'
+    );
+    expect(batch([op])).toBe(op);
   });
 });

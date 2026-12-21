@@ -96,6 +96,17 @@ export const diff: Translation<typeof en> = {
     'Zurücksetzen und {count} Zeile wiederherstellen',
   'diff.revertParentsApply_other':
     'Zurücksetzen und {count} Zeilen wiederherstellen',
+  'diff.revertAll': 'Alles zurücksetzen',
+  'diff.revertAllTitle':
+    'Alle Änderungen dieses Elements auf die Referenz zurücksetzen',
+  'diff.remove': 'Entfernen',
+  'diff.removeTitle': 'Dieses hinzugefügte Element löschen',
+  'diff.restore': 'Wiederherstellen',
+  'diff.restoreTitle': 'Dieses Element aus der Referenz wiederherstellen',
+  'diff.restoreWithChildren_one':
+    'Mit {count} entfernten Zeile wiederherstellen, die darauf verweist',
+  'diff.restoreWithChildren_other':
+    'Mit {count} entfernten Zeilen wiederherstellen, die darauf verweisen',
   'diff.revert.row': '{key} in `{file}` zurücksetzen',
   'diff.revert.fields': '`{fields}` von {key} in `{file}` zurücksetzen',
   'diff.revert.rows_one': '{count} Zeile von {key} in `{file}` zurücksetzen',

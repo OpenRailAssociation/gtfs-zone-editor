@@ -88,6 +88,16 @@ export const diff = {
     'The reverted values point at removed rows. They are restored too, in the same undo step:',
   'diff.revertParentsApply_one': 'Revert and restore {count} row',
   'diff.revertParentsApply_other': 'Revert and restore {count} rows',
+  'diff.revertAll': 'Revert all',
+  'diff.revertAllTitle': 'Revert every change of this entity to the reference',
+  'diff.remove': 'Remove',
+  'diff.removeTitle': 'Delete this added entity',
+  'diff.restore': 'Restore',
+  'diff.restoreTitle': 'Restore this entity from the reference',
+  'diff.restoreWithChildren_one':
+    'Restore with {count} removed row pointing at it',
+  'diff.restoreWithChildren_other':
+    'Restore with {count} removed rows pointing at it',
   'diff.revert.row': 'Revert {key} in `{file}`',
   'diff.revert.fields': 'Revert `{fields}` of {key} in `{file}`',
   'diff.revert.rows_one': 'Revert {count} row of {key} in `{file}`',

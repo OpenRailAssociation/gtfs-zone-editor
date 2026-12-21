@@ -10,6 +10,7 @@ import { renderNavIcon } from 'gtfs-zone-web-common/ui/nav-icons';
 import type { RevertRef } from '../feed/diff-revert';
 import type { DiffEntry, DiffKind } from '../feed/feed-diff';
 import { t } from '../i18n/messages';
+import { diffFileName } from './diff-changes';
 import { pageDiffOn } from '../modules/page-diff';
 
 /** A row's state, or a column with values on one side only. */
@@ -145,9 +146,47 @@ function valueHtml(text: string): string {
     : escapeHtml(text);
 }
 
-/** The badge beside a page title saying how the entity differs. */
+/** What a page title's badge offers to undo the entity's difference. */
+interface BadgeActions {
+  /** The diff entry a changed entity's "Revert all" takes back. */
+  revert?: { table: string; key: string };
+  /** The page's own delete flow, which an added entity's "Remove" runs. */
+  remove?: { table: string; id: string };
+}
+
+/**
+ * The buttons a page title's badge offers while diff mode is on: "Revert
+ * all" on a changed entity and "Remove" on an added one. A rename has none
+ * here; taking a renamed id back is not offered from the title.
+ */
+function diffBadgeActions(
+  entity: Pick<DiffEntry, 'kind' | 'renamedFrom'>,
+  actions: BadgeActions
+): string {
+  if (!pageDiffOn()) {
+    return '';
+  }
+  const button = 'btn btn-ghost btn-xs';
+  if (entity.kind === 'changed' && actions.revert && !entity.renamedFrom) {
+    const { table, key } = actions.revert;
+    const title = t('diff.revertAllTitle');
+    return `<button type="button" class="${button}" data-diff-revert data-diff-whole data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}" title="${escapeHtml(title)}">${renderNavIcon('undo', { sizeClass: 'size-3' })}${escapeHtml(t('diff.revertAll'))}</button>`;
+  }
+  if (entity.kind === 'added' && actions.remove) {
+    const { table, id } = actions.remove;
+    const title = t('diff.removeTitle');
+    return `<button type="button" class="${button} text-error" data-diff-remove data-table="${escapeHtml(table)}" data-id="${escapeHtml(id)}" title="${escapeHtml(title)}">${escapeHtml(t('diff.remove'))}</button>`;
+  }
+  return '';
+}
+
+/**
+ * The badge beside a page title saying how the entity differs, followed by
+ * the `actions` buttons (`diffBadgeActions`) that apply to it.
+ */
 export function diffBadge(
-  entity: Pick<DiffEntry, 'kind' | 'formatting' | 'renamedFrom'>
+  entity: Pick<DiffEntry, 'kind' | 'formatting' | 'renamedFrom'>,
+  actions: BadgeActions = {}
 ): string {
   let text: string;
   let color: string;
@@ -167,5 +206,26 @@ export function diffBadge(
     text = t('diff.badgeChanged');
     color = 'badge-warning';
   }
-  return `<span class="badge badge-sm ${color}" data-diff-badge="${entity.kind}">${escapeHtml(text)}</span>`;
+  return `<span class="badge badge-sm ${color}" data-diff-badge="${entity.kind}">${escapeHtml(text)}</span>${diffBadgeActions(entity, actions)}`;
+}
+
+/**
+ * "Restore", and with `children` (the removed rows pointing at the entity)
+ * a second button restoring them as well, for the delegated handler of
+ * `modules/diff-revert-ui`.
+ */
+export function restoreButtons(
+  table: string,
+  key: string,
+  children: RevertRef[]
+): string {
+  const target = `data-diff-revert data-diff-whole data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}"`;
+  const restore = `<button type="button" class="btn btn-xs btn-primary" ${target} title="${escapeHtml(t('diff.restoreTitle'))}">${escapeHtml(t('diff.restore'))}</button>`;
+  if (children.length === 0) {
+    return restore;
+  }
+  const files = groupRevertRefs(children)
+    .map(({ table: tbl, keys }) => `${diffFileName(tbl)}: ${keys.length}`)
+    .join(', ');
+  return `${restore}<button type="button" class="btn btn-xs btn-outline" ${target} data-diff-children title="${escapeHtml(files)}">${escapeHtml(t('diff.restoreWithChildren', { count: children.length }))}</button>`;
 }

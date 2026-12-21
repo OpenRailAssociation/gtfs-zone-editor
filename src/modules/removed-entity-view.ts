@@ -15,10 +15,15 @@ import { COMPANIONS } from '../feed/diff-revert';
 import { firstValue, GROUPED } from '../feed/patch-apply';
 import { t, tHtml } from '../i18n/messages';
 import { diffEntryPage, diffFileName } from '../utils/diff-changes';
-import { diffBadge, diffOldValueHtml } from '../utils/diff-field';
+import {
+  diffBadge,
+  diffOldValueHtml,
+  restoreButtons,
+} from '../utils/diff-field';
 import { isDiffFile, type DiffFileFeature } from '../feed/diff-files';
 import { removedFeatureFields } from '../utils/zone-diff';
 import type { DiffController } from './diff-controller';
+import { onDiffReverted } from './diff-revert-ui';
 import { openModal } from './navigation-actions';
 import { getPageStateManager, pageStateHref } from './page-state-manager';
 import { guardDiffRead, pageDiffOn } from './page-diff';
@@ -28,7 +33,12 @@ type Row = Readonly<Record<string, string>>;
 interface RemovedEntityDeps {
   feed: Pick<
     EditorFeed,
-    'diffEntity' | 'diffList' | 'diffEntities' | 'diffFileEntity' | 'byKeys'
+    | 'diffEntity'
+    | 'diffList'
+    | 'diffEntities'
+    | 'diffFileEntity'
+    | 'diffRevert'
+    | 'byKeys'
   >;
   diff: Pick<DiffController, 'setEnabled'>;
 }
@@ -44,6 +54,7 @@ export function installRemovedEntityView(newDeps: RemovedEntityDeps): void {
     throw new Error('[RemovedEntityView] already installed');
   }
   deps = newDeps;
+  onDiffReverted((req) => void openRestoredPage(req.table, req.key));
   document.addEventListener('click', (event) => {
     const target = event.target as Element | null;
     if (target?.closest('[data-removed-diff-on]')) {
@@ -70,6 +81,26 @@ export function installRemovedEntityView(newDeps: RemovedEntityDeps): void {
   });
 }
 
+/**
+ * After a restore from a removed page, open the entity's live page. A page
+ * of the entity's own type (a route's) redraws as the live one by itself.
+ */
+async function openRestoredPage(table: string, key: string): Promise<void> {
+  const state = getPageStateManager().getPageState();
+  if (
+    state.type !== 'removed' ||
+    state.key !== key ||
+    (state.table !== table && COMPANIONS[state.table] !== table)
+  ) {
+    return;
+  }
+  const page = await livePage(table, key);
+  if (page) {
+    console.log(`[RemovedEntityView] ${table} ${key} restored, opening it`);
+    await getPageStateManager().navigateTo(page);
+  }
+}
+
 function requireDeps(): RemovedEntityDeps {
   if (!deps) {
     throw new Error('[RemovedEntityView] not installed');
@@ -84,9 +115,10 @@ export async function renderRemovedEntity(
 ): Promise<string> {
   const { feed } = requireDeps();
   const file = diffFileName(table);
+  let actions = '';
   // The slot makes the page redraw when diff mode or the diff changes.
   const open = (body: string) =>
-    `<div class="p-4 space-y-4" data-diff-slot data-removed-page="${escapeHtml(table)}">${header(key, file)}${body}</div>`;
+    `<div class="p-4 space-y-4" data-diff-slot data-removed-page="${escapeHtml(table)}">${header(key, file, actions)}${body}</div>`;
   const diffOff = () =>
     open(`
       <div class="alert alert-info">
@@ -129,6 +161,24 @@ export async function renderRemovedEntity(
     return open(await backInLive(table, key, file));
   }
 
+  // A trip with only its stop_times removed restores through them.
+  const restoreTable = entity?.kind === 'removed' ? table : companionTable!;
+  const preview = await feed
+    .diffRevert({ table: restoreTable, key })
+    .catch((error: unknown) => {
+      console.error(
+        `[RemovedEntityView] restore preview of ${restoreTable} ${key} failed:`,
+        error
+      );
+      return null;
+    });
+  if (!pageDiffOn()) {
+    return diffOff();
+  }
+  if (preview) {
+    actions = restoreButtons(restoreTable, key, preview.children);
+  }
+
   const sections: string[] = [];
   for (const [tbl, e] of [
     [table, entity],
@@ -164,15 +214,26 @@ export async function renderRemovedEntity(
     ${sections.join('')}`);
 }
 
-function header(key: string, file: string): string {
+function header(key: string, file: string, actions: string): string {
   return `
     <div>
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="text-lg font-semibold break-all">${escapeHtml(key || file)}</h2>
         ${diffBadge({ kind: 'removed', formatting: false })}
+        ${actions}
       </div>
       <div class="mt-1 text-sm opacity-70">${gtfsName(file)}</div>
     </div>`;
+}
+
+/** The live page of `key` in `table`, or null when it has none. */
+async function livePage(table: string, key: string) {
+  const { feed } = requireDeps();
+  const tripTable = table === 'trips' || table === 'stop_times';
+  const trip = tripTable
+    ? ((await feed.byKeys('trips', [key]))[0] ?? null)
+    : null;
+  return diffEntryPage(table, { kind: 'added', key }, trip);
 }
 
 /** The entity is in live again (an undo, a re-import): point at its page. */
@@ -181,12 +242,7 @@ async function backInLive(
   key: string,
   file: string
 ): Promise<string> {
-  const { feed } = requireDeps();
-  const tripTable = table === 'trips' || table === 'stop_times';
-  const trip = tripTable
-    ? ((await feed.byKeys('trips', [key]))[0] ?? null)
-    : null;
-  const page = diffEntryPage(table, { kind: 'added', key }, trip);
+  const page = await livePage(table, key);
   const link = page
     ? `<a href="${escapeHtml(pageStateHref(page))}" class="link link-primary" data-removed-live>${escapeHtml(t('diff.removedPage.openLive'))}</a>`
     : '';

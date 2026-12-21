@@ -5,6 +5,8 @@
  * one still says so, and a page title's badge names how the entity differs.
  * A revert button shows only in diff mode, and stop_lat / stop_lon revert
  * together; a revert's restored parents list once per entry, by table.
+ * A title badge offers "Revert all" on a changed entity and "Remove" on an
+ * added one; a removed page offers "Restore", plus its children when any.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
  */
 
@@ -16,6 +18,7 @@ import {
   diffOldValueHtml,
   diffRevertButton,
   groupRevertRefs,
+  restoreButtons,
   revertFields,
 } from '../src/utils/diff-field';
 
@@ -125,14 +128,8 @@ describe('revert button', () => {
 
   it('reverts a stop location as one pair, under its own title', () => {
     diffMode.on = true;
-    expect(revertFields('stops', 'stop_lat')).toEqual([
-      'stop_lat',
-      'stop_lon',
-    ]);
-    expect(revertFields('stops', 'stop_lon')).toEqual([
-      'stop_lat',
-      'stop_lon',
-    ]);
+    expect(revertFields('stops', 'stop_lat')).toEqual(['stop_lat', 'stop_lon']);
+    expect(revertFields('stops', 'stop_lon')).toEqual(['stop_lat', 'stop_lon']);
     expect(revertFields('stops', 'stop_name')).toEqual(['stop_name']);
     expect(revertFields('shapes', 'shape_pt_lat')).toEqual(['shape_pt_lat']);
     const html = diffRevertButton('stops', 'S1', 'stop_lon');
@@ -155,5 +152,71 @@ describe('groupRevertRefs', () => {
       { table: 'routes', keys: ['R1'] },
     ]);
     expect(groupRevertRefs([])).toEqual([]);
+  });
+});
+
+describe('title badge actions', () => {
+  const actions = {
+    revert: { table: 'stops', key: 'S1' },
+    remove: { table: 'stops', id: 'S1' },
+  };
+
+  afterEach(() => {
+    diffMode.on = false;
+  });
+
+  it('are absent while diff mode is off', () => {
+    expect(
+      diffBadge({ kind: 'changed', formatting: false }, actions)
+    ).not.toContain('<button');
+  });
+
+  it('revert a changed entity whole, formatting-only included', () => {
+    diffMode.on = true;
+    for (const formatting of [false, true]) {
+      const html = diffBadge({ kind: 'changed', formatting }, actions);
+      expect(html).toContain('data-diff-revert data-diff-whole');
+      expect(html).toContain('data-key="S1"');
+      expect(html).not.toContain('data-fields');
+      expect(html).not.toContain('data-diff-remove');
+    }
+  });
+
+  it('offer no revert on a renamed entity', () => {
+    diffMode.on = true;
+    const html = diffBadge(
+      { kind: 'changed', formatting: false, renamedFrom: 'S0' },
+      actions
+    );
+    expect(html).not.toContain('<button');
+  });
+
+  it('remove an added entity through its page', () => {
+    diffMode.on = true;
+    const html = diffBadge({ kind: 'added', formatting: false }, actions);
+    expect(html).toContain('data-diff-remove data-table="stops" data-id="S1"');
+    expect(html).not.toContain('data-diff-revert');
+    expect(diffBadge({ kind: 'added', formatting: false }, {})).not.toContain(
+      '<button'
+    );
+  });
+});
+
+describe('restoreButtons', () => {
+  it('restores the entity alone without children', () => {
+    const html = restoreButtons('routes', 'R1', []);
+    expect(html).toContain('data-diff-whole data-table="routes" data-key="R1"');
+    expect(html).not.toContain('data-diff-children');
+  });
+
+  it('offers the children as a second button, counted', () => {
+    const html = restoreButtons('routes', 'R1', [
+      { table: 'trips', key: 'T1' },
+      { table: 'trips', key: 'T2' },
+    ]);
+    expect(html.match(/data-diff-whole/g)).toHaveLength(2);
+    expect(html).toContain('data-diff-children');
+    expect(html).toContain(t('diff.restoreWithChildren', { count: 2 }));
+    expect(html).toContain('trips.txt: 2');
   });
 });

@@ -20,6 +20,13 @@ export interface DiffRevertDeps {
 
 let installed = false;
 
+const revertedListeners: ((req: RevertRequest) => void)[] = [];
+
+/** Call `listener` after each revert this module applied. */
+export function onDiffReverted(listener: (req: RevertRequest) => void): void {
+  revertedListeners.push(listener);
+}
+
 /** Wire the revert buttons to the feed. Call once, at startup. */
 export function installDiffRevert(deps: DiffRevertDeps): void {
   if (installed) {
@@ -42,20 +49,27 @@ export function installDiffRevert(deps: DiffRevertDeps): void {
         return;
       }
       const { table, key, fields } = button.dataset;
-      if (!table || key === undefined || !fields) {
+      // data-diff-whole: the whole entry, with no fields named.
+      const whole = button.hasAttribute('data-diff-whole');
+      if (!table || key === undefined || (!fields && !whole)) {
         throw new Error('[DiffRevert] revert button without its target');
       }
+      const req: RevertRequest = { table, key };
+      if (fields) {
+        req.fields = fields.split(',');
+      }
+      if (button.hasAttribute('data-diff-children')) {
+        req.children = true;
+      }
       button.setAttribute('disabled', '');
-      void revert(deps, { table, key, fields: fields.split(',') }).finally(() =>
-        button.removeAttribute('disabled')
-      );
+      void revert(deps, req).finally(() => button.removeAttribute('disabled'));
     },
     true
   );
 }
 
 async function revert(deps: DiffRevertDeps, req: RevertRequest): Promise<void> {
-  const what = `${req.table} ${req.key} ${req.fields?.join(',')}`;
+  const what = `${req.table} ${req.key} ${req.fields?.join(',') ?? '(all)'}${req.children ? ' with children' : ''}`;
   let result: DiffRevert | null;
   try {
     result = await deps.feed.diffRevert(req);
@@ -83,7 +97,9 @@ async function revert(deps: DiffRevertDeps, req: RevertRequest): Promise<void> {
     return;
   }
   console.log(`[DiffRevert] ${result.label}: ${result.ops.length} op(s)`);
-  await deps.feed.apply(result.ops, result.label);
+  if (await deps.feed.apply(result.ops, result.label)) {
+    revertedListeners.forEach((listener) => listener(req));
+  }
 }
 
 /** Asks before a revert restores the removed rows it points at. */

@@ -52,7 +52,12 @@ export class PathwayViewController {
       const modeLabel = pathwayModeLabel(Number(pathway.pathway_mode) || 1);
       // The fields above loaded this pathway's diff.
       const entity = pageDiffOn() ? entityDiff('pathways', pathway_id) : null;
-      const badge = entity ? diffBadge(entity) : '';
+      const badge = entity
+        ? diffBadge(entity, {
+            revert: { table: 'pathways', key: pathway_id },
+            remove: { table: 'pathways', id: pathway_id },
+          })
+        : '';
 
       return `
         <div class="p-4 space-y-4">

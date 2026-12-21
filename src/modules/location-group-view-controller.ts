@@ -90,7 +90,7 @@ export class LocationGroupViewController {
           <div>
             <div class="flex flex-wrap items-center gap-2">
               <h2 class="text-lg font-semibold">${escapeHtml(name)}</h2>
-              ${entity ? diffBadge(entity) : ''}
+              ${entity ? diffBadge(entity, { revert: { table: GROUPS_STORE, key: location_group_id } }) : ''}
             </div>
             <div class="badge badge-sm badge-outline mt-1">${t('view.locationGroup')}</div>
           </div>
