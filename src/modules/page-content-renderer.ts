@@ -85,6 +85,7 @@ import {
   attachServiceTimelineListeners,
   filterServiceDataMap,
   isServiceActive,
+  loadRemovedServices,
   loadServiceData,
   loadTripCounts,
   NO_DATE,
@@ -516,6 +517,7 @@ export class PageContentRenderer {
     const tMeta = performance.now();
 
     const serviceData = await loadServiceData(feed);
+    const removedServices = await loadRemovedServices(serviceData);
     const serviceCount = serviceData.size;
     const tServices = performance.now();
     const tripCounts = await loadTripCounts(feed);
@@ -597,9 +599,9 @@ export class PageContentRenderer {
 
     const tTimelineStart = performance.now();
     const servicesHtml =
-      serviceCount === 0
+      serviceCount === 0 && removedServices.size === 0
         ? ''
-        : this.renderHomeServices(serviceData, tripCounts);
+        : this.renderHomeServices(serviceData, tripCounts, removedServices);
     const tTimeline = performance.now();
 
     const feedIsEmpty = !Object.values(await feed.read('counts')).some(
@@ -708,7 +710,8 @@ export class PageContentRenderer {
    */
   private renderHomeServices(
     data: Map<string, ServiceData>,
-    tripCounts: Map<string, number>
+    tripCounts: Map<string, number>,
+    removed: Map<string, ServiceData>
   ): string {
     const today = todayGtfsDate();
     const sorted = sortServiceEntries(data, tripCounts);
@@ -716,14 +719,13 @@ export class PageContentRenderer {
       isServiceActive(sd.calendar, sd.exceptions, today)
     );
     const activeIds = new Set(active.map(([sid]) => sid));
-    const entries = [
-      ...active,
-      ...sorted.filter(([sid]) => !activeIds.has(sid)),
-    ];
+    const live = [...active, ...sorted.filter(([sid]) => !activeIds.has(sid))];
+    // Removed services are ghost rows after the live ones.
+    const entries = [...live, ...sortServiceEntries(removed)];
 
     let first = '';
     let last = '';
-    for (const [, sd] of entries) {
+    for (const [, sd] of live) {
       const b = serviceDateBounds(sd);
       if (b.first !== NO_DATE && (first === '' || b.first < first)) {
         first = b.first;
@@ -737,18 +739,19 @@ export class PageContentRenderer {
     // and so do the rows it had drawn.
     const previous = this.homeServices;
     previous?.list?.destroy();
-    const span = timelineSpan(data);
+    const shown = new Map([...data, ...removed]);
+    const span = timelineSpan(shown);
     this.homeServices = {
       entries,
       tripCounts,
-      frame: span ? timelineFrame(span, data.keys()) : null,
+      frame: span ? timelineFrame(span, shown.keys()) : null,
       filter: previous?.filter ?? '',
       shown: previous?.list?.shown() ?? previous?.shown ?? 0,
       list: null,
     };
 
     const summary = [
-      t('count.services', { count: entries.length }),
+      t('count.services', { count: live.length }),
       t('page.servicesActiveToday', { count: active.length }),
       ...(first && last ? [formatGtfsDateRange(first, last)] : []),
     ].join(', ');
