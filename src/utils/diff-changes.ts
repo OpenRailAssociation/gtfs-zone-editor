@@ -4,6 +4,7 @@
  */
 
 import type { DiffCounts, DiffEntry } from '../feed/feed-diff';
+import { getGTFSPrimaryKey } from 'gtfs-zone-web-common/gtfs/spec/primary-keys';
 import { firstValue } from '../feed/patch-apply';
 import { timetableModalState, type PageState } from '../types/page-state';
 import { isDiffFile, WHOLE_FILE } from '../feed/diff-files';
@@ -48,11 +49,21 @@ export function diffFileRows(
 }
 
 /**
- * An entry's label in the Changes list: its key, or the file name for a
- * file's whole-file entry, whose key is empty.
+ * An entry's label in the Changes list: its key, or, flagged `file`, the file
+ * name for an entry that stands for the whole file. That is a non-table
+ * file's whole-file entry, whose key is empty, or the row of a single-row
+ * table such as `feed_info.txt`, whose key is the store table name.
  */
-export function diffEntryLabel(table: string, key: string): string {
-  return key === WHOLE_FILE && isDiffFile(table) ? table : key;
+export function diffEntryLabel(
+  table: string,
+  key: string
+): { label: string; file: boolean } {
+  const whole = isDiffFile(table)
+    ? key === WHOLE_FILE
+    : getGTFSPrimaryKey(table)?.singleRow === true;
+  return whole
+    ? { label: diffFileName(table), file: true }
+    : { label: key, file: false };
 }
 
 /** Store tables whose entries open by a trip's route and service. */
