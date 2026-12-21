@@ -46,6 +46,7 @@ import {
 import { diffRowKey, matchDiffKeys } from '../utils/diff-table';
 import { fileDiffDot, fileDiffKey } from '../utils/files-diff';
 import { isDiffFile, WHOLE_FILE } from '../feed/diff-files';
+import type { RevertRow } from '../feed/diff-revert';
 import { onDiffReverted } from './diff-revert-ui';
 import type { DiffCounts, DiffEntry, DiffKind } from '../feed/feed-diff';
 import {
@@ -67,7 +68,7 @@ interface GridRowDiff {
   formatting: boolean;
   field: (col: string) => FieldDiff | null;
   /** The revert button the row ends with; null for none. */
-  revert: { key: string; action: DiffRowAction; rows?: string[] } | null;
+  revert: { key: string; action: DiffRowAction; rows?: RevertRow[] } | null;
 }
 
 /** editable-table instance id for an overlay file open in the Files view. */

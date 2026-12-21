@@ -10,7 +10,14 @@ import type { DiffGroupEntity } from '../feed/feed-diff';
 
 export type StopTimeCellDiff =
   | { kind: 'added' }
-  | { kind: 'changed'; old: Row; fields: string[]; formatting: boolean }
+  | {
+      kind: 'changed';
+      old: Row;
+      fields: string[];
+      formatting: boolean;
+      /** A removed and an added row the grid shows as one renumbered row. */
+      renumbered?: boolean;
+    }
   | { kind: 'removed'; reference: Row };
 
 type Pair = DiffGroupEntity['pairs'][number];
@@ -129,6 +136,7 @@ export function stopTimeCellDiffs(
           old: pair.reference,
           fields: changedFields(pair.reference, added.live, stopRenames),
           formatting: false,
+          renumbered: true,
         });
         placed[index] = position;
       } else if (!added) {

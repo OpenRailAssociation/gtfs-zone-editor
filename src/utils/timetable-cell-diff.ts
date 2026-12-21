@@ -8,6 +8,7 @@ import type { Row } from 'gtfs-zone-web-common/gtfs/store/feed-store';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { diffDot, diffOldValueHtml, diffRowRevertButton } from './diff-field';
 import type { StopTimeCellDiff } from './timetable-stop-time-diff';
+import type { RevertRow } from '../feed/diff-revert';
 import { t, tHtml } from '../i18n/messages';
 
 // Whole class names, so Tailwind finds them in the source.
@@ -45,23 +46,23 @@ export function changedFieldsHtml(
 }
 
 /**
- * The stop_sequence values a revert of the cell's row names: the live one,
- * and the reference one too when the row was renumbered, since the diff
- * pairs rows on stop_sequence and sees a removed and an added row.
+ * The row pairs a revert of the cell's row names: its one pair, or for a
+ * renumbered row the removed and the added pair the diff sees, since it
+ * pairs rows on stop_sequence.
  */
 export function stopTimeRevertRows(
   diff: StopTimeCellDiff,
   liveSequence: string | undefined
-): string[] {
+): RevertRow[] {
   if (diff.kind === 'removed') {
-    return [diff.reference.stop_sequence ?? ''];
+    return [{ reference: diff.reference.stop_sequence ?? '' }];
   }
   const live = liveSequence ?? '';
   if (diff.kind === 'added') {
-    return [live];
+    return [{ live }];
   }
-  const old = diff.old.stop_sequence ?? '';
-  return old === live ? [live] : [old, live];
+  const reference = diff.old.stop_sequence ?? '';
+  return diff.renumbered ? [{ reference }, { live }] : [{ live, reference }];
 }
 
 /**
@@ -127,7 +128,7 @@ export function removedStopTimeLine(reference: Row, trip_id?: string): string {
     trip_id === undefined
       ? ''
       : diffRowRevertButton('stop_times', trip_id, 'restore', {
-          rows: [reference.stop_sequence ?? ''],
+          rows: [{ reference: reference.stop_sequence ?? '' }],
           title: t('tt.diffRestoreStopTime'),
           compact: true,
         });

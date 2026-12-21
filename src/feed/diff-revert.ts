@@ -10,7 +10,8 @@
  * every missing row it points at (`parents`), recursively; the removed rows
  * pointing at it (`children`) are listed, and restored only when asked. An
  * added row is deleted with the added rows it owns. stop_times revert row
- * by row on stop_sequence; shapes revert whole.
+ * by row, each named by its pair's stop_sequence on both sides; shapes
+ * revert whole.
  *
  * A row's own renamed id is not written: the result names the rename to
  * take back (`rename`), and nothing else is done for that column.
@@ -58,14 +59,24 @@ const OWN_ID: Record<string, string> = {
   shapes: 'shape_id',
 };
 
+/**
+ * One row pair of a stop_times entry by the raw stop_sequence on each side;
+ * a side left out must be missing from the pair, so a removed row
+ * (reference only) never matches a changed one sharing its value.
+ */
+export interface RevertRow {
+  live?: string;
+  reference?: string;
+}
+
 export interface RevertRequest {
   table: string;
   /** The diff entry's key (a trip_id for stop_times, a shape_id for shapes). */
   key: string;
   /** Revert only these columns of a changed row; a removed or added one ignores it. */
   fields?: string[];
-  /** stop_times: revert only the rows with these stop_sequence values, on either side. */
-  rows?: string[];
+  /** stop_times: revert only these rows, each named by its pair's sequences. */
+  rows?: RevertRow[];
   /** Restore the removed rows that point at a restored entity too. */
   children?: boolean;
 }
@@ -514,6 +525,11 @@ function revertRow(
   return { label, ...(rename && { rename }) };
 }
 
+/** A pair side's sequence as a `RevertRow` names it; undefined when the side is missing. */
+function sideSeq(row: Row | null | undefined, seq: string): string | undefined {
+  return row ? (row[seq] ?? '') : undefined;
+}
+
 function revertGroup(
   src: RevertSource,
   plan: Planner,
@@ -544,14 +560,17 @@ function revertGroup(
     };
   }
   const seq = SEQUENCE[table];
-  const rows = req.rows && new Set(req.rows);
+  const rows = req.rows;
   let count = 0;
   for (const p of e.pairs) {
     if (
       p.kind === 'unchanged' ||
       (rows &&
-        !rows.has(p.live?.[seq] ?? '') &&
-        !rows.has(p.reference?.[seq] ?? ''))
+        !rows.some(
+          (r) =>
+            r.live === sideSeq(p.live, seq) &&
+            r.reference === sideSeq(p.reference, seq)
+        ))
     ) {
       continue;
     }

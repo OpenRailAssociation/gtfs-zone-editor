@@ -8,7 +8,7 @@
  * A title badge offers "Revert all" on a changed entity and "Remove" on an
  * added one; a removed page offers "Restore", plus its children when any.
  * A row's revert button takes the whole entry back, with no fields,
- * narrowed to its stop_sequence `rows` when given.
+ * narrowed to its `rows` pairs when given.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
  */
 
@@ -165,10 +165,12 @@ describe('row revert button', () => {
   it('narrows a trip to its rows and takes a title over the action', () => {
     diffMode.on = true;
     const html = diffRowRevertButton('stop_times', 'T1', 'revert', {
-      rows: ['3', '4'],
+      rows: [{ live: '3', reference: '3' }, { reference: '4' }],
       title: 'Restore <b>',
     });
-    expect(html).toContain('data-rows="3,4"');
+    expect(html).toContain(
+      'data-rows="[{&quot;live&quot;:&quot;3&quot;,&quot;reference&quot;:&quot;3&quot;},{&quot;reference&quot;:&quot;4&quot;}]"'
+    );
     expect(html).toContain('title="Restore &lt;b&gt;"');
   });
 });

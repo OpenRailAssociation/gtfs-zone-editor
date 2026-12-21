@@ -7,7 +7,7 @@
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { tooltipContentAttr } from 'gtfs-zone-web-common/ui/field-label';
 import { renderNavIcon } from 'gtfs-zone-web-common/ui/nav-icons';
-import type { RevertRef } from '../feed/diff-revert';
+import type { RevertRef, RevertRow } from '../feed/diff-revert';
 import type { DiffEntry, DiffKind } from '../feed/feed-diff';
 import { t } from '../i18n/messages';
 import { diffFileName } from './diff-changes';
@@ -147,7 +147,7 @@ function rowActionTitle(action: DiffRowAction): string {
 /**
  * A button taking the whole diff entry `key` back to the reference: a
  * changed row reverted, a removed one restored, an added one deleted. `rows`
- * narrows a stop_times trip to those stop_sequence values; `title` replaces
+ * narrows a stop_times trip to those row pairs; `title` replaces
  * the action's own; `text` replaces the undo icon; `compact` fits a
  * timetable cell. Empty while diff mode is off.
  */
@@ -156,7 +156,7 @@ export function diffRowRevertButton(
   key: string,
   action: DiffRowAction,
   options: {
-    rows?: string[];
+    rows?: RevertRow[];
     title?: string;
     text?: string;
     compact?: boolean;
@@ -167,7 +167,7 @@ export function diffRowRevertButton(
   }
   const title = options.title ?? rowActionTitle(action);
   const rows = options.rows
-    ? ` data-rows="${escapeHtml(options.rows.join(','))}"`
+    ? ` data-rows="${escapeHtml(JSON.stringify(options.rows))}"`
     : '';
   const shape = options.text
     ? 'btn btn-ghost btn-xs h-5 min-h-0 px-1'

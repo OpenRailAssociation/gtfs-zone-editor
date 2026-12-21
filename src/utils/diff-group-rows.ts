@@ -4,6 +4,7 @@
  */
 
 import type { DiffGroupRow } from '../feed/diff-groups';
+import type { RevertRow } from '../feed/diff-revert';
 import type { DiffGroupEntity, DiffKind } from '../feed/feed-diff';
 
 /** The group id and sequence columns of each table diffed per group. */
@@ -95,8 +96,8 @@ export function groupRowDiff(
 
 /**
  * The revert a raw-grid row of stop_times or shapes offers, from its group's
- * kind and its own diff. A stop_times row reverts alone, by its
- * stop_sequence; a shape reverts whole. A row of an added trip offers none:
+ * kind and its own diff. A stop_times row reverts alone, by its pair's
+ * stop_sequence on each side; a shape reverts whole. A row of an added trip offers none:
  * its revert would delete the whole trip's stop_times. A row whose only
  * difference is its group's renamed id offers none either.
  */
@@ -106,7 +107,7 @@ export function groupRowRevert(
   row: GroupRowDiff | null
 ): {
   action: 'revert' | 'remove' | 'revertShape' | 'removeShape';
-  rows?: string[];
+  rows?: RevertRow[];
 } | null {
   const cols = GROUP_COLUMNS[table];
   if (!cols) {
@@ -124,8 +125,14 @@ export function groupRowRevert(
   if (groupKind !== 'changed' || !live) {
     return null;
   }
+  const reference = row.pair?.reference;
   return {
     action: row.pair?.kind === 'added' ? 'remove' : 'revert',
-    rows: [live[cols.seq] ?? ''],
+    rows: [
+      {
+        live: live[cols.seq] ?? '',
+        ...(reference && { reference: reference[cols.seq] ?? '' }),
+      },
+    ],
   };
 }
