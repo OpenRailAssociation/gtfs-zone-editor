@@ -559,8 +559,6 @@ export class UIController {
               sourceUrl: s.sourceUrl ?? undefined,
               sourceModified: s.sourceModified ?? undefined,
             })),
-            // The modal always offers Delete; refuse it here.
-            onDelete: () => Promise.reject(new Error(t('diff.pickerNoDelete'))),
           };
     const result = await showLoadModal(null, { realtime: false, library });
 
