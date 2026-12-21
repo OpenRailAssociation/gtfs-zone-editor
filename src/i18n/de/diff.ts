@@ -16,7 +16,6 @@ export const diff: Translation<typeof en> = {
     'Mit einem anderen Feed vergleichen: einem gespeicherten Feed, einem Katalog-Feed, einer URL oder einer Datei',
   'diff.backToImport': 'Zurück zum Import',
   'diff.loadingReference': '{name} wird für den Vergleich vorbereitet...',
-  'diff.pickerNoDelete': 'Feeds im Dialog Laden löschen',
   'diff.added_one': '{count} hinzugefügt',
   'diff.added_other': '{count} hinzugefügt',
   'diff.changed_one': '{count} geändert',
