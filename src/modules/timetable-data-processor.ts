@@ -141,6 +141,8 @@ export interface TimetableData {
   showArrivalDeparture?: boolean; // Whether to show separate arrival/departure columns
   sequence?: RouteSequence;
   graph?: RouteGraph;
+  /** The stop's topmost parent_station, the station the strip folds it into. */
+  stationRoot?: (stop_id: string) => string;
 }
 
 /**
@@ -292,6 +294,7 @@ export class TimetableDataProcessor {
       directionName,
       sequence,
       graph,
+      stationRoot: (stop_id) => source.stationRoot(stop_id),
     };
   }
 
