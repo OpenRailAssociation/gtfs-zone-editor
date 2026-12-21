@@ -49,6 +49,8 @@ export interface FieldDiff {
 let deps: PageDiffDeps | null = null;
 /** Bumps on every clear, so a load that spans one drops its result. */
 let epoch = 0;
+/** Bumps when diff mode changes or the feed is replaced, not on edits. */
+let modeEpoch = 0;
 /** Whether the last change seen had diff mode on. */
 let wasOn = false;
 const entryLists = new Map<string, Promise<Map<string, DiffEntry>>>();
@@ -89,11 +91,35 @@ export function pageDiffOn(): boolean {
 
 function clear(reason: string | null): void {
   epoch++;
+  if (reason) {
+    modeEpoch++;
+  }
   entryLists.clear();
   entities.clear();
   features.clear();
   if (reason) {
     console.log(`[PageDiff] cleared: ${reason}`);
+  }
+}
+
+/**
+ * `read`'s result, or null when it failed because diff mode closed (or the
+ * feed was replaced) while it ran: the worker drops its diff on close, so a
+ * read that loses that race rejects, and the redraw after the change asks
+ * again. Any other failure rethrows.
+ */
+async function readWhileOpen<T>(
+  at: number,
+  read: Promise<T>
+): Promise<T | null> {
+  try {
+    return await read;
+  } catch (err) {
+    if (at !== modeEpoch || !pageDiffOn()) {
+      console.log('[PageDiff] read dropped: diff mode changed while it ran');
+      return null;
+    }
+    throw err;
   }
 }
 
@@ -128,6 +154,7 @@ export async function diffEntries(
   }
   const feed = deps.feed;
   const at = epoch;
+  const mode = modeEpoch;
   let list = entryLists.get(table);
   if (!list) {
     list = feed
@@ -141,7 +168,7 @@ export async function diffEntries(
       }
     });
   }
-  const listed = await list;
+  const listed = await readWhileOpen(mode, list);
   return at === epoch ? listed : null;
 }
 
@@ -163,6 +190,7 @@ export function tableDiffCounts(table: string): DiffCounts | null {
  */
 export async function loadDiff(table: string, keys: string[]): Promise<void> {
   const at = epoch;
+  const mode = modeEpoch;
   const listed = await diffEntries(table);
   if (!deps || !listed || at !== epoch) {
     return;
@@ -175,8 +203,11 @@ export async function loadDiff(table: string, keys: string[]): Promise<void> {
   if (wanted.length === 0) {
     return;
   }
-  const found = await deps.feed.diffEntities(table, wanted);
-  if (at !== epoch) {
+  const found = await readWhileOpen(
+    mode,
+    deps.feed.diffEntities(table, wanted)
+  );
+  if (!found || at !== epoch) {
     return;
   }
   for (const entity of found) {
@@ -223,6 +254,7 @@ export async function loadFeatureDiff(
   key: string
 ): Promise<DiffFileFeature | null> {
   const at = epoch;
+  const mode = modeEpoch;
   const listed = await diffEntries(name);
   if (!deps || !listed?.has(key) || key === WHOLE_FILE || at !== epoch) {
     return null;
@@ -242,7 +274,7 @@ export async function loadFeatureDiff(
       }
     });
   }
-  const feature = await found;
+  const feature = await readWhileOpen(mode, found);
   return at === epoch ? feature : null;
 }
 
