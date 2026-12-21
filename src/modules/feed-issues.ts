@@ -45,7 +45,7 @@ import {
   frequenciesPerTrip,
 } from '../utils/trip-delete';
 import { describeShapeSimplify, simplifyShapes } from '../utils/shape-simplify';
-import { issueText, issueTextHtml } from '../utils/issue-text';
+import { issueTextHtml } from '../utils/issue-text';
 import { formatDistance, formatSpeed, getUnits } from '../utils/units';
 import { CHILD_FAR_M, CHILD_TOO_FAR_M } from '../utils/stop-rules';
 import {
@@ -411,7 +411,7 @@ function deepKind(text: string, wholeRow = false): IssueKind {
     label: rowsLabel(text),
     detail: (entity) =>
       entity.text
-        ? issueText(entity.text, getUnits())
+        ? [{ html: issueTextHtml(entity.text, getUnits()) }]
         : (entity.detail ?? [{ name: entity.field }, `: ${entity.value}`]),
     ...(wholeRow && { wholeRow }),
   };
@@ -1641,7 +1641,7 @@ export function feedIssueInstances(group: IssueGroup): FeedIssueInstance[] {
     } else if (kind.oneRow) {
       instance.detail = entity.field ? [{ name: entity.field }] : undefined;
     } else if (entity.text) {
-      instance.detail = issueText(entity.text, getUnits());
+      instance.detail = [{ html: issueTextHtml(entity.text, getUnits()) }];
     } else {
       instance.detail = [
         { name: entity.field },
@@ -2191,7 +2191,9 @@ function instanceSummaryHtml(text: InstanceText): string {
           ? escapeHtml(instanceSummary([part]))
           : 'name' in part
             ? gtfsName(part.name)
-            : escapeHtml(part.text)
+            : 'html' in part
+              ? part.html
+              : escapeHtml(part.text)
     )
     .join('');
 }
