@@ -45,7 +45,7 @@ import {
   frequenciesPerTrip,
 } from '../utils/trip-delete';
 import { describeShapeSimplify, simplifyShapes } from '../utils/shape-simplify';
-import { issueText, issueTextHtml } from '../utils/issue-text';
+import { issueTextHtml } from '../utils/issue-text';
 import { formatDistance, formatSpeed, getUnits } from '../utils/units';
 import { CHILD_FAR_M, CHILD_TOO_FAR_M } from '../utils/stop-rules';
 import {
@@ -262,6 +262,34 @@ export const CLEANUP_KEYS = {
   simplifyShapes: 'shapes.txt:shape_simplifiable:shape_id',
 } as const;
 
+/**
+ * The cleanup group whose fix fills an empty recommended or suggested field,
+ * by `file:field`. That field's missing-field note links to it.
+ */
+export const FIELD_CLEANUPS: Readonly<Record<string, string>> = {
+  'routes.txt:route_text_color':
+    'routes.txt:route_text_contrast:route_text_color',
+};
+
+/**
+ * A missing-field note, followed by a link to the cleanup that fills the field
+ * while that cleanup has rows to fix.
+ */
+function missingFieldNote(
+  baseNote: () => string
+): NonNullable<IssueKind['note']> {
+  return (group) => {
+    const note = baseNote();
+    const cleanupKey = FIELD_CLEANUPS[`${group.file}:${group.field}`];
+    const cleanup = cleanupKey ? getFeedIssueGroup(cleanupKey) : undefined;
+    if (!cleanup || getIssueActions(cleanup).length === 0) {
+      return note;
+    }
+    const link = `<button type="button" class="link link-primary" data-check-issue="${escapeHtml(cleanupKey)}">${feedIssueGroupLabel(cleanup).label}</button>`;
+    return `${note} ${fillHtml(tHtml('issues.fieldCleanupNote'), { cleanup: link })}`;
+  };
+}
+
 /** The notification text after a cleanup wrote proposed values. */
 function describeCleanupValues(result: CleanupValuesResult): string {
   const parts = [t('fix.written', { count: result.written })];
@@ -383,7 +411,7 @@ function deepKind(text: string, wholeRow = false): IssueKind {
     label: rowsLabel(text),
     detail: (entity) =>
       entity.text
-        ? issueText(entity.text, getUnits())
+        ? [{ html: issueTextHtml(entity.text, getUnits()) }]
         : (entity.detail ?? [{ name: entity.field }, `: ${entity.value}`]),
     ...(wholeRow && { wholeRow }),
   };
@@ -567,6 +595,9 @@ const ISSUE_KINDS: Record<IssueCode, IssueKind> = {
   missing_bike_allowance: { label: rowsLabel(tHtml('issues.bikeAllowance')) },
   translation_unexpected_value: {
     label: rowsLabel(tHtml('issues.translationUnexpectedValue')),
+  },
+  translation_invalid_value: {
+    label: rowsLabel(tHtml('issues.translationInvalidValue')),
   },
   route_both_short_and_long_name_missing: {
     label: rowsLabel(tHtml('issues.routeNameMissing')),
@@ -875,7 +906,7 @@ const ISSUE_KINDS: Record<IssueCode, IssueKind> = {
       (field) => tHtml('issues.missingNamed', { field }),
       tHtml('issues.missingRecommendedField')
     ),
-    note: () => tHtml('issues.missingRecommendedNote'),
+    note: missingFieldNote(() => tHtml('issues.missingRecommendedNote')),
     detail: (entity) => {
       if (entity.file === 'feed_info.txt') {
         return undefined;
@@ -891,7 +922,7 @@ const ISSUE_KINDS: Record<IssueCode, IssueKind> = {
       (field) => tHtml('issues.missingNamed', { field }),
       tHtml('issues.missingSuggestedField')
     ),
-    note: () => tHtml('issues.missingSuggestedNote'),
+    note: missingFieldNote(() => tHtml('issues.missingSuggestedNote')),
     detail: (entity) =>
       entity.file === 'trips.txt' ? tripContext(entity.id) : undefined,
   },
@@ -1610,7 +1641,7 @@ export function feedIssueInstances(group: IssueGroup): FeedIssueInstance[] {
     } else if (kind.oneRow) {
       instance.detail = entity.field ? [{ name: entity.field }] : undefined;
     } else if (entity.text) {
-      instance.detail = issueText(entity.text, getUnits());
+      instance.detail = [{ html: issueTextHtml(entity.text, getUnits()) }];
     } else {
       instance.detail = [
         { name: entity.field },
@@ -2160,7 +2191,9 @@ function instanceSummaryHtml(text: InstanceText): string {
           ? escapeHtml(instanceSummary([part]))
           : 'name' in part
             ? gtfsName(part.name)
-            : escapeHtml(part.text)
+            : 'html' in part
+              ? part.html
+              : escapeHtml(part.text)
     )
     .join('');
 }

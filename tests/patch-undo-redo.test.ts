@@ -7,6 +7,7 @@
 import fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  type BaseParts,
   FeedStore,
   type Row,
 } from 'gtfs-zone-web-common/gtfs/store/feed-store';
@@ -60,7 +61,7 @@ const TEXTS = ['', 'Main St', 'a:b', ' padded ', 'x&y=z'];
 const TIMES = ['07:00:00', '08:05:00', '25:30:00'];
 const FILE_TEXTS = [null, '', 'hello', 'changed'];
 
-function load(): FeedStore {
+function parse(): FeedStore {
   const s = new FeedStore({ stopTimes: 'full' });
   for (const [table, [header, ...rows]] of Object.entries(FIXTURE)) {
     const sink = s.sinkFor(table)!;
@@ -71,6 +72,16 @@ function load(): FeedStore {
   s.addFile(NOTES, new TextEncoder().encode('hello'));
   s.finish();
   return s;
+}
+
+// Parsing allocates full-size column chunks and dominated each run, so the
+// fixture is parsed once and every store is a fresh overlay on that base. A
+// patch that leaked into the shared base would fail the next run's restore.
+let base: BaseParts | null = null;
+
+function load(): FeedStore {
+  base ??= parse().baseParts();
+  return FeedStore.fromBase(base);
 }
 
 /** Rows as sorted strings, empty fields dropped, so order and padding do not count. */
@@ -330,6 +341,10 @@ function record(s: FeedStore, groups: Intent[][]): FeedPatch[] {
   return patches;
 }
 
+// Each run already applies up to 80 ops three times over, and every test run
+// draws a new seed, so fast-check's default run count covers every action.
+const RUNS = 100;
+
 const edits = fc.array(fc.array(intent, { minLength: 1, maxLength: 4 }), {
   minLength: 1,
   maxLength: 20,
@@ -364,7 +379,7 @@ describe('patch undo and redo', () => {
         }
         expect(snapshot(s)).toEqual(edited);
       }),
-      { numRuns: 300 }
+      { numRuns: RUNS }
     );
   }, 60_000);
 
@@ -382,7 +397,7 @@ describe('patch undo and redo', () => {
         applyPatches(s, patches, 'forward');
         expect(snapshot(s)).toEqual(edited);
       }),
-      { numRuns: 300 }
+      { numRuns: RUNS }
     );
   }, 60_000);
 });

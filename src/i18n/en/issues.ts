@@ -93,6 +93,8 @@ export const issues = {
   'issues.bikeAllowance': 'on a ferry route without `bikes_allowed`',
   'issues.translationUnexpectedValue':
     'with a `record_id` or `record_sub_id` that must be empty',
+  'issues.translationInvalidValue':
+    'with a `translation` that does not fit the type of the field it translates',
   'issues.routeNameMissing': 'without `route_short_name` or `route_long_name`',
   'issues.missingStopName': 'without a `stop_name`',
   'issues.stopWithoutLocation': 'without coordinates',
@@ -451,6 +453,8 @@ export const issues = {
   'issues.missingSuggestedField': 'missing a suggested field',
   'issues.missingSuggestedNote':
     'Optional in GTFS, but trip planners and rider apps use it to show fares, accessibility, bikes on board and route colors.',
+  'issues.fieldCleanupNote':
+    'Some of these rows have a quick fix in {cleanup}.',
   'issues.unknownColumn': 'Unknown columns',
   'issues.unknownColumnNote':
     'Kept and exported as an extension column; GTFS consumers ignore it.',
