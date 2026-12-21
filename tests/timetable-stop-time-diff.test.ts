@@ -3,7 +3,8 @@
  * added, changed (any column, formatting only included) and removed row is
  * placed on the strip position of its cell, a renumbered row is one change,
  * a removed row follows its stop's rename and sits between its neighbours on
- * a loop, and a removed row whose stop has no strip row is dropped.
+ * a loop and on its station row when the strip folds its platform there, and
+ * a removed row whose stop has no strip row is dropped.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
  */
 
@@ -56,6 +57,7 @@ function editable(...rows: Array<[number, string]>) {
 }
 
 const NONE = new Map<string, string>();
+const OWN = (stop_id: string) => stop_id;
 
 describe('stopTimeCellDiffs', () => {
   it('places a changed time on its live row', () => {
@@ -70,7 +72,8 @@ describe('stopTimeCellDiffs', () => {
       ]),
       editable([0, '1'], [1, '2']),
       strip('S', 'A'),
-      NONE
+      NONE,
+      OWN
     );
     expect([...cells]).toEqual([
       [
@@ -95,7 +98,8 @@ describe('stopTimeCellDiffs', () => {
       ]),
       editable([3, '1']),
       strip('X', 'Y', 'Z', 'A'),
-      NONE
+      NONE,
+      OWN
     );
     expect(cells.get(3)).toEqual({
       kind: 'changed',
@@ -113,7 +117,8 @@ describe('stopTimeCellDiffs', () => {
       ]),
       editable([0, '1']),
       strip('A'),
-      NONE
+      NONE,
+      OWN
     );
     expect(cells.get(0)).toMatchObject({ kind: 'changed', formatting: true });
   });
@@ -126,7 +131,8 @@ describe('stopTimeCellDiffs', () => {
       ]),
       editable([0, '1'], [2, '2']),
       strip('S', 'A', 'B'),
-      NONE
+      NONE,
+      OWN
     );
     expect([...cells]).toEqual([[2, { kind: 'added' }]]);
   });
@@ -141,7 +147,8 @@ describe('stopTimeCellDiffs', () => {
       ]),
       editable([0, '1'], [2, '3']),
       strip('S', 'A', 'E'),
-      NONE
+      NONE,
+      OWN
     );
     expect([...cells]).toEqual([[1, { kind: 'removed', reference }]]);
   });
@@ -155,7 +162,8 @@ describe('stopTimeCellDiffs', () => {
       ]),
       editable([0, '1']),
       strip('S'),
-      NONE
+      NONE,
+      OWN
     );
     expect(cells.size).toBe(0);
     expect(log).toHaveBeenCalledWith(expect.stringContaining('1 removed'));
@@ -174,7 +182,8 @@ describe('stopTimeCellDiffs', () => {
       ]),
       editable([0, '1'], [1, '2'], [3, '3'], [6, '5']),
       strip('L', 'B', 'L', 'C', 'X', 'L', 'D'),
-      NONE
+      NONE,
+      OWN
     );
     expect([...cells]).toEqual([[5, { kind: 'removed', reference }]]);
   });
@@ -188,7 +197,8 @@ describe('stopTimeCellDiffs', () => {
       ]),
       editable([0, '1']),
       strip('S', 'NEW'),
-      new Map([['OLD', 'NEW']])
+      new Map([['OLD', 'NEW']]),
+      OWN
     );
     expect([...cells]).toEqual([[1, { kind: 'removed', reference }]]);
   });
@@ -203,7 +213,8 @@ describe('stopTimeCellDiffs', () => {
       ]),
       editable([0, '1'], [1, '20']),
       strip('S', 'NEW'),
-      new Map([['OLD', 'NEW']])
+      new Map([['OLD', 'NEW']]),
+      OWN
     );
     expect([...cells]).toEqual([
       [
@@ -211,5 +222,21 @@ describe('stopTimeCellDiffs', () => {
         { kind: 'changed', old, fields: ['stop_sequence'], formatting: false },
       ],
     ]);
+  });
+
+  it('places a removed row at a folded platform on its station row', () => {
+    const reference = st('P1', '2');
+    const cells = stopTimeCellDiffs(
+      entity([
+        pair('unchanged', st('S', '1'), st('S', '1')),
+        pair('removed', reference, null),
+        pair('unchanged', st('E', '3'), st('E', '3')),
+      ]),
+      editable([0, '1'], [2, '3']),
+      strip('S', 'STATION', 'E'),
+      NONE,
+      (stop_id) => (stop_id === 'P1' ? 'STATION' : stop_id)
+    );
+    expect([...cells]).toEqual([[1, { kind: 'removed', reference }]]);
   });
 });

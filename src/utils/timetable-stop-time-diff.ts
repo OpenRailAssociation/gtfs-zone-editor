@@ -21,13 +21,20 @@ function seqNumber(value: string | undefined): number {
   return value ? Number(value) : NaN;
 }
 
-/** The row's stop, location group or location, the stop through a rename. */
+/**
+ * The row's strip ref: its location group or location, or its stop through
+ * a rename and then folded into its station root, as the strip folds it.
+ */
 function refOf(
   row: Row,
-  stopRenames: ReadonlyMap<string, string>
+  stopRenames: ReadonlyMap<string, string>,
+  stationRoot: (stop_id: string) => string
 ): StopTimeRef | null {
   if (row.stop_id) {
-    return { kind: 'stop', id: stopRenames.get(row.stop_id) ?? row.stop_id };
+    return {
+      kind: 'stop',
+      id: stationRoot(stopRenames.get(row.stop_id) ?? row.stop_id),
+    };
   }
   if (row.location_group_id) {
     return { kind: 'location_group', id: row.location_group_id };
@@ -62,17 +69,20 @@ function changedFields(
  * The trip's `stop_times` diff by strip position. Added and changed rows sit
  * where their live row is; a removed row sits on the strip row of its stop,
  * between its paired neighbours when the trip passes the stop twice, and is
- * dropped when no strip row shows its stop. A removed and an added row at
- * the same stop are one renumbered row.
+ * dropped when no strip row shows its stop. A stop folded into its station
+ * on the strip counts as that station. A removed and an added row at the
+ * same stop are one renumbered row.
  *
  * `editableStopTimes` is the trip's live rows by strip position, `stripRefs`
- * each strip position's ref, `stopRenames` reference stop_id to live stop_id.
+ * each strip position's ref, `stopRenames` reference stop_id to live stop_id,
+ * `stationRoot` a live stop_id's topmost parent_station or the stop itself.
  */
 export function stopTimeCellDiffs(
   entity: DiffGroupEntity,
   editableStopTimes: ReadonlyMap<number, { stop_sequence: string }>,
   stripRefs: readonly StopTimeRef[],
-  stopRenames: ReadonlyMap<string, string>
+  stopRenames: ReadonlyMap<string, string>,
+  stationRoot: (stop_id: string) => string
 ): Map<number, StopTimeCellDiff> {
   const positionBySeq = new Map<number, number>();
   for (const [position, st] of editableStopTimes) {
@@ -89,13 +99,13 @@ export function stopTimeCellDiffs(
     if (removed.kind !== 'removed' || !removed.reference) {
       continue;
     }
-    const ref = refOf(removed.reference, stopRenames);
+    const ref = refOf(removed.reference, stopRenames, stationRoot);
     const added = pairs.find(
       (p) =>
         p.kind === 'added' &&
         p.live &&
         !partnered.has(p) &&
-        sameRef(refOf(p.live, NO_RENAMES), ref)
+        sameRef(refOf(p.live, NO_RENAMES, stationRoot), ref)
     );
     if (added) {
       renumbered.set(removed, added);
@@ -145,7 +155,7 @@ export function stopTimeCellDiffs(
 
   let dropped = 0;
   for (const { index, reference } of pendingRemoved) {
-    const ref = refOf(reference, stopRenames);
+    const ref = refOf(reference, stopRenames, stationRoot);
     const candidates = stripRefs.flatMap((strip, position) =>
       sameRef(strip, ref) && !occupied.has(position) && !cells.has(position)
         ? [position]

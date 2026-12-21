@@ -3630,7 +3630,8 @@ export class ScheduleController {
             entity,
             trip.editableStopTimes,
             stripRefs,
-            stopRenames
+            stopRenames,
+            data.stationRoot ?? ((stop_id) => stop_id)
           )
         );
       }
