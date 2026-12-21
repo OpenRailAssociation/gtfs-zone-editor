@@ -88,7 +88,7 @@ export const timetable: Translation<typeof en> = {
     'Rétablir le voyage {trip} avec ses horaires de passage',
   'tt.diffRestorePeriod': 'Rétablir cette période de fréquence',
   'tt.diffStopTimeRemoved':
-    'Supprimé de `stop_times.txt` (`stop_sequence` {sequence}). Saisissez une heure ci-dessus pour le rétablir.',
+    "Supprimé de `stop_times.txt` (`stop_sequence` {sequence}). Rétablissez-le avec le bouton à côté de l'ancienne heure, ou saisissez une heure ci-dessus.",
   'tt.noTrips':
     "Ce flux n'a pas encore de voyage, il n'y a donc pas d'horaire.",
   'tt.tripNotFound': "Le voyage {trip} n'existe pas dans ce flux.",

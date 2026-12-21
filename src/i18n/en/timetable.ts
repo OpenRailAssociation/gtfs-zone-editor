@@ -81,7 +81,7 @@ export const timetable = {
   'tt.diffRestoreTripTitle': 'Restore trip {trip} with its stop times',
   'tt.diffRestorePeriod': 'Restore this headway period',
   'tt.diffStopTimeRemoved':
-    'Removed from `stop_times.txt` (`stop_sequence` {sequence}). Enter a time above to add it back.',
+    'Removed from `stop_times.txt` (`stop_sequence` {sequence}). Restore it with the button beside the old time, or enter a time above.',
   'tt.noTrips': 'This feed has no trips yet, so there is no timetable.',
   'tt.tripNotFound': 'Trip {trip} is not in this feed.',
   'tt.tripNotInRoute':

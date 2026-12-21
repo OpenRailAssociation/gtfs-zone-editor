@@ -88,7 +88,7 @@ export const timetable: Translation<typeof en> = {
     'Fahrt {trip} mit ihren Haltezeiten wiederherstellen',
   'tt.diffRestorePeriod': 'Diesen Taktzeitraum wiederherstellen',
   'tt.diffStopTimeRemoved':
-    'Aus `stop_times.txt` entfernt (`stop_sequence` {sequence}). Oben eine Zeit eingeben, um ihn wiederherzustellen.',
+    'Aus `stop_times.txt` entfernt (`stop_sequence` {sequence}). Mit der Schaltfläche neben der alten Zeit wiederherstellen oder oben eine Zeit eingeben.',
   'tt.noTrips':
     'Dieser Feed hat noch keine Fahrten, daher gibt es keinen Fahrplan.',
   'tt.tripNotFound': 'Die Fahrt {trip} gibt es in diesem Feed nicht.',
