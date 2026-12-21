@@ -69,6 +69,8 @@ export class BrowseNavigation {
   private container: HTMLElement | null = null;
   private isLoading: boolean = false;
   private lastRenderedPageState: PageState | null = null;
+  /** Bumped by every render; only the latest one started may draw. */
+  private renderSeq = 0;
   private contentRenderer: PageContentRenderer | null = null;
 
   constructor(
@@ -219,6 +221,7 @@ export class BrowseNavigation {
       return;
     }
 
+    const seq = ++this.renderSeq;
     try {
       // Capture scroll position before rebuild
       const contentDiv = this.container.querySelector<HTMLElement>('.content');
@@ -246,6 +249,16 @@ export class BrowseNavigation {
 
       // Render page content
       const pageContent = await this.contentRenderer.renderPage(pageState);
+
+      // Renders of the same page overlap (an edit's redraw, then the diff
+      // refresh's), and the first can resolve last, holding data read before
+      // the second's: the page diff cache it loaded from was cleared under it.
+      if (seq !== this.renderSeq) {
+        console.log(
+          `[BrowseNavigation] render of ${pageState.type} superseded, discarding`
+        );
+        return;
+      }
 
       // Navigating away mid-render (an edit re-renders the current page, the
       // user clicks elsewhere before it resolves) leaves this holding the old
