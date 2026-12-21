@@ -73,6 +73,7 @@ import {
   referenceOnlyFiles,
 } from '../utils/files-diff';
 import { isDiffFile } from '../feed/diff-files';
+import { urlHost, type ReferenceChoice } from '../utils/diff-mode';
 
 /** Row count of a table file, or line count of a non-spec entry. */
 interface FileCounts {
@@ -535,6 +536,59 @@ export class UIController {
       // The open feed is gone and nothing replaced it.
       await this.openFallbackFeed();
     }
+  }
+
+  /**
+   * The load modal as a picker for diff mode's reference: the stored feeds
+   * other than the open one, the catalog, a URL or a file. Null on cancel.
+   */
+  async pickReference(): Promise<ReferenceChoice | null> {
+    const openId = this.feed?.feedId ?? null;
+    const feeds = (await listStoredFeeds()).filter((s) => s.id !== openId);
+    const library: FeedLibrary | undefined =
+      feeds.length === 0
+        ? undefined
+        : {
+            feeds: feeds.map((s) => ({
+              id: s.id,
+              name: s.label,
+              ...s.counts,
+              edits: s.currentVersion,
+              bytes: storedBytes(s) || undefined,
+              lastOpened: s.lastOpened,
+              sourceUrl: s.sourceUrl ?? undefined,
+              sourceModified: s.sourceModified ?? undefined,
+            })),
+            // The modal always offers Delete; refuse it here.
+            onDelete: () => Promise.reject(new Error(t('diff.pickerNoDelete'))),
+          };
+    const result = await showLoadModal(null, { realtime: false, library });
+
+    if (!result) {
+      return null;
+    }
+    if (result.kind === 'offer') {
+      throw new Error(`[UIController] unexpected load offer ${result.id}`);
+    }
+    if (result.kind === 'stored') {
+      const label = feeds.find((s) => s.id === result.id)?.label ?? result.id;
+      return { source: { stored: result.id }, label };
+    }
+    const src = result.selection.scheduled;
+    if (!src) {
+      return null;
+    }
+    if (src.kind === 'file') {
+      return { source: { file: src.file }, label: src.file.name };
+    }
+    const generic = [
+      commonT('load.customScheduledLabel'),
+      t('load.linkedFeed'),
+    ].includes(src.label);
+    return {
+      source: { url: resolvedScheduledUrl(src) },
+      label: generic ? urlHost(src.url) : src.label,
+    };
   }
 
   /**

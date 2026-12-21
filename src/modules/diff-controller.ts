@@ -3,7 +3,8 @@
  * reference feed (ADR 0001). Owns the map's Diff button, `diff=1` in the
  * hash and the banner at the top of the sidebar. Turning it on opens the
  * reference in the feed worker, turning it off closes it; the map layers and
- * the Changes list follow through `onChange`.
+ * the Changes list follow through `onChange`. The banner's "Compare with..."
+ * swaps the reference for another feed, "Back to the import" swaps it back.
  */
 
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
@@ -11,16 +12,22 @@ import {
   formatCompactNumber,
   formatNumber,
 } from 'gtfs-zone-web-common/i18n/fmt';
+import { LoadCancelledError } from 'gtfs-zone-web-common/gtfs/feed-download';
 import type { EditorFeed } from '../feed/editor-feed';
 import type { DiffCounts } from '../feed/feed-diff';
+import { buildReference } from '../feed/feed-loader';
 import { t } from '../i18n/messages';
 import {
   DIFF_PARAM,
   diffInParams,
   diffLoadError,
   diffTotals,
+  referenceActions,
+  referenceDisplayLabel,
+  swapReference,
   withDiffParam,
   type DiffTotals,
+  type ReferenceChoice,
 } from '../utils/diff-mode';
 import type { PageStateManager } from './page-state-manager';
 
@@ -57,7 +64,9 @@ export class DiffController {
 
   constructor(
     private feed: EditorFeed,
-    private pageStateManager: PageStateManager
+    private pageStateManager: PageStateManager,
+    /** Asks the user for a feed to compare with; null when they cancel. */
+    private pickReference: () => Promise<ReferenceChoice | null>
   ) {
     // Read before anything rewrites the hash, so a boot URL's `diff=1` is
     // kept through the restore.
@@ -141,12 +150,9 @@ export class DiffController {
     };
   }
 
-  /**
-   * What the reference is, for display ("Comparing with ..."). The import is
-   * the only reference for now.
-   */
+  /** What the reference is, for display ("Comparing with ..."). */
   get referenceLabel(): string {
-    return t('diff.referenceImport');
+    return referenceDisplayLabel(this.feed.referenceLabel);
   }
 
   /**
@@ -172,6 +178,91 @@ export class DiffController {
       this.writeHash();
     }
     return this.reconcile();
+  }
+
+  /** Ask for a feed to compare with, then compare with it. */
+  async pickAndCompare(): Promise<void> {
+    const choice = await this.pickReference();
+    if (choice) {
+      await this.chooseReference(choice);
+    }
+  }
+
+  /**
+   * Compare with `choice` instead of the current reference. Edits, undo and
+   * compaction are untouched. On a failure the reference still recorded is
+   * reopened; a cancel says nothing.
+   */
+  chooseReference(choice: ReferenceChoice): Promise<void> {
+    const { label } = choice;
+    return this.swap(`compare with ${label}`, () => {
+      const generation = this.feed.feedGeneration;
+      return swapReference(
+        {
+          closeReference: () => this.feed.closeReference(),
+          setReference: (name, refLabel, bytes) => {
+            // The storage sweep of the new feed's activate removes the
+            // unrecorded file.
+            if (generation !== this.feed.feedGeneration) {
+              throw new Error('the feed was replaced while building');
+            }
+            return this.feed.setReference(name, refLabel, bytes);
+          },
+        },
+        label,
+        () => buildReference(choice.source, label)
+      );
+    });
+  }
+
+  /** Compare with the import again. */
+  backToImport(): Promise<void> {
+    return this.swap('back to the import', async () => {
+      await this.feed.closeReference();
+      await this.feed.clearReference();
+    });
+  }
+
+  /**
+   * Run `change` (which leaves the reference closed) between reconciles, so
+   * no open or close interleaves with it, then reopen whatever reference is
+   * recorded.
+   */
+  private async swap(what: string, change: () => Promise<void>): Promise<void> {
+    while (this.running) {
+      await this.running;
+    }
+    if (this.feed.persistence === 'session' || !this.feed.isOpen) {
+      console.warn(`[DiffController] cannot ${what}: no stored feed open`);
+      return;
+    }
+    console.log(`[DiffController] ${what}`);
+    const run = async () => {
+      this.openGeneration = null;
+      this.summary = null;
+      this.totals = null;
+      this.setStatus('loading');
+      try {
+        await change();
+        console.log(`[DiffController] ${what}: reference recorded`);
+      } catch (err) {
+        if (err instanceof LoadCancelledError) {
+          console.log(`[DiffController] ${what}: cancelled`);
+        } else {
+          console.error(`[DiffController] ${what} failed`, err);
+          const { reason, message } = diffLoadError(err);
+          if (reason !== 'quota') {
+            notify.error(message);
+          }
+        }
+      }
+      this.render();
+      await this.runReconcile();
+    };
+    this.running = run().finally(() => {
+      this.running = null;
+    });
+    return this.running;
   }
 
   /** Runs one open or close at a time until the status matches `desired`. */
@@ -421,8 +512,28 @@ export class DiffController {
       }
     }
 
+    const actions = referenceActions(
+      this.status,
+      this.feed.referenceLabel,
+      this.feed.persistence === 'session'
+    );
+    const compare = document.createElement('button');
+    compare.className = 'btn btn-xs btn-ghost ml-auto';
+    compare.textContent = t('diff.compareWith');
+    compare.title = t('diff.compareWithTitle');
+    compare.disabled = !actions.compareEnabled;
+    compare.addEventListener('click', () => void this.pickAndCompare());
+    banner.append(compare);
+    if (actions.backToImport) {
+      const back = document.createElement('button');
+      back.className = 'btn btn-xs btn-ghost';
+      back.textContent = t('diff.backToImport');
+      back.addEventListener('click', () => void this.backToImport());
+      banner.append(back);
+    }
+
     const exit = document.createElement('button');
-    exit.className = 'btn btn-xs btn-ghost ml-auto';
+    exit.className = 'btn btn-xs btn-ghost';
     exit.textContent = t('diff.exit');
     exit.addEventListener('click', () => void this.setEnabled(false));
     banner.append(exit);

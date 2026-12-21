@@ -1,6 +1,8 @@
 /**
- * Diff mode's pure pieces: its hash param, the summary totals and why a
- * reference did not load. Kept free of the DOM so they can be tested alone.
+ * Diff mode's pure pieces: its hash param, the summary totals, why a
+ * reference did not load, how the banner names and offers the reference, and
+ * the order a new reference is built and recorded in. Kept free of the DOM so
+ * they can be tested alone.
  */
 
 import type { DiffCounts } from '../feed/feed-diff';
@@ -81,4 +83,58 @@ export function diffLoadError(err: unknown): {
     return { reason: 'memory', message: t('diff.outOfMemory') };
   }
   return { reason: 'other', message: t('diff.loadFailed', { message: text }) };
+}
+
+/** What the banner calls the reference: its label, or the import. */
+export function referenceDisplayLabel(label: string | null): string {
+  return label ?? t('diff.referenceImport');
+}
+
+/** A feed picked to compare with, and the label it goes by. */
+export interface ReferenceChoice {
+  source: { url: string } | { file: File } | { stored: string };
+  label: string;
+}
+
+/**
+ * The banner's reference buttons: "Compare with..." always, disabled in
+ * session mode or while loading; "Back to the import" only while another
+ * reference is chosen.
+ */
+export function referenceActions(
+  status: 'loading' | 'on',
+  referenceLabel: string | null,
+  session: boolean
+): { compareEnabled: boolean; backToImport: boolean } {
+  return {
+    compareEnabled: !session && status === 'on',
+    backToImport: referenceLabel !== null,
+  };
+}
+
+/** A URL's host, or the URL itself when it does not parse. */
+export function urlHost(url: string): string {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * Close the open reference, build the new one, then record it. Recording
+ * comes straight after the build: the storage sweep on any activate deletes
+ * a reference file the feed state does not name yet.
+ */
+export async function swapReference(
+  feed: {
+    closeReference(): Promise<void>;
+    setReference(name: string, label: string, bytes: number): Promise<void>;
+  },
+  label: string,
+  prepare: () => Promise<{ name: string; bytes: number }>
+): Promise<void> {
+  await feed.closeReference();
+  const { name, bytes } = await prepare();
+  await feed.setReference(name, label, bytes);
 }
