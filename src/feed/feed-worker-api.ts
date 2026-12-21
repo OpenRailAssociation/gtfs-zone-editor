@@ -11,6 +11,9 @@
  *   which stores it as a new feed and makes it active.
  * - restore: `load({ base })`, then `open(feedId, baseName)`; `compact()`
  *   folds the log into a new base when `open` says it is due.
+ * - reference: `load({ url | file })`, or `load({ base })` then
+ *   `replay(feedId, baseName)`, then `saveAsReference(name)`, in a worker of
+ *   its own that binds no feed.
  *
  * Making a feed active deletes every other unedited stored feed.
  *
@@ -818,6 +821,41 @@ export function feedWorkerApi(
     }
   };
 
+  /**
+   * Bring the store from base `baseName` to the stored version of `l`'s
+   * feed: bridge inverses, then the log forward or inverse.
+   */
+  const replayLog = async (
+    l: FeedLog,
+    baseName: string
+  ): Promise<{ s: FeedState; replayed: number }> => {
+    const s = await l.state();
+    if (!s) {
+      throw new Error(`[FeedWorker] no stored feed ${l.feedId}`);
+    }
+    if (s.baseName !== baseName) {
+      throw new Error(
+        `[FeedWorker] loaded base ${baseName}, but the stored feed points at ${s.baseName}`
+      );
+    }
+    const t0 = performance.now();
+    const store = ctx.store();
+    const bridge = await l.bridge();
+    if (bridge.length !== s.bridgeLength) {
+      throw new Error(
+        `[FeedWorker] bridge has ${bridge.length} patch(es), expected ${s.bridgeLength}`
+      );
+    }
+    applyPatches(store, bridge, 'inverse');
+    const { patches, dir } = await path(l, s.anchorVersion, s.currentVersion);
+    applyPatches(store, patches, dir);
+    const replayed = bridge.length + patches.length;
+    console.log(
+      `[FeedWorker] replayed ${l.feedId} (${baseName}) to version ${s.currentVersion}: ${replayed} patch(es) in ${Math.round(performance.now() - t0)}ms`
+    );
+    return { s, replayed };
+  };
+
   const decode = (bytes: Uint8Array | null): string | null =>
     bytes === null ? null : new TextDecoder().decode(bytes);
 
@@ -895,35 +933,8 @@ export function feedWorkerApi(
         throw new Error('[FeedWorker] a feed is already open in this worker');
       }
       const log = await bindLog(feedId);
-      const s = await log.state();
-      if (!s) {
-        throw new Error(`[FeedWorker] no stored feed ${feedId}`);
-      }
-      if (s.baseName !== baseName) {
-        throw new Error(
-          `[FeedWorker] loaded base ${baseName}, but the stored feed points at ${s.baseName}`
-        );
-      }
-      const t0 = performance.now();
-      const store = ctx.store();
-      const bridge = await log.bridge();
-      if (bridge.length !== s.bridgeLength) {
-        throw new Error(
-          `[FeedWorker] bridge has ${bridge.length} patch(es), expected ${s.bridgeLength}`
-        );
-      }
-      applyPatches(store, bridge, 'inverse');
-      const { patches, dir } = await path(
-        log,
-        s.anchorVersion,
-        s.currentVersion
-      );
-      applyPatches(store, patches, dir);
+      const { s, replayed } = await replayLog(log, baseName);
       state = s;
-      const replayed = bridge.length + patches.length;
-      console.log(
-        `[FeedWorker] opened ${feedId} (${baseName}) at version ${s.currentVersion}: ${replayed} patch(es) replayed in ${Math.round(performance.now() - t0)}ms`
-      );
       await activate();
       return {
         state: { ...requireState() },
@@ -1025,6 +1036,47 @@ export function feedWorkerApi(
       }
       console.log(`[FeedWorker] recovered all ${applied} patch(es)`);
       return { applied, total };
+    },
+
+    /**
+     * After `load({ base })`, for a reference: bring the store to stored
+     * feed `feedId`'s current version without binding the feed, so it does
+     * not become active and evicts nothing. Returns the patches replayed.
+     */
+    replay: async (feedId: string, baseName: string): Promise<number> => {
+      if (state) {
+        throw new Error('[FeedWorker] a feed is already open in this worker');
+      }
+      if (ctx.store().hasEdits()) {
+        throw new Error('[FeedWorker] the store has changed since its load');
+      }
+      if (!(await opfs)) {
+        throw new Error('[FeedWorker] no stored feeds without storage');
+      }
+      return (await replayLog(new IdbFeedLog(feedId, db), baseName)).replayed;
+    },
+
+    /**
+     * After `load({ url | file })` or `replay`: normalise as an import does,
+     * fold, and save the store as file `name` for a diff reference. No feed
+     * is stored or made active. Returns the file's size in bytes.
+     */
+    saveAsReference: async (name: string): Promise<number> => {
+      if (state) {
+        throw new Error(
+          '[FeedWorker] a feed is bound to this worker; build a reference in its own worker'
+        );
+      }
+      if (!(await opfs)) {
+        throw new Error('[FeedWorker] no reference file without storage');
+      }
+      normalizeNetworks(ctx.store());
+      if (ctx.store().hasEdits()) {
+        ctx.replaceStore(ctx.store().fold());
+      }
+      const bytes = await saveBase(ctx.store(), ctx, name);
+      console.log(`[FeedWorker] saved reference ${name} (${bytes} bytes)`);
+      return bytes;
     },
 
     /**
