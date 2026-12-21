@@ -6,7 +6,8 @@
  * leaves nothing behind. A field reads its old value, a new column without
  * one, formatting only and a rename of its id; an added entity marks no
  * field. A page's removed entities come with their reference rows from the
- * same cache, and so do a `locations.geojson` feature's two sides.
+ * same cache, and so do a `locations.geojson` feature's two sides. Tables
+ * are named as in the store (`stops`); a file name (`stops.txt`) is refused.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
  */
 
@@ -336,6 +337,31 @@ describe('removedEntities', () => {
     install(true);
     await expect(pd.removedEntities('stop_times')).rejects.toThrow();
     await expect(pd.removedEntities('shapes')).rejects.toThrow();
+  });
+});
+
+describe('table names', () => {
+  it('refuses a file name in place of a store name', async () => {
+    const f = fakes();
+    pd.installPageDiff(f);
+    // @ts-expect-error file name
+    await expect(pd.loadDiff('stops.txt', ['S1'])).rejects.toThrow(/stops/);
+    // @ts-expect-error file name
+    await expect(pd.diffEntries('stops.txt')).rejects.toThrow();
+    // @ts-expect-error file name
+    expect(() => pd.entityDiff('stops.txt', 'S1')).toThrow();
+    // @ts-expect-error file name
+    expect(() => pd.fieldDiff('stops.txt', 'S1', 'stop_name')).toThrow();
+    // @ts-expect-error file name
+    expect(() => pd.tableDiffCounts('stops.txt')).toThrow();
+    const name: string = 'stops.txt';
+    expect(() => pd.entityDiff(name, 'S1')).toThrow();
+    expect(f.feed.diffList).not.toHaveBeenCalled();
+  });
+
+  it('takes a non-table file by its file name', async () => {
+    pd.installPageDiff(fakes());
+    expect(await pd.diffEntries('locations.geojson')).toBeNull();
   });
 });
 

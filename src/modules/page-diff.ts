@@ -56,6 +56,21 @@ const entities = new Map<string, DiffEntity | DiffGroupEntity>();
 const features = new Map<string, Promise<DiffFileFeature | null>>();
 const listeners = new Set<() => void>();
 
+/**
+ * A table's store name or a non-table file's name. A table's file name
+ * (`shapes.txt`) matches nothing in the diff, so a page passing one would
+ * silently show no diff; literals are refused here and the rest by `checkName`.
+ */
+type DiffName<T extends string> = T extends `${string}.txt` ? never : T;
+
+function checkName(name: string): void {
+  if (name.endsWith('.txt')) {
+    throw new Error(
+      `[PageDiff] ${name} is a file name; pass the store name (specStoreName)`
+    );
+  }
+}
+
 function entityId(table: string, key: string): string {
   return `${table}\u0000${key}`;
 }
@@ -120,9 +135,10 @@ export function onPageDiffChanged(listener: () => void): () => void {
  * The table's entries, listed once per clear. Null while diff mode is off,
  * when the table does not differ, or when a clear overtook the listing.
  */
-export async function diffEntries(
-  table: string
+export async function diffEntries<T extends string>(
+  table: DiffName<T>
 ): Promise<ReadonlyMap<string, DiffEntry> | null> {
+  checkName(table);
   if (!deps || !pageDiffOn() || !deps.diff.view.summary?.[table]) {
     return null;
   }
@@ -151,7 +167,10 @@ export function pageDiffSummary(): Readonly<Record<string, DiffCounts>> | null {
 }
 
 /** The table's counts and one-sided columns while diff mode is on. */
-export function tableDiffCounts(table: string): DiffCounts | null {
+export function tableDiffCounts<T extends string>(
+  table: DiffName<T>
+): DiffCounts | null {
+  checkName(table);
   return pageDiffOn() ? (deps?.diff.view.summary?.[table] ?? null) : null;
 }
 
@@ -161,7 +180,10 @@ export function tableDiffCounts(table: string): DiffCounts | null {
  * table's entry keys are listed once per clear; only keys among them are
  * fetched, in one call.
  */
-export async function loadDiff(table: string, keys: string[]): Promise<void> {
+export async function loadDiff<T extends string>(
+  table: DiffName<T>,
+  keys: string[]
+): Promise<void> {
   const at = epoch;
   const listed = await diffEntries(table);
   if (!deps || !listed || at !== epoch) {
@@ -189,8 +211,8 @@ export async function loadDiff(table: string, keys: string[]): Promise<void> {
  * clear; empty while diff mode is off. Not for stop_times or shapes, whose
  * entities are whole trips and shapes rather than rows.
  */
-export async function removedEntities(
-  table: string
+export async function removedEntities<T extends string>(
+  table: DiffName<T>
 ): Promise<Array<{ key: string; row: Row }>> {
   if (table === 'stop_times' || table === 'shapes') {
     throw new Error(`[PageDiff] removedEntities does not take ${table}`);
@@ -265,10 +287,11 @@ export async function removedFeatures(
 }
 
 /** A loaded row's diff; null when it is unchanged or was not loaded. */
-export function entityDiff(
-  table: string,
+export function entityDiff<T extends string>(
+  table: DiffName<T>,
   key: string
 ): DiffEntity | DiffGroupEntity | null {
+  checkName(table);
   return entities.get(entityId(table, key)) ?? null;
 }
 
@@ -276,8 +299,8 @@ export function entityDiff(
  * How `field` of a loaded, changed row differs; null when it does not, or
  * when the row is added (its title says so, not every field) or removed.
  */
-export function fieldDiff(
-  table: string,
+export function fieldDiff<T extends string>(
+  table: DiffName<T>,
   key: string,
   field: string
 ): FieldDiff | null {
