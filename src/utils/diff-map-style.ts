@@ -72,6 +72,54 @@ export const MOVE_FILTER: ExpressionSpecification = [
   'move',
 ];
 
+/** Prefix of the label image ids; then the state, `|`, and the label. */
+const LABEL_IMAGE = 'diff-label|';
+
+/** Image id of the label `text` drawn in `state`'s colour. */
+export function diffLabelImageId(state: DiffKind, text: string): string {
+  return `${LABEL_IMAGE}${state}|${text}`;
+}
+
+/** The `icon-image` of a labelled feature, matching `diffLabelImageId`. */
+export const LABEL_IMAGE_EXPRESSION: ExpressionSpecification = [
+  'concat',
+  LABEL_IMAGE,
+  ['get', 'state'],
+  '|',
+  ['get', 'label'],
+];
+
+export const LABEL_FILTER: ExpressionSpecification = ['has', 'label'];
+
+/**
+ * Placement rank of a label, lowest placed first when labels collide:
+ * removed, then changed, then added, then formatting-only changes.
+ */
+export const LABEL_SORT_KEY: ExpressionSpecification = [
+  'case',
+  ['==', ['get', 'formatting'], true],
+  3,
+  ['match', ['get', 'state'], 'removed', 0, 'changed', 1, 2],
+];
+
+/** Each distinct label image `geometry` needs, by id. */
+export function diffLabelImages(
+  geometry: DiffGeometry
+): Map<string, { state: DiffKind; text: string }> {
+  const out = new Map<string, { state: DiffKind; text: string }>();
+  for (const f of [
+    ...geometry.stops.features,
+    ...geometry.shapes.features,
+    ...geometry.stopLists.features,
+  ]) {
+    const { state, label } = f.properties;
+    if (label !== undefined) {
+      out.set(diffLabelImageId(state, label), { state, text: label });
+    }
+  }
+  return out;
+}
+
 /** Shapes and stop lists share the line layers: both are a trip's path. */
 export function diffLines(
   geometry: DiffGeometry
@@ -142,6 +190,7 @@ export function readDiffProps(
     state,
     side,
     formatting: formatting === true,
+    ...(typeof raw.label === 'string' && { label: raw.label }),
     ...(typeof raw.renamedFrom === 'string' && {
       renamedFrom: raw.renamedFrom,
     }),

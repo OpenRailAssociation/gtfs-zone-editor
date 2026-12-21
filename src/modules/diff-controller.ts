@@ -5,6 +5,7 @@
  * reference in the feed worker, turning it off closes it; the map layers and
  * the Changes list follow through `onChange`. The banner's "Compare with..."
  * swaps the reference for another feed, "Back to the import" swaps it back.
+ * Its "Labels" toggle names the changed elements on the map.
  */
 
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
@@ -17,6 +18,7 @@ import type { EditorFeed } from '../feed/editor-feed';
 import type { DiffCounts } from '../feed/feed-diff';
 import { buildReference } from '../feed/feed-loader';
 import { t } from '../i18n/messages';
+import { getDiffLabels, setDiffLabels } from '../utils/diff-labels-setting';
 import {
   DIFF_PARAM,
   diffInParams,
@@ -57,6 +59,8 @@ export class DiffController {
   private refreshing = false;
   private refreshAgain = false;
   private listeners = new Set<(view: DiffView) => void>();
+  private showLabels = getDiffLabels();
+  private labelListeners = new Set<(on: boolean) => void>();
   private button: HTMLButtonElement | null = null;
   private buttonWrap: HTMLElement | null = null;
   private badge: HTMLElement | null = null;
@@ -161,6 +165,31 @@ export class DiffController {
    */
   onChange(listener: (view: DiffView) => void): void {
     this.listeners.add(listener);
+  }
+
+  /** Whether the map labels the changed elements. */
+  get labels(): boolean {
+    return this.showLabels;
+  }
+
+  /** Called when the labels toggle changes; no unsubscribe, as `onChange`. */
+  onLabelsChange(listener: (on: boolean) => void): void {
+    this.labelListeners.add(listener);
+  }
+
+  setLabels(on: boolean): void {
+    if (on === this.showLabels) {
+      return;
+    }
+    this.showLabels = on;
+    setDiffLabels(on);
+    for (const listener of this.labelListeners) {
+      try {
+        listener(on);
+      } catch (err) {
+        console.error('[DiffController] labels listener threw:', err);
+      }
+    }
   }
 
   toggle(): Promise<void> {
@@ -517,8 +546,23 @@ export class DiffController {
       this.feed.referenceLabel,
       this.feed.persistence === 'session'
     );
+    const labels = document.createElement('label');
+    labels.className = 'ml-auto flex cursor-pointer items-center gap-1 text-xs';
+    labels.title = t('diff.labelsTitle');
+    const labelsToggle = document.createElement('input');
+    labelsToggle.type = 'checkbox';
+    labelsToggle.className = 'toggle toggle-xs';
+    labelsToggle.checked = this.showLabels;
+    labelsToggle.addEventListener('change', () =>
+      this.setLabels(labelsToggle.checked)
+    );
+    const labelsText = document.createElement('span');
+    labelsText.textContent = t('diff.labels');
+    labels.append(labelsToggle, labelsText);
+    banner.append(labels);
+
     const compare = document.createElement('button');
-    compare.className = 'btn btn-xs btn-ghost ml-auto';
+    compare.className = 'btn btn-xs btn-ghost';
     compare.textContent = t('diff.compareWith');
     compare.title = t('diff.compareWithTitle');
     compare.disabled = !actions.compareEnabled;

@@ -11,6 +11,9 @@ export const diff: Translation<typeof en> = {
   'diff.comparingWith': 'Vergleich mit {name}',
   'diff.referenceImport': 'dem Feed wie importiert',
   'diff.loading': 'Referenz-Feed wird geladen...',
+  'diff.labels': 'Beschriftungen',
+  'diff.labelsTitle':
+    'Geänderte Haltestellen, Linienverläufe und Fahrten auf der Karte benennen',
   'diff.compareWith': 'Vergleichen mit...',
   'diff.compareWithTitle':
     'Mit einem anderen Feed vergleichen: einem gespeicherten Feed, einem Katalog-Feed, einer URL oder einer Datei',
