@@ -78,6 +78,15 @@ export const timetable: Translation<typeof en> = {
   'tt.diffRemovedTrips': 'Courses supprimées de cet horaire : {count}',
   'tt.diffRemovedPeriod': 'Période de fréquence supprimée de {trip}',
   'tt.diffAddedPeriod': 'Période de fréquence ajoutée',
+  'tt.diffRevertStopTime': 'Rétablir cet horaire de passage à la référence',
+  'tt.diffRemoveStopTime': 'Supprimer cet horaire de passage ajouté',
+  'tt.diffRestoreStopTime': 'Rétablir cet horaire de passage supprimé',
+  'tt.diffRevertTripTimes':
+    'Rétablir les horaires de passage de {trip} à la référence',
+  'tt.diffRestoreTrip': 'Rétablir',
+  'tt.diffRestoreTripTitle':
+    'Rétablir le voyage {trip} avec ses horaires de passage',
+  'tt.diffRestorePeriod': 'Rétablir cette période de fréquence',
   'tt.diffStopTimeRemoved':
     'Supprimé de `stop_times.txt` (`stop_sequence` {sequence}). Saisissez une heure ci-dessus pour le rétablir.',
   'tt.noTrips':

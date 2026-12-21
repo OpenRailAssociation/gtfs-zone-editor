@@ -14,7 +14,7 @@ import type { DiffEntry } from '../feed/feed-diff';
 import { t } from '../i18n/messages';
 import { pageStateHref } from '../modules/page-state-manager';
 import { diffEntryPage } from './diff-changes';
-import { diffDot } from './diff-field';
+import { diffDot, diffRowRevertButton } from './diff-field';
 import { TimeFormatter } from './time-formatter';
 
 /** The timetable a removed trip has to have run in to be listed under it. */
@@ -83,9 +83,13 @@ export function renderRemovedTrips(trips: readonly RemovedTrip[]): string {
       const label = tripLabel(row);
       const body = `${diffDot('removed', false)}<code class="text-error">${escapeHtml(row.trip_id ?? '')}</code>${label ? `<span class="truncate opacity-70">${escapeHtml(label)}</span>` : ''}`;
       const page = diffEntryPage('trips', { kind: 'removed', key }, null);
+      const restore = diffRowRevertButton('trips', key, 'restore', {
+        title: t('tt.diffRestoreTripTitle', { trip: row.trip_id ?? key }),
+        text: t('tt.diffRestoreTrip'),
+      });
       return page
-        ? `<li><a class="flex items-center gap-1 rounded hover:bg-base-200" href="${escapeHtml(pageStateHref(page))}" data-removed-trip="${escapeHtml(key)}">${body}</a></li>`
-        : `<li class="flex items-center gap-1" data-removed-trip="${escapeHtml(key)}">${body}</li>`;
+        ? `<li class="flex items-center gap-1"><a class="flex items-center gap-1 rounded hover:bg-base-200" href="${escapeHtml(pageStateHref(page))}" data-removed-trip="${escapeHtml(key)}">${body}</a>${restore}</li>`
+        : `<li class="flex items-center gap-1" data-removed-trip="${escapeHtml(key)}">${body}${restore}</li>`;
     })
     .join('');
   return `
@@ -203,7 +207,7 @@ export function renderRemovedPeriodCell(period: RemovedFrequency): string {
   return `
     <td class="text-center p-2 field-tooltip-trigger" data-diff-removed-period="${escapeHtml(period.key)}" ${tooltipContentAttr(tip)}>
       ${values}
-      <div class="flex h-4 items-center justify-end">${diffDot('removed', false)}</div>
+      <div class="flex h-4 items-center justify-end gap-0.5">${diffRowRevertButton('frequencies', period.key, 'restore', { title: t('tt.diffRestorePeriod'), compact: true })}${diffDot('removed', false)}</div>
     </td>
   `;
 }

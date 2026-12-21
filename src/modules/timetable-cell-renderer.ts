@@ -233,11 +233,15 @@ export class TimetableCellRenderer {
     ]
       .filter(Boolean)
       .join(' ');
-    const marker = stopTimeCellMarker(diff, (field) =>
-      this.recordValue(record, field)
+    const marker = stopTimeCellMarker(
+      diff,
+      (field) => this.recordValue(record, field),
+      trip_id
     );
     const removedLine =
-      diff?.kind === 'removed' ? removedStopTimeLine(diff.reference) : '';
+      diff?.kind === 'removed'
+        ? removedStopTimeLine(diff.reference, trip_id)
+        : '';
 
     if (params.mode === 'compact') {
       return `

@@ -78,6 +78,15 @@ export const timetable: Translation<typeof en> = {
   'tt.diffRemovedTrips': 'Aus diesem Fahrplan entfernte Fahrten: {count}',
   'tt.diffRemovedPeriod': 'Aus {trip} entfernter Taktzeitraum',
   'tt.diffAddedPeriod': 'Hinzugefügter Taktzeitraum',
+  'tt.diffRevertStopTime': 'Diese Haltezeit auf die Referenz zurücksetzen',
+  'tt.diffRemoveStopTime': 'Diese hinzugefügte Haltezeit entfernen',
+  'tt.diffRestoreStopTime': 'Diese entfernte Haltezeit wiederherstellen',
+  'tt.diffRevertTripTimes':
+    'Die Haltezeiten von {trip} auf die Referenz zurücksetzen',
+  'tt.diffRestoreTrip': 'Wiederherstellen',
+  'tt.diffRestoreTripTitle':
+    'Fahrt {trip} mit ihren Haltezeiten wiederherstellen',
+  'tt.diffRestorePeriod': 'Diesen Taktzeitraum wiederherstellen',
   'tt.diffStopTimeRemoved':
     'Aus `stop_times.txt` entfernt (`stop_sequence` {sequence}). Oben eine Zeit eingeben, um ihn wiederherzustellen.',
   'tt.noTrips':
