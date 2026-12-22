@@ -3,14 +3,15 @@
  * its trip's or shape's entity: rows pair on their sequence compared as a
  * number, a repeated sequence takes the pair whose live row it equals, an
  * unchanged pair marks nothing, and a renamed group marks its id column on
- * every row with the reference id.
+ * every row with the reference id. A stop_times row reverts alone by its
+ * stop_sequence, inside a changed trip only; a shape reverts whole.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
  */
 
 import { describe, expect, it } from 'vitest';
 import type { DiffGroupRow } from '../src/feed/diff-groups';
 import type { DiffGroupEntity } from '../src/feed/feed-diff';
-import { groupRowDiff } from '../src/utils/diff-group-rows';
+import { groupRowDiff, groupRowRevert } from '../src/utils/diff-group-rows';
 import { groupFieldDiff } from '../src/modules/page-diff';
 
 function st(seq: string, time: string, trip = 'T1'): Record<string, string> {
@@ -106,5 +107,58 @@ describe('groupRowDiff', () => {
 
   it('refuses a table not diffed per group', () => {
     expect(() => groupRowDiff('stops', e, {})).toThrow();
+  });
+});
+
+describe('groupRowRevert', () => {
+  const e = entity([
+    pair('changed', st('2', '08:05:00'), st('02', '08:06:00'), [
+      'arrival_time',
+    ]),
+    pair('added', null, st('4', '08:15:00')),
+  ]);
+
+  it('reverts a changed stop_times row by its live stop_sequence', () => {
+    const row = groupRowDiff('stop_times', e, st('2', '08:06:00'));
+    expect(groupRowRevert('stop_times', 'changed', row)).toEqual({
+      action: 'revert',
+      rows: ['02'],
+    });
+  });
+
+  it('removes an added row of a changed trip', () => {
+    const row = groupRowDiff('stop_times', e, st('4', '08:15:00'));
+    expect(groupRowRevert('stop_times', 'changed', row)).toEqual({
+      action: 'remove',
+      rows: ['4'],
+    });
+  });
+
+  it('offers none in an added trip or for a renamed id alone', () => {
+    expect(groupRowRevert('stop_times', 'added', null)).toBeNull();
+    expect(
+      groupRowRevert('stop_times', 'changed', {
+        kind: 'changed',
+        formatting: false,
+        pair: null,
+        renamedId: true,
+      })
+    ).toBeNull();
+  });
+
+  it('reverts or removes a shape whole', () => {
+    const pt = { shape_id: 'S1', shape_pt_sequence: '1' };
+    const row = {
+      kind: 'changed' as const,
+      formatting: false,
+      pair: pair('changed', pt, pt, ['shape_pt_lat']),
+      renamedId: false,
+    };
+    expect(groupRowRevert('shapes', 'changed', row)).toEqual({
+      action: 'revertShape',
+    });
+    expect(groupRowRevert('shapes', 'added', null)).toEqual({
+      action: 'removeShape',
+    });
   });
 });

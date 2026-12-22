@@ -91,6 +91,12 @@ export const diff: Translation<typeof en> = {
   'diff.revertField': 'Rétablir `{field}` à la valeur de référence',
   'diff.revertLocation':
     'Rétablir la position (`stop_lat` et `stop_lon`) à la valeur de référence',
+  'diff.revertRow': 'Rétablir cette ligne à la référence',
+  'diff.restoreRow': 'Restaurer cette ligne supprimée',
+  'diff.removeAddedRow': 'Retirer cette ligne ajoutée',
+  'diff.restoreMember': 'Restaurer {value}',
+  'diff.revertShape': 'Rétablir tout ce tracé à la référence',
+  'diff.removeAddedShape': 'Retirer ce tracé ajouté',
   'diff.revertParentsText':
     'Les valeurs rétablies pointent vers des lignes supprimées. Elles sont restaurées aussi, dans la même étape d’annulation :',
   'diff.revertParentsApply_one': 'Rétablir et restaurer {count} ligne',

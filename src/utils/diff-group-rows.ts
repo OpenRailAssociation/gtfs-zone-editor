@@ -92,3 +92,40 @@ export function groupRowDiff(
     ? { kind: 'changed', formatting: false, pair: null, renamedId }
     : null;
 }
+
+/**
+ * The revert a raw-grid row of stop_times or shapes offers, from its group's
+ * kind and its own diff. A stop_times row reverts alone, by its
+ * stop_sequence; a shape reverts whole. A row of an added trip offers none:
+ * its revert would delete the whole trip's stop_times. A row whose only
+ * difference is its group's renamed id offers none either.
+ */
+export function groupRowRevert(
+  table: string,
+  groupKind: DiffKind,
+  row: GroupRowDiff | null
+): {
+  action: 'revert' | 'remove' | 'revertShape' | 'removeShape';
+  rows?: string[];
+} | null {
+  const cols = GROUP_COLUMNS[table];
+  if (!cols) {
+    throw new Error(`[DiffGroupRows] ${table} is not diffed per group`);
+  }
+  if (table === 'shapes') {
+    if (groupKind === 'added') {
+      return { action: 'removeShape' };
+    }
+    return groupKind === 'changed' && row?.pair
+      ? { action: 'revertShape' }
+      : null;
+  }
+  const live = row?.pair?.live;
+  if (groupKind !== 'changed' || !live) {
+    return null;
+  }
+  return {
+    action: row.pair?.kind === 'added' ? 'remove' : 'revert',
+    rows: [live[cols.seq] ?? ''],
+  };
+}

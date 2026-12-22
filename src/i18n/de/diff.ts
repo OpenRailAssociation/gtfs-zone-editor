@@ -90,6 +90,13 @@ export const diff: Translation<typeof en> = {
   'diff.revertField': '`{field}` auf den Referenzwert zurücksetzen',
   'diff.revertLocation':
     'Position (`stop_lat` und `stop_lon`) auf den Referenzwert zurücksetzen',
+  'diff.revertRow': 'Diese Zeile auf die Referenz zurücksetzen',
+  'diff.restoreRow': 'Diese entfernte Zeile wiederherstellen',
+  'diff.removeAddedRow': 'Diese hinzugefügte Zeile entfernen',
+  'diff.restoreMember': '{value} wiederherstellen',
+  'diff.revertShape':
+    'Diesen ganzen Linienverlauf auf die Referenz zurücksetzen',
+  'diff.removeAddedShape': 'Diesen hinzugefügten Linienverlauf entfernen',
   'diff.revertParentsText':
     'Die zurückgesetzten Werte verweisen auf entfernte Zeilen. Diese werden im selben Rückgängig-Schritt ebenfalls wiederhergestellt:',
   'diff.revertParentsApply_one':

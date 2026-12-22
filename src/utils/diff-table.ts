@@ -5,7 +5,7 @@
  */
 
 import { keyOf } from '../feed/patch-apply';
-import type { DiffEntity, DiffEntry } from '../feed/feed-diff';
+import type { DiffEntity, DiffEntry, DiffKind } from '../feed/feed-diff';
 
 type Row = Record<string, string>;
 
@@ -96,4 +96,24 @@ export function ghostRows(
     }
     return [ref];
   });
+}
+
+/**
+ * The revert a table row offers: the one entry among the rows it shows that
+ * differs, reverted when changed and deleted when added. A row showing
+ * several differing entries offers none, since one button takes back one
+ * entry.
+ */
+export function tableRowRevert(
+  entries: ({ key: string; kind: DiffKind } | null)[]
+): { key: string; action: 'revert' | 'remove' } | null {
+  const live = entries.filter(
+    (e): e is { key: string; kind: DiffKind } =>
+      e !== null && e.kind !== 'removed'
+  );
+  if (live.length !== 1) {
+    return null;
+  }
+  const [{ key, kind }] = live;
+  return { key, action: kind === 'added' ? 'remove' : 'revert' };
 }

@@ -38,12 +38,21 @@ import {
   pageDiffSummary,
   tableDiffCounts,
 } from './page-diff';
-import { diffDot } from '../utils/diff-field';
+import {
+  diffDot,
+  diffRowRevertButton,
+  type DiffRowAction,
+} from '../utils/diff-field';
 import { diffRowKey, matchDiffKeys } from '../utils/diff-table';
 import { fileDiffDot, fileDiffKey } from '../utils/files-diff';
 import { isDiffFile, WHOLE_FILE } from '../feed/diff-files';
+import { onDiffReverted } from './diff-revert-ui';
 import type { DiffCounts, DiffEntry, DiffKind } from '../feed/feed-diff';
-import { GROUP_COLUMNS, groupRowDiff } from '../utils/diff-group-rows';
+import {
+  GROUP_COLUMNS,
+  groupRowDiff,
+  groupRowRevert,
+} from '../utils/diff-group-rows';
 import { GTFS_TABLES } from '../types/gtfs';
 
 interface PendingUpdate extends PendingCell {
@@ -57,6 +66,8 @@ interface GridRowDiff {
   kind: DiffKind;
   formatting: boolean;
   field: (col: string) => FieldDiff | null;
+  /** The revert button the row ends with; null for none. */
+  revert: { key: string; action: DiffRowAction; rows?: string[] } | null;
 }
 
 /** editable-table instance id for an overlay file open in the Files view. */
@@ -87,6 +98,23 @@ export class Editor {
 
   initialize(feed: EditorFeed): void {
     this.feed = feed;
+    // A revert is a feed edit the grid did not make, and the grid only
+    // redraws on undo and redo.
+    onDiffReverted((_req, button) => {
+      const scrollArea = document.getElementById('scrollArea');
+      if (scrollArea?.contains(button)) {
+        void this.rebuildGridKeepingScroll(scrollArea.scrollTop);
+      }
+    });
+  }
+
+  private async rebuildGridKeepingScroll(scrollTop: number): Promise<void> {
+    console.log('[Editor] redrawing the grid after a diff revert');
+    await this.buildTableEditor();
+    const scrollArea = document.getElementById('scrollArea');
+    if (scrollArea) {
+      scrollArea.scrollTop = scrollTop;
+    }
   }
 
   async openFile(fileName: string): Promise<void> {
@@ -327,6 +355,10 @@ export class Editor {
                 kind: entity.kind,
                 formatting: entity.formatting,
                 field: (col) => fieldDiff(store, key, col),
+                revert: {
+                  key,
+                  action: entity.kind === 'added' ? 'remove' : 'revert',
+                },
               }
             : null;
         };
@@ -344,6 +376,13 @@ export class Editor {
           first.insertAdjacentHTML(
             'afterbegin',
             `<span data-diff-grid class="absolute left-0 top-1/2 -translate-y-1/2 inline-flex">${diffDot(entity.kind, entity.formatting)}</span>`
+          );
+        }
+        if (entity.revert) {
+          const { key, action, rows } = entity.revert;
+          tr.insertAdjacentHTML(
+            'beforeend',
+            `<td data-diff-grid class="px-1">${diffRowRevertButton(store, key, action, rows ? { rows } : {})}</td>`
           );
         }
         tr.querySelectorAll<HTMLElement>('td[data-col]').forEach((td) => {
@@ -424,18 +463,26 @@ export class Editor {
         return null;
       }
       if (entries.get(id)?.kind === 'added') {
-        return { kind: 'added', formatting: false, field: () => null };
+        const revert = groupRowRevert(store, 'added', null);
+        return {
+          kind: 'added',
+          formatting: false,
+          field: () => null,
+          revert: revert && { key: id, ...revert },
+        };
       }
       const entity = entityDiff(store, id);
       if (!entity || !('pairs' in entity)) {
         return null;
       }
       const row = groupRowDiff(store, entity, rows[index]);
+      const revert = row && groupRowRevert(store, 'changed', row);
       return (
         row && {
           kind: row.kind,
           formatting: row.formatting,
           field: (col) => groupFieldDiff(store, entity, row, col),
+          revert: revert && { key: id, ...revert },
         }
       );
     };

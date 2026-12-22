@@ -7,6 +7,8 @@
  * together; a revert's restored parents list once per entry, by table.
  * A title badge offers "Revert all" on a changed entity and "Remove" on an
  * added one; a removed page offers "Restore", plus its children when any.
+ * A row's revert button takes the whole entry back, with no fields,
+ * narrowed to its stop_sequence `rows` when given.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
  */
 
@@ -17,6 +19,7 @@ import {
   diffDot,
   diffOldValueHtml,
   diffRevertButton,
+  diffRowRevertButton,
   groupRevertRefs,
   restoreButtons,
   revertFields,
@@ -135,6 +138,38 @@ describe('revert button', () => {
     const html = diffRevertButton('stops', 'S1', 'stop_lon');
     expect(html).toContain('data-fields="stop_lat,stop_lon"');
     expect(html).toContain(t('diff.revertLocation'));
+  });
+});
+
+describe('row revert button', () => {
+  afterEach(() => {
+    diffMode.on = false;
+  });
+
+  it('is absent while diff mode is off', () => {
+    expect(diffRowRevertButton('stops', 'S1', 'restore')).toBe('');
+  });
+
+  it('targets the whole entry, with no fields', () => {
+    diffMode.on = true;
+    const html = diffRowRevertButton('stops', 'S"1', 'restore');
+    expect(html).toContain('data-diff-revert');
+    expect(html).toContain('data-table="stops"');
+    expect(html).toContain('data-key="S&quot;1"');
+    expect(html).toContain('data-diff-whole');
+    expect(html).not.toContain('data-fields');
+    expect(html).not.toContain('data-rows');
+    expect(html).toContain(t('diff.restoreRow'));
+  });
+
+  it('narrows a trip to its rows and takes a title over the action', () => {
+    diffMode.on = true;
+    const html = diffRowRevertButton('stop_times', 'T1', 'revert', {
+      rows: ['3', '4'],
+      title: 'Restore <b>',
+    });
+    expect(html).toContain('data-rows="3,4"');
+    expect(html).toContain('title="Restore &lt;b&gt;"');
   });
 });
 

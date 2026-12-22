@@ -125,6 +125,47 @@ export function diffRevertButton(
   return `<button type="button" class="btn btn-ghost btn-xs btn-square ml-1 size-5 min-h-0 align-middle" data-diff-revert data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}" data-fields="${escapeHtml(fields.join(','))}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${renderNavIcon('undo', { sizeClass: 'size-3' })}</button>`;
 }
 
+/** What a row's revert button does, which only changes its title. */
+export type DiffRowAction =
+  'revert' | 'restore' | 'remove' | 'revertShape' | 'removeShape';
+
+function rowActionTitle(action: DiffRowAction): string {
+  switch (action) {
+    case 'revert':
+      return t('diff.revertRow');
+    case 'restore':
+      return t('diff.restoreRow');
+    case 'remove':
+      return t('diff.removeAddedRow');
+    case 'revertShape':
+      return t('diff.revertShape');
+    case 'removeShape':
+      return t('diff.removeAddedShape');
+  }
+}
+
+/**
+ * A button taking the whole diff entry `key` back to the reference: a
+ * changed row reverted, a removed one restored, an added one deleted. `rows`
+ * narrows a stop_times trip to those stop_sequence values; `title` replaces
+ * the action's own. Empty while diff mode is off.
+ */
+export function diffRowRevertButton(
+  table: string,
+  key: string,
+  action: DiffRowAction,
+  options: { rows?: string[]; title?: string } = {}
+): string {
+  if (!pageDiffOn()) {
+    return '';
+  }
+  const title = options.title ?? rowActionTitle(action);
+  const rows = options.rows
+    ? ` data-rows="${escapeHtml(options.rows.join(','))}"`
+    : '';
+  return `<button type="button" class="btn btn-ghost btn-xs btn-square size-5 min-h-0 align-middle" data-diff-revert data-diff-whole data-diff-action="${action}" data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}"${rows} title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${renderNavIcon('undo', { sizeClass: 'size-3' })}</button>`;
+}
+
 /** Entries a revert restores besides the one asked for, by table in first-seen order. */
 export function groupRevertRefs(
   refs: RevertRef[]

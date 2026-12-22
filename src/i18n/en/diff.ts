@@ -84,6 +84,12 @@ export const diff = {
   'diff.revertField': 'Revert `{field}` to the reference value',
   'diff.revertLocation':
     'Revert the location (`stop_lat` and `stop_lon`) to the reference value',
+  'diff.revertRow': 'Revert this row to the reference',
+  'diff.restoreRow': 'Restore this removed row',
+  'diff.removeAddedRow': 'Remove this added row',
+  'diff.restoreMember': 'Restore {value}',
+  'diff.revertShape': 'Revert this whole shape to the reference',
+  'diff.removeAddedShape': 'Remove this added shape',
   'diff.revertParentsText':
     'The reverted values point at removed rows. They are restored too, in the same undo step:',
   'diff.revertParentsApply_one': 'Revert and restore {count} row',
