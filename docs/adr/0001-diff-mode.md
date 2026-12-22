@@ -100,6 +100,33 @@ works the same for the import and for any other feed, and needs no history.
   changed field gets a dot, with its old value in the tooltip. A removed
   period sits in its own struck, read-only slot, interleaved with the live
   periods by `start_time`.
+- **Revert controls**: while diff mode is on, each difference offers a
+  small action taking it back to the reference:
+  - a changed field: an undo icon at the end of its struck old-value line
+    (`stop_lat` and `stop_lon` revert together); a renamed id: the same
+    icon on its "renamed from" line, which renames it back;
+  - a page title's badge: "Revert all" on a changed entity, its id renamed
+    back included, and "Remove" on an added one, through the page's own
+    delete flow;
+  - a removed entity's read-only page: "Restore", and "Restore with N
+    removed rows pointing at it" when there are any; the page then shows
+    the live entity;
+  - table and Files grid rows: revert a changed row, restore a ghost row or
+    a struck group member, remove an added row;
+  - the timetable: revert, restore or remove one stop time from its cell,
+    revert a trip's stop times from its header, restore a removed trip
+    under the grid and a removed frequency period from its slot;
+  - the Changes list: one icon per entry, which reverts a changed entry
+    whole (renaming it back), restores a removed one or removes an added
+    one. Non-table files (passthrough files and `locations.geojson`) have
+    none.
+
+  Every revert is one normal patch with its own undo step, a rename back
+  and its cascade included. A restore that needs missing rows it points at
+  (a trip's route or service) restores them too, after a confirm listing
+  them. Removed rows pointing at a restored entity come back only on
+  request. There is no bulk revert: a whole feed goes back to the
+  reference by loading it again.
 
 ### Consequences
 
