@@ -40,6 +40,7 @@ import {
 } from './page-diff';
 import {
   diffDot,
+  diffRevertButton,
   diffRowRevertButton,
   type DiffRowAction,
 } from '../utils/diff-field';
@@ -68,7 +69,12 @@ interface GridRowDiff {
   formatting: boolean;
   field: (col: string) => FieldDiff | null;
   /** The revert button the row ends with; null for none. */
-  revert: { key: string; action: DiffRowAction; rows?: RevertRow[] } | null;
+  /** `renameBack`: a stop_times row whose only change is its trip's renamed id. */
+  revert: {
+    key: string;
+    action: DiffRowAction | 'renameBack';
+    rows?: RevertRow[];
+  } | null;
 }
 
 /** editable-table instance id for an overlay file open in the Files view. */
@@ -381,9 +387,20 @@ export class Editor {
         }
         if (entity.revert) {
           const { key, action, rows } = entity.revert;
+          const button =
+            action === 'renameBack'
+              ? diffRevertButton(
+                  'trips',
+                  key,
+                  'trip_id',
+                  t('diff.renameBack', {
+                    id: entityDiff(store, key)?.renamedFrom ?? '',
+                  })
+                )
+              : diffRowRevertButton(store, key, action, rows ? { rows } : {});
           tr.insertAdjacentHTML(
             'beforeend',
-            `<td data-diff-grid class="px-1">${diffRowRevertButton(store, key, action, rows ? { rows } : {})}</td>`
+            `<td data-diff-grid class="px-1">${button}</td>`
           );
         }
         tr.querySelectorAll<HTMLElement>('td[data-col]').forEach((td) => {

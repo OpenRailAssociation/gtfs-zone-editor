@@ -202,8 +202,14 @@ from the spec's foreign keys); removed rows pointing at it are listed as
 added rows it owns. stop_times revert per row on stop_sequence, deletes
 before inserts; shapes revert whole. A row's own renamed id is not
 written: the result names the `rename` to take back, refused when live
-already holds the old id. `tests/diff-revert.test.ts` holds that after the
-ops the entry is gone or narrowed and the diff equals a fresh full diff.
+already holds the old id. The revert button plans it with its cascade
+(`renamePlan`, which takes a service in calendar_dates only) and sends
+`renameOps` after the revert's ops in the same batch, the rename seeing the
+reverted values, so one undo takes both back. A shape has no natural key to
+plan on, so the worker writes its rename itself (`renameInOps`): points
+under the reference id, trips re-pointed. `tests/diff-revert.test.ts` and
+`tests/diff-revert-rename.test.ts` hold that after the ops the entry is
+gone or narrowed and the diff equals a fresh full diff.
 
 **Files.** Non-table archive entries are diffed in `src/feed/diff-files.ts`
 and sit in the summary and lists under their file name (`notes.md`,

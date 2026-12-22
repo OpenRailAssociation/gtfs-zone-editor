@@ -104,6 +104,8 @@ export const diff: Translation<typeof en> = {
   'diff.revertParentsApply_other':
     'Zurücksetzen und {count} Zeilen wiederherstellen',
   'diff.revertAll': 'Alles zurücksetzen',
+  'diff.renameBack': 'Zurück in {id} umbenennen',
+  'diff.renameBackShort': 'Umbenennung zurücksetzen',
   'diff.revertAllTitle':
     'Alle Änderungen dieses Elements auf die Referenz zurücksetzen',
   'diff.remove': 'Entfernen',

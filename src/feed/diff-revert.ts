@@ -14,7 +14,11 @@
  * revert whole.
  *
  * A row's own renamed id is not written: the result names the rename to
- * take back (`rename`), and nothing else is done for that column.
+ * take back (`rename`), which the main thread plans with its cascade
+ * (`renamePlan`) and sends in the same batch. Shapes have no natural key to
+ * plan a rename on, so a renamed shape is written back here, its points
+ * under the reference id and the trips naming it re-pointed
+ * (`renameInOps`).
  */
 
 import { getGTFSPrimaryKey } from 'gtfs-zone-web-common/gtfs/spec/primary-keys';
@@ -96,6 +100,8 @@ export interface DiffRevert {
    * (reference). Not part of `ops`.
    */
   rename?: PatchRename;
+  /** `ops` already perform `rename` (a shape); send it with them as is. */
+  renameInOps?: true;
   /** Removed entries restored because a written row points at them. */
   parents: RevertRef[];
   /**
@@ -418,6 +424,7 @@ export function planRevert(
   const file = fileOf(table);
   let label: string;
   let rename: PatchRename | undefined;
+  let renameInOps = false;
   let children: RevertRef[] = [];
 
   if (e.kind === 'removed') {
@@ -437,7 +444,11 @@ export function planRevert(
     plan.remove(table, key);
     label = t('diff.revert.remove', { key, file });
   } else if ('pairs' in e) {
-    ({ label, rename } = revertGroup(src, plan, e, table, req));
+    ({
+      label,
+      rename,
+      renameInOps = false,
+    } = revertGroup(src, plan, e, table, req));
   } else {
     ({ label, rename } = revertRow(src, plan, e, table, req));
   }
@@ -449,6 +460,7 @@ export function planRevert(
     ops,
     label,
     ...(rename && { rename }),
+    ...(renameInOps && { renameInOps: true as const }),
     parents: plan.parents,
     children,
   };
@@ -536,27 +548,36 @@ function revertGroup(
   e: DiffGroupEntity,
   table: string,
   req: RevertRequest
-): { label: string; rename?: PatchRename } {
+): { label: string; rename?: PatchRename; renameInOps?: boolean } {
   const file = fileOf(table);
   if (table === 'shapes') {
+    const rename =
+      e.renamedFrom !== undefined
+        ? renameBack(src, table, e.key, e.renamedFrom)
+        : undefined;
     const { added, removed, changed } = e.rows;
-    if (added + removed + changed > 0) {
+    if (rename || added + removed + changed > 0) {
       for (const p of e.pairs) {
         if (p.live) {
           plan.delete(table, p.live);
         }
         if (p.reference) {
-          plan.insert(table, src.mapRow(table, p.reference));
+          const row = src.mapRow(table, p.reference);
+          plan.insert(table, rename ? { ...row, shape_id: rename.to } : row);
         }
       }
     }
-    const rename =
-      e.renamedFrom !== undefined
-        ? renameBack(src, table, e.key, e.renamedFrom)
-        : undefined;
+    if (rename && src.live.hasTable('trips')) {
+      for (const { row } of src.live.find('trips', 'shape_id', rename.from)) {
+        plan.update('trips', row, { shape_id: rename.to }, ['shape_id']);
+      }
+    }
     return {
-      label: t('diff.revert.row', { key: e.key, file }),
-      ...(rename && { rename }),
+      label:
+        rename && added + removed + changed === 0
+          ? t('diff.revert.rename', { from: rename.from, to: rename.to, file })
+          : t('diff.revert.row', { key: e.key, file }),
+      ...(rename && { rename, renameInOps: true }),
     };
   }
   const seq = SEQUENCE[table];

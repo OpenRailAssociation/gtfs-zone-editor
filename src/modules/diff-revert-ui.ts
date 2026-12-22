@@ -1,8 +1,10 @@
 /**
  * Runs the revert buttons of diff mode (`diffRevertButton`): asks the worker
  * for the ops taking the fields back to the reference and applies them as one
- * undo step. A revert that also restores removed rows it points at says so
- * first; any other needs no confirm, since undo takes it back.
+ * undo step. A renamed id is renamed back with its cascade (`renamePlan`)
+ * in that same step, after the field reverts. A revert that also restores
+ * removed rows it points at says so first; any other needs no confirm,
+ * since undo takes it back.
  */
 
 import { gtfsName } from 'gtfs-zone-web-common/gtfs/field';
@@ -12,10 +14,12 @@ import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import type { DiffRevert, RevertRequest, RevertRow } from '../feed/diff-revert';
 import type { EditorFeed } from '../feed/editor-feed';
 import { t, tHtml } from '../i18n/messages';
+import type { SingleGTFSPatch } from '../types/patch';
 import { groupRevertRefs } from '../utils/diff-field';
+import { renameOps, renamePlan } from '../utils/rename-entity';
 
 export interface DiffRevertDeps {
-  feed: Pick<EditorFeed, 'diffRevert' | 'apply'>;
+  feed: Pick<EditorFeed, 'diffRevert' | 'apply' | 'byKeys' | 'where'>;
 }
 
 let installed = false;
@@ -86,24 +90,21 @@ async function revert(
 ): Promise<void> {
   const what = `${req.table} ${req.key} ${req.fields?.join(',') ?? '(all)'}${req.rows ? ` rows ${JSON.stringify(req.rows)}` : ''}${req.children ? ' with children' : ''}`;
   let result: DiffRevert | null;
+  let ops: SingleGTFSPatch[];
   try {
     result = await deps.feed.diffRevert(req);
+    ops = result ? await withRename(deps, result) : [];
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[DiffRevert] ${what} failed:`, error);
-    notify.error(message.replace(/^\[DiffRevert\] /, ''));
+    notify.error(message.replace(/^\[(DiffRevert|renameEntity)\] /, ''));
     return;
   }
   if (!result) {
     console.warn(`[DiffRevert] ${what} is no longer in the diff`);
     return;
   }
-  if (result.rename) {
-    console.warn(
-      `[DiffRevert] ${what}: renaming ${result.rename.from} back to ${result.rename.to} is not supported here yet; reverting the rest`
-    );
-  }
-  if (result.ops.length === 0) {
+  if (ops.length === 0) {
     console.log(`[DiffRevert] ${what}: nothing to write`);
     return;
   }
@@ -111,10 +112,34 @@ async function revert(
     console.log(`[DiffRevert] ${what} cancelled`);
     return;
   }
-  console.log(`[DiffRevert] ${result.label}: ${result.ops.length} op(s)`);
-  if (await deps.feed.apply(result.ops, result.label)) {
+  console.log(
+    `[DiffRevert] ${result.label}: ${ops.length} op(s)${result.rename ? `, renaming ${result.rename.from} back to ${result.rename.to}` : ''}`
+  );
+  if (await deps.feed.apply(ops, result.label, result.rename)) {
     revertedListeners.forEach((listener) => listener(req, button));
   }
+}
+
+/**
+ * The revert's ops followed by those renaming its id back with the
+ * cascade, as one batch: the rename sees the reverted values of the rows it
+ * rewrites.
+ */
+async function withRename(
+  deps: DiffRevertDeps,
+  result: DiffRevert
+): Promise<SingleGTFSPatch[]> {
+  const { rename } = result;
+  if (!rename || result.renameInOps) {
+    return result.ops;
+  }
+  const plan = await renamePlan(
+    deps.feed,
+    rename.table,
+    rename.from,
+    rename.to
+  );
+  return [...result.ops, ...renameOps(plan, result.ops)];
 }
 
 /** Asks before a revert restores the removed rows it points at. */
