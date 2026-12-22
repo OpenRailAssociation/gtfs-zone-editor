@@ -13,5 +13,10 @@ export const diffChanges = {
   'diffChanges.removedColumns': 'Columns removed: ',
   'diffChanges.shown': 'Showing {shown} of {total}',
   'diffChanges.loadMore': 'Load more',
+  'diffChanges.revert': 'Revert this change to the reference',
+  'diffChanges.revertRenamed':
+    'Revert this change to the reference, renaming back to {id}',
+  'diffChanges.restore': 'Restore this removed entry',
+  'diffChanges.remove': 'Remove this added entry',
   'diffChanges.loadFailed': 'Could not list the changes: {message}',
 } as const;

@@ -29,11 +29,13 @@ import { t } from '../i18n/messages';
 import {
   diffEntryLabel,
   diffEntryPage,
+  diffEntryRevertAction,
   diffEntryTripId,
   diffFileName,
   diffFileRows,
   type DiffFileRow,
 } from '../utils/diff-changes';
+import { diffRowRevertButton } from '../utils/diff-field';
 import type { DiffController, DiffView } from './diff-controller';
 import { openModal } from './navigation-actions';
 import { guardDiffRead } from './page-diff';
@@ -324,7 +326,7 @@ export class DiffChangesList {
       id: entry.key,
       ...diffEntryLabel(table, entry.key),
       swatch: KIND_SWATCH[entry.kind],
-      detail: entryDetail(entry),
+      detail: [...entryDetail(entry), ...entryRevert(table, entry)],
       ...(page && { href: pageStateHref(page) }),
     };
   }
@@ -422,6 +424,30 @@ function columnOnlyFiles(rows: DiffFileRow[]): string {
         `<li class="px-2 py-1"><span class="block text-sm">${gtfsName(row.file)}</span><span class="block text-xs opacity-60">${fileCountsHtml(row)}</span></li>`
     )
     .join('')}</ul>`;
+}
+
+/**
+ * The entry's revert button, run by the delegated handler of
+ * `diff-revert-ui`, which stops the click before the row's link sees it.
+ */
+function entryRevert(table: string, entry: ListedEntry): InstancePart[] {
+  const action = diffEntryRevertAction(table, entry);
+  if (action === null) {
+    return [];
+  }
+  const title =
+    entry.kind === 'removed'
+      ? t('diffChanges.restore')
+      : entry.kind === 'added'
+        ? t('diffChanges.remove')
+        : entry.renamedFrom !== undefined
+          ? t('diffChanges.revertRenamed', { id: entry.renamedFrom })
+          : t('diffChanges.revert');
+  const html = diffRowRevertButton(table, entry.key, action, {
+    title,
+    compact: true,
+  });
+  return html === '' ? [] : [' ', { html }];
 }
 
 /** An entry's line: its state, rename, columns and row counts. */

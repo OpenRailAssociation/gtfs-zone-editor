@@ -10,6 +10,7 @@ import { timetableModalState, type PageState } from '../types/page-state';
 import { isDiffFile, WHOLE_FILE } from '../feed/diff-files';
 import { FARES_TABLES } from './fares-tables';
 import { GTFS_TABLES } from '../types/gtfs';
+import type { DiffRowAction } from './diff-field';
 
 /** A store table's file name: `stops` is `stops.txt`. */
 export function diffFileName(table: string): string {
@@ -164,4 +165,27 @@ export function diffEntryPage(
     return { type: 'home' };
   }
   return { type: 'home', modal: { type: 'files', table: file } };
+}
+
+/**
+ * What an entry's revert button in the Changes list does: a changed entry is
+ * reverted whole (renamed back included), a removed one restored, an added
+ * one removed. Null for non-table files, a whole file or a
+ * `locations.geojson` feature, which the revert core does not cover.
+ */
+export function diffEntryRevertAction(
+  table: string,
+  entry: Pick<DiffEntry, 'kind'>
+): DiffRowAction | null {
+  if (isDiffFile(table)) {
+    return null;
+  }
+  switch (entry.kind) {
+    case 'changed':
+      return table === 'shapes' ? 'revertShape' : 'revert';
+    case 'added':
+      return table === 'shapes' ? 'removeShape' : 'remove';
+    case 'removed':
+      return 'restore';
+  }
 }
