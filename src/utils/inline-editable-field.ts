@@ -33,7 +33,7 @@ import {
   pageDiffOn,
   type FieldDiff,
 } from '../modules/page-diff';
-import { diffDot, diffOldValueHtml } from './diff-field';
+import { diffDot, diffOldValueHtml, diffRenamedFromHtml } from './diff-field';
 import { renderPickerTrigger, setPickerTriggerContent } from './picker-trigger';
 import { renderRenameTrigger } from './rename-action';
 import { openInlineEditor, openInlineMenu } from './inline-edit';
@@ -295,14 +295,19 @@ async function oldValueHtml(
   if (!diff || diff.old === null) {
     return '';
   }
-  if (diff.renamed) {
-    return diffOldValueHtml(diff.old, { prefix: t('diff.fieldRenamedFrom') });
-  }
   const revert = {
     table: specStoreName(config.tableName ?? ''),
     key: config.recordId ?? '',
     field: config.field,
   };
+  if (diff.renamed) {
+    return diffRenamedFromHtml(
+      diff.old,
+      revert.table,
+      revert.key,
+      revert.field
+    );
+  }
   if (diff.formatting) {
     return diffOldValueHtml(diff.old, { now: raw, revert });
   }

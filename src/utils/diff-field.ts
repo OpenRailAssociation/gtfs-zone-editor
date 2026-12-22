@@ -67,6 +67,8 @@ export interface RevertTarget {
   /** The diff entry's key. */
   key: string;
   field: string;
+  /** Replaces the button's own title (a renamed id's "Rename back to"). */
+  title?: string;
 }
 
 /**
@@ -86,7 +88,8 @@ export function diffOldValueHtml(
     ? diffRevertButton(
         options.revert.table,
         options.revert.key,
-        options.revert.field
+        options.revert.field,
+        options.revert.title
       )
     : '';
   return `<div class="px-1 text-xs break-all" data-diff-old title="${escapeHtml(t('diff.fieldOldValue'))}">${prefix}<span class="line-through opacity-60">${valueHtml(text)}</span>${now}${revert}</div>`;
@@ -106,19 +109,20 @@ export function revertFields(table: string, field: string): string[] {
 
 /**
  * A button taking `field` of the diff entry `key` back to its reference
- * value, through the delegated handler in `modules/diff-revert-ui`. Empty
- * while diff mode is off.
+ * value, through the delegated handler in `modules/diff-revert-ui`. `title`
+ * replaces the field's own. Empty while diff mode is off.
  */
 export function diffRevertButton(
   table: string,
   key: string,
-  field: string
+  field: string,
+  title?: string
 ): string {
   if (!pageDiffOn()) {
     return '';
   }
   const fields = revertFields(table, field);
-  const title =
+  title ??=
     fields.length > 1 && fields.includes('stop_lat')
       ? t('diff.revertLocation')
       : t('diff.revertField', { field });
@@ -199,18 +203,39 @@ function valueHtml(text: string): string {
     : escapeHtml(text);
 }
 
+/**
+ * A renamed id's old value with a button renaming it back (`field` of diff
+ * entry `key`), for under the id.
+ */
+export function diffRenamedFromHtml(
+  old: string,
+  table: string,
+  key: string,
+  field: string
+): string {
+  return diffOldValueHtml(old, {
+    prefix: t('diff.fieldRenamedFrom'),
+    revert: { table, key, field, title: t('diff.renameBack', { id: old }) },
+  });
+}
+
 /** What a page title's badge offers to undo the entity's difference. */
 interface BadgeActions {
   /** The diff entry a changed entity's "Revert all" takes back. */
   revert?: { table: string; key: string };
+  /**
+   * Where a renamed entity with no "Revert all" (a service) takes its id
+   * back: `fields` of entry `key`, or the whole entry.
+   */
+  renameBack?: { table: string; key: string; fields?: string[] };
   /** The page's own delete flow, which an added entity's "Remove" runs. */
   remove?: { table: string; id: string };
 }
 
 /**
  * The buttons a page title's badge offers while diff mode is on: "Revert
- * all" on a changed entity and "Remove" on an added one. A rename has none
- * here; taking a renamed id back is not offered from the title.
+ * all" on a changed entity, renaming a renamed id back too, "Rename back"
+ * on a renamed one without it, and "Remove" on an added one.
  */
 function diffBadgeActions(
   entity: Pick<DiffEntry, 'kind' | 'renamedFrom'>,
@@ -220,7 +245,20 @@ function diffBadgeActions(
     return '';
   }
   const button = 'btn btn-ghost btn-xs';
-  if (entity.kind === 'changed' && actions.revert && !entity.renamedFrom) {
+  if (
+    entity.kind === 'changed' &&
+    entity.renamedFrom !== undefined &&
+    !actions.revert &&
+    actions.renameBack
+  ) {
+    const { table, key, fields } = actions.renameBack;
+    const target = fields
+      ? `data-fields="${escapeHtml(fields.join(','))}"`
+      : 'data-diff-whole';
+    const title = t('diff.renameBack', { id: entity.renamedFrom });
+    return `<button type="button" class="${button}" data-diff-revert ${target} data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}" title="${escapeHtml(title)}">${renderNavIcon('undo', { sizeClass: 'size-3' })}${escapeHtml(t('diff.renameBackShort'))}</button>`;
+  }
+  if (entity.kind === 'changed' && actions.revert) {
     const { table, key } = actions.revert;
     const title = t('diff.revertAllTitle');
     return `<button type="button" class="${button}" data-diff-revert data-diff-whole data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}" title="${escapeHtml(title)}">${renderNavIcon('undo', { sizeClass: 'size-3' })}${escapeHtml(t('diff.revertAll'))}</button>`;

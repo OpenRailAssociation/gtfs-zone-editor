@@ -10,6 +10,7 @@
 
 import type { EditorFeed, FeedRow } from '../feed/editor-feed';
 import { deleteOp, insertOp, updateOp } from '../feed/patch-build';
+import type { SingleGTFSPatch } from '../types/patch';
 import { GTFS_FOREIGN_KEYS } from '../types/gtfs';
 import {
   getGTFSPrimaryKey,
@@ -41,13 +42,19 @@ export interface RenameEdit {
   fields: string[];
 }
 
+/** What a rename reads; the editor feed, or a store in tests. */
+export type RenameReader = Pick<EditorFeed, 'byKeys' | 'where'>;
+
 export interface RenamePlan {
   table: string;
   keyField: string;
   oldId: string;
   newId: string;
-  /** The row being renamed, as it stands before the rename. */
-  row: FeedRow;
+  /**
+   * The row being renamed, as it stands before the rename; null for a
+   * service defined in calendar_dates only, which has no calendar row.
+   */
+  row: FeedRow | null;
   /** One entry per referencing (table, field) pair that has matching rows. */
   cascades: RenameCascade[];
   edits: RenameEdit[];
@@ -114,7 +121,7 @@ export function validateIdText(id: string): string | null {
  * null if it is usable.
  */
 export async function validateNewId(
-  feed: EditorFeed,
+  feed: Pick<EditorFeed, 'byKeys'>,
   table: string,
   id: string
 ): Promise<string | null> {
@@ -134,7 +141,7 @@ export async function validateNewId(
  * Exported so the modal can validate as the user types.
  */
 export async function validateRenameTarget(
-  feed: EditorFeed,
+  feed: Pick<EditorFeed, 'byKeys'>,
   table: string,
   oldId: string,
   newId: string
@@ -150,7 +157,7 @@ export async function validateRenameTarget(
  * until `applyRename` is called with the returned plan.
  */
 export async function renamePlan(
-  feed: EditorFeed,
+  feed: RenameReader,
   table: string,
   oldId: string,
   newId: string
@@ -166,7 +173,12 @@ export async function renamePlan(
   }
 
   const [row] = await feed.byKeys(table, [oldId]);
-  if (!row) {
+  if (
+    !row &&
+    (table !== 'calendar' ||
+      (await feed.where('calendar_dates', [{ col: 'service_id', eq: oldId }]))
+        .length === 0)
+  ) {
     throw new Error(`[renameEntity] no row "${oldId}" in ${table}`);
   }
 
@@ -309,14 +321,14 @@ export async function renamePlan(
   }
 
   const editList = [...edits.values()];
-  const total = editList.length + 1;
+  const total = editList.length + (row ? 1 : 0);
 
   return {
     table,
     keyField,
     oldId,
     newId,
-    row,
+    row: row ?? null,
     cascades,
     edits: editList,
     total,
@@ -325,35 +337,82 @@ export async function renamePlan(
 }
 
 /**
- * Write a plan out as one patch: the renamed row plus every referencing row,
- * so one undo takes the whole rename back.
+ * The ops that write a plan out: the renamed row plus every referencing row.
+ * `prior` are ops sent before them in the same batch; a row they update is
+ * renamed with those updates applied, so one batch can revert fields and
+ * rename back.
  *
  * Deletes go first, so neither forward replay nor the reversed inverse replay
  * ever holds two rows on one key.
+ */
+export function renameOps(
+  plan: RenamePlan,
+  prior: readonly SingleGTFSPatch[] = []
+): SingleGTFSPatch[] {
+  const { table, keyField, newId, row, edits } = plan;
+  const updated = new Map<string, Record<string, string>>();
+  const deleted = new Set<string>();
+  for (const op of prior) {
+    const at = `${op.source.table}\u0000${op.source.id}`;
+    if (op.op === 'update' && 'changes' in op.forward) {
+      const changes = Object.fromEntries(
+        Object.entries(op.forward.changes).map(([k, v]) => [k, String(v)])
+      );
+      updated.set(at, { ...updated.get(at), ...changes });
+    } else if (op.op === 'delete') {
+      deleted.add(at);
+    }
+  }
+  const current = (t: string, key: string, r: FeedRow): FeedRow => {
+    const at = `${t}\u0000${key}`;
+    if (deleted.has(at)) {
+      throw new Error(
+        `[renameEntity] ${t} row "${key}" is deleted in the same batch as its rename`
+      );
+    }
+    return { ...r, ...updated.get(at) };
+  };
+
+  const edited = edits.map((edit) => {
+    const before = current(edit.table, edit.key, edit.before);
+    const after = { ...before };
+    for (const field of edit.fields) {
+      after[field] = edit.after[field];
+    }
+    return { ...edit, before, after };
+  });
+  const rekeyEdits = edited.filter((e) => e.rekeys);
+  const updateEdits = edited.filter((e) => !e.rekeys);
+  const renamed = row && current(table, plan.oldId, row);
+
+  // The renamed row always re-keys: its key is the renamed field.
+  return [
+    ...(renamed ? [deleteOp(table, renamed)] : []),
+    ...rekeyEdits.map((edit) => deleteOp(edit.table, edit.before)),
+    ...(renamed ? [insertOp(table, { ...renamed, [keyField]: newId })] : []),
+    ...rekeyEdits.map((edit) => insertOp(edit.table, edit.after)),
+    ...updateEdits.flatMap((edit) => {
+      const op = updateOp(edit.table, edit.before, edit.after);
+      return op ? [op] : [];
+    }),
+  ];
+}
+
+/**
+ * Write a plan out as one patch, so one undo takes the whole rename back.
  */
 export async function applyRename(
   feed: EditorFeed,
   plan: RenamePlan
 ): Promise<void> {
-  const { table, keyField, oldId, newId, row, edits } = plan;
+  const { table, keyField, oldId, newId } = plan;
 
   const invalid = await validateRenameTarget(feed, table, oldId, newId);
   if (invalid) {
     throw new Error(`[renameEntity] ${invalid}`);
   }
 
-  const rekeyEdits = edits.filter((e) => e.rekeys);
-  const updateEdits = edits.filter((e) => !e.rekeys);
-
-  // The renamed row always re-keys: its key is the renamed field.
-  const ops = [
-    deleteOp(table, row),
-    ...rekeyEdits.map((edit) => deleteOp(edit.table, edit.before)),
-    insertOp(table, { ...row, [keyField]: newId }),
-    ...rekeyEdits.map((edit) => insertOp(edit.table, edit.after)),
-    ...updateEdits.map((edit) => updateOp(edit.table, edit.before, edit.after)),
-  ];
-
+  const ops = renameOps(plan);
   await feed.apply(
     ops,
     `Rename ${table}.${keyField} "${oldId}" to "${newId}"`,

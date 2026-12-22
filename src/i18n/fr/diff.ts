@@ -102,6 +102,8 @@ export const diff: Translation<typeof en> = {
   'diff.revertParentsApply_one': 'Rétablir et restaurer {count} ligne',
   'diff.revertParentsApply_other': 'Rétablir et restaurer {count} lignes',
   'diff.revertAll': 'Tout rétablir',
+  'diff.renameBack': 'Renommer de nouveau en {id}',
+  'diff.renameBackShort': 'Annuler le renommage',
   'diff.revertAllTitle':
     'Rétablir toutes les modifications de cet élément à la référence',
   'diff.remove': 'Retirer',

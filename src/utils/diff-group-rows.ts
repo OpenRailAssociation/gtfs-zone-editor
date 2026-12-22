@@ -99,14 +99,16 @@ export function groupRowDiff(
  * kind and its own diff. A stop_times row reverts alone, by its pair's
  * stop_sequence on each side; a shape reverts whole. A row of an added trip offers none:
  * its revert would delete the whole trip's stop_times. A row whose only
- * difference is its group's renamed id offers none either.
+ * difference is its group's renamed id renames the group back: a shape by
+ * reverting it whole, a trip's stop_times by renaming the trip
+ * (`renameBack`).
  */
 export function groupRowRevert(
   table: string,
   groupKind: DiffKind,
   row: GroupRowDiff | null
 ): {
-  action: 'revert' | 'remove' | 'revertShape' | 'removeShape';
+  action: 'revert' | 'remove' | 'revertShape' | 'removeShape' | 'renameBack';
   rows?: RevertRow[];
 } | null {
   const cols = GROUP_COLUMNS[table];
@@ -117,9 +119,12 @@ export function groupRowRevert(
     if (groupKind === 'added') {
       return { action: 'removeShape' };
     }
-    return groupKind === 'changed' && row?.pair
+    return groupKind === 'changed' && (row?.pair || row?.renamedId)
       ? { action: 'revertShape' }
       : null;
+  }
+  if (groupKind === 'changed' && row?.renamedId && !row.pair) {
+    return { action: 'renameBack' };
   }
   const live = row?.pair?.live;
   if (groupKind !== 'changed' || !live) {

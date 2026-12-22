@@ -95,6 +95,8 @@ export const diff = {
   'diff.revertParentsApply_one': 'Revert and restore {count} row',
   'diff.revertParentsApply_other': 'Revert and restore {count} rows',
   'diff.revertAll': 'Revert all',
+  'diff.renameBack': 'Rename back to {id}',
+  'diff.renameBackShort': 'Rename back',
   'diff.revertAllTitle': 'Revert every change of this entity to the reference',
   'diff.remove': 'Remove',
   'diff.removeTitle': 'Delete this added entity',

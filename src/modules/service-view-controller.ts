@@ -207,6 +207,11 @@ export class ServiceViewController {
     const canExtend =
       hasCalendarRow && !!bounds.end && (endDate ?? '') < bounds.end;
 
+    // A service in calendar_dates only is one calendar_dates entry by its id.
+    const renameBack = hasCalendarRow
+      ? { table: 'calendar', key: service_id, fields: ['service_id'] }
+      : { table: 'calendar_dates', key: service_id };
+
     const trimDisabled = !bounds.start || (!canTrim && strayBefore === 0);
     const trimTitle = !bounds.start
       ? t('page.noFeedStart')
@@ -232,7 +237,7 @@ export class ServiceViewController {
     return `
       <div class="space-y-4">
         <div class="flex items-center justify-between gap-2">
-          <h2 class="text-lg font-semibold flex items-center gap-2">${t('view.serviceSchedule')}${diff ? diffBadge(diff, { remove: { table: 'calendar', id: service_id } }) : ''}</h2>
+          <h2 class="text-lg font-semibold flex items-center gap-2">${t('view.serviceSchedule')}${diff ? diffBadge(diff, { remove: { table: 'calendar', id: service_id }, renameBack }) : ''}</h2>
           <div class="flex items-center gap-2">
             <button class="btn btn-xs btn-outline ${TRIM_TO_FEED_START_BTN}" data-service-id="${service_id}" title="${trimTitle}" ${trimDisabled ? 'disabled' : ''}>${t('view.trimToStart')}</button>
             <button class="btn btn-xs btn-outline ${EXTEND_TO_FEED_END_BTN}" data-service-id="${service_id}" title="${extendTitle}" ${extendDisabled ? 'disabled' : ''}>${t('view.extendToEnd')}</button>

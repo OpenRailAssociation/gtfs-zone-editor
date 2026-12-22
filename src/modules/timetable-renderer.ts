@@ -62,6 +62,7 @@ import { entityDiff, fieldDiff, type FieldDiff } from './page-diff';
 import {
   diffDot,
   diffOldValueHtml,
+  diffRenamedFromHtml,
   diffRevertButton,
   diffRowRevertButton,
 } from '../utils/diff-field';
@@ -1024,9 +1025,12 @@ export class TimetableRenderer {
             : '';
         const renamed =
           diff?.renamedFrom !== undefined
-            ? diffOldValueHtml(diff.renamedFrom, {
-                prefix: t('diff.fieldRenamedFrom'),
-              })
+            ? diffRenamedFromHtml(
+                diff.renamedFrom,
+                'trips',
+                trip.trip_id,
+                'trip_id'
+              )
             : '';
         return `
           <td class="trip-header text-center p-2 text-xs font-mono ${tripColumnTint(diff)}" style="${columnStyle}" data-trip-col="${escapeHtml(trip.trip_id)}">

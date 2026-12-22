@@ -5,6 +5,7 @@
  * unchanged pair marks nothing, and a renamed group marks its id column on
  * every row with the reference id. A stop_times row reverts alone by its
  * pair's stop_sequence on each side, inside a changed trip only; a shape reverts whole.
+ * A row whose only difference is a renamed id renames its trip or shape back.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
  */
 
@@ -135,16 +136,23 @@ describe('groupRowRevert', () => {
     });
   });
 
-  it('offers none in an added trip or for a renamed id alone', () => {
+  it('offers none in an added trip', () => {
     expect(groupRowRevert('stop_times', 'added', null)).toBeNull();
-    expect(
-      groupRowRevert('stop_times', 'changed', {
-        kind: 'changed',
-        formatting: false,
-        pair: null,
-        renamedId: true,
-      })
-    ).toBeNull();
+  });
+
+  it('renames the trip or shape back for a renamed id alone', () => {
+    const renamed = {
+      kind: 'changed' as const,
+      formatting: false,
+      pair: null,
+      renamedId: true,
+    };
+    expect(groupRowRevert('stop_times', 'changed', renamed)).toEqual({
+      action: 'renameBack',
+    });
+    expect(groupRowRevert('shapes', 'changed', renamed)).toEqual({
+      action: 'revertShape',
+    });
   });
 
   it('reverts or removes a shape whole', () => {

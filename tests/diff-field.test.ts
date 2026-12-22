@@ -5,8 +5,9 @@
  * one still says so, and a page title's badge names how the entity differs.
  * A revert button shows only in diff mode, and stop_lat / stop_lon revert
  * together; a revert's restored parents list once per entry, by table.
- * A title badge offers "Revert all" on a changed entity and "Remove" on an
- * added one; a removed page offers "Restore", plus its children when any.
+ * A title badge offers "Revert all" on a changed entity, renamed or not,
+ * "Rename back" on a renamed one given only that, and "Remove" on an added
+ * one; a renamed id line renames it back; a removed page offers "Restore", plus its children when any.
  * A row's revert button takes the whole entry back, with no fields,
  * narrowed to its `rows` pairs when given.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
@@ -18,6 +19,7 @@ import {
   diffBadge,
   diffDot,
   diffOldValueHtml,
+  diffRenamedFromHtml,
   diffRevertButton,
   diffRowRevertButton,
   groupRevertRefs,
@@ -219,13 +221,34 @@ describe('title badge actions', () => {
     }
   });
 
-  it('offer no revert on a renamed entity', () => {
+  it('revert a renamed entity whole, or only rename it back', () => {
     diffMode.on = true;
-    const html = diffBadge(
-      { kind: 'changed', formatting: false, renamedFrom: 'S0' },
-      actions
+    const renamed = {
+      kind: 'changed' as const,
+      formatting: false,
+      renamedFrom: 'S0',
+    };
+    expect(diffBadge(renamed, actions)).toContain(
+      'data-diff-revert data-diff-whole data-table="stops" data-key="S1"'
     );
-    expect(html).not.toContain('<button');
+    const back = diffBadge(renamed, {
+      renameBack: { table: 'calendar', key: 'S1', fields: ['service_id'] },
+    });
+    expect(back).toContain(
+      'data-diff-revert data-fields="service_id" data-table="calendar" data-key="S1"'
+    );
+    expect(back).toContain(t('diff.renameBack', { id: 'S0' }));
+    expect(diffBadge(renamed, {})).not.toContain('<button');
+  });
+
+  it('renames back from a renamed id line', () => {
+    diffMode.on = true;
+    const html = diffRenamedFromHtml('S0', 'stops', 'S1', 'stop_id');
+    expect(html).toContain(t('diff.fieldRenamedFrom'));
+    expect(html).toContain(
+      'data-diff-revert data-table="stops" data-key="S1" data-fields="stop_id"'
+    );
+    expect(html).toContain(t('diff.renameBack', { id: 'S0' }));
   });
 
   it('remove an added entity through its page', () => {
