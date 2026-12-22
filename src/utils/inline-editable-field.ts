@@ -298,18 +298,24 @@ async function oldValueHtml(
   if (diff.renamed) {
     return diffOldValueHtml(diff.old, { prefix: t('diff.fieldRenamedFrom') });
   }
+  const revert = {
+    table: specStoreName(config.tableName ?? ''),
+    key: config.recordId ?? '',
+    field: config.field,
+  };
   if (diff.formatting) {
-    return diffOldValueHtml(diff.old, { now: raw });
+    return diffOldValueHtml(diff.old, { now: raw, revert });
   }
   if (!spec) {
-    return diffOldValueHtml(diff.old);
+    return diffOldValueHtml(diff.old, { revert });
   }
   const foreignLabel =
     specFieldKind(spec) === 'foreign' && deps
       ? await resolveForeignLabel(deps.feed, spec, diff.old)
       : diff.old;
   return diffOldValueHtml(
-    displayText({ ...config, value: diff.old }, spec, foreignLabel)
+    displayText({ ...config, value: diff.old }, spec, foreignLabel),
+    { revert }
   );
 }
 

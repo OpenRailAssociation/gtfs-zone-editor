@@ -6,8 +6,11 @@
 
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { tooltipContentAttr } from 'gtfs-zone-web-common/ui/field-label';
+import { renderNavIcon } from 'gtfs-zone-web-common/ui/nav-icons';
+import type { RevertRef } from '../feed/diff-revert';
 import type { DiffEntry, DiffKind } from '../feed/feed-diff';
 import { t } from '../i18n/messages';
+import { pageDiffOn } from '../modules/page-diff';
 
 /** A row's state, or a column with values on one side only. */
 export type DiffDotState = DiffKind | 'columnAdded' | 'columnRemoved';
@@ -56,19 +59,84 @@ export function diffDot(
   return `<span class="${shape} field-tooltip-trigger" role="img" data-diff-dot="${state}" aria-label="${escapeHtml(title)}" ${tooltipContentAttr(escapeHtml(title) + detail)}></span>`;
 }
 
+/** The field of one diff entry a revert button takes back. */
+export interface RevertTarget {
+  /** Store name (`stops`, not `stops.txt`). */
+  table: string;
+  /** The diff entry's key. */
+  key: string;
+  field: string;
+}
+
 /**
  * The reference value, struck, for under a field's value. `prefix` is plain
  * text before it (a rename's "renamed from"); `now` is the live value after
  * it, for formatting-only changes, whose display formats would look alike.
+ * `revert` ends the line with a button taking the field back to it.
  */
 export function diffOldValueHtml(
   text: string,
-  options: { prefix?: string; now?: string } = {}
+  options: { prefix?: string; now?: string; revert?: RevertTarget } = {}
 ): string {
   const prefix = options.prefix ? `${escapeHtml(options.prefix)} ` : '';
   const now =
     options.now === undefined ? '' : ` &rarr; ${valueHtml(options.now)}`;
-  return `<div class="px-1 text-xs break-all" data-diff-old title="${escapeHtml(t('diff.fieldOldValue'))}">${prefix}<span class="line-through opacity-60">${valueHtml(text)}</span>${now}</div>`;
+  const revert = options.revert
+    ? diffRevertButton(
+        options.revert.table,
+        options.revert.key,
+        options.revert.field
+      )
+    : '';
+  return `<div class="px-1 text-xs break-all" data-diff-old title="${escapeHtml(t('diff.fieldOldValue'))}">${prefix}<span class="line-through opacity-60">${valueHtml(text)}</span>${now}${revert}</div>`;
+}
+
+/** Fields that only make sense together, so revert as one. */
+const REVERT_TOGETHER: Record<string, string[][]> = {
+  stops: [['stop_lat', 'stop_lon']],
+};
+
+/** The fields a revert button on `field` of `table` takes back. */
+export function revertFields(table: string, field: string): string[] {
+  return (
+    REVERT_TOGETHER[table]?.find((group) => group.includes(field)) ?? [field]
+  );
+}
+
+/**
+ * A button taking `field` of the diff entry `key` back to its reference
+ * value, through the delegated handler in `modules/diff-revert-ui`. Empty
+ * while diff mode is off.
+ */
+export function diffRevertButton(
+  table: string,
+  key: string,
+  field: string
+): string {
+  if (!pageDiffOn()) {
+    return '';
+  }
+  const fields = revertFields(table, field);
+  const title =
+    fields.length > 1 && fields.includes('stop_lat')
+      ? t('diff.revertLocation')
+      : t('diff.revertField', { field });
+  return `<button type="button" class="btn btn-ghost btn-xs btn-square ml-1 size-5 min-h-0 align-middle" data-diff-revert data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}" data-fields="${escapeHtml(fields.join(','))}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${renderNavIcon('undo', { sizeClass: 'size-3' })}</button>`;
+}
+
+/** Entries a revert restores besides the one asked for, by table in first-seen order. */
+export function groupRevertRefs(
+  refs: RevertRef[]
+): { table: string; keys: string[] }[] {
+  const groups = new Map<string, string[]>();
+  for (const { table, key } of refs) {
+    const keys = groups.get(table) ?? [];
+    if (!keys.includes(key)) {
+      keys.push(key);
+    }
+    groups.set(table, keys);
+  }
+  return [...groups].map(([table, keys]) => ({ table, keys }));
 }
 
 function valueHtml(text: string): string {
