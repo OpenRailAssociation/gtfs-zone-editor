@@ -7,7 +7,7 @@
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { tooltipContentAttr } from 'gtfs-zone-web-common/ui/field-label';
 import { renderNavIcon } from 'gtfs-zone-web-common/ui/nav-icons';
-import type { RevertRef } from '../feed/diff-revert';
+import type { RevertRef, RevertRow } from '../feed/diff-revert';
 import type { DiffEntry, DiffKind } from '../feed/feed-diff';
 import { t } from '../i18n/messages';
 import { diffFileName } from './diff-changes';
@@ -147,23 +147,35 @@ function rowActionTitle(action: DiffRowAction): string {
 /**
  * A button taking the whole diff entry `key` back to the reference: a
  * changed row reverted, a removed one restored, an added one deleted. `rows`
- * narrows a stop_times trip to those stop_sequence values; `title` replaces
- * the action's own. Empty while diff mode is off.
+ * narrows a stop_times trip to those row pairs; `title` replaces
+ * the action's own; `text` replaces the undo icon; `compact` fits a
+ * timetable cell. Empty while diff mode is off.
  */
 export function diffRowRevertButton(
   table: string,
   key: string,
   action: DiffRowAction,
-  options: { rows?: string[]; title?: string } = {}
+  options: {
+    rows?: RevertRow[];
+    title?: string;
+    text?: string;
+    compact?: boolean;
+  } = {}
 ): string {
   if (!pageDiffOn()) {
     return '';
   }
   const title = options.title ?? rowActionTitle(action);
   const rows = options.rows
-    ? ` data-rows="${escapeHtml(options.rows.join(','))}"`
+    ? ` data-rows="${escapeHtml(JSON.stringify(options.rows))}"`
     : '';
-  return `<button type="button" class="btn btn-ghost btn-xs btn-square size-5 min-h-0 align-middle" data-diff-revert data-diff-whole data-diff-action="${action}" data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}"${rows} title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${renderNavIcon('undo', { sizeClass: 'size-3' })}</button>`;
+  const shape = options.text
+    ? 'btn btn-ghost btn-xs h-5 min-h-0 px-1'
+    : `btn btn-ghost btn-xs btn-square ${options.compact ? 'size-4' : 'size-5'} min-h-0 align-middle`;
+  const body = options.text
+    ? escapeHtml(options.text)
+    : renderNavIcon('undo', { sizeClass: 'size-3' });
+  return `<button type="button" class="${shape}" data-diff-revert data-diff-whole data-diff-action="${action}" data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}"${rows} title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${body}</button>`;
 }
 
 /** Entries a revert restores besides the one asked for, by table in first-seen order. */

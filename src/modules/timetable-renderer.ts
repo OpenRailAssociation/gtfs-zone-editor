@@ -63,6 +63,7 @@ import {
   diffDot,
   diffOldValueHtml,
   diffRevertButton,
+  diffRowRevertButton,
 } from '../utils/diff-field';
 import {
   frequencySlots,
@@ -1064,6 +1065,16 @@ export class TimetableRenderer {
               <button class="btn btn-xs btn-error btn-outline delete-trip-btn field-tooltip-trigger" data-trip-id="${escapeHtml(trip.trip_id)}" ${tooltipContentAttr(deleteTip)}>${renderTrashIcon('h-3 w-3')}</button>
               <button class="btn btn-xs btn-outline copy-trip-btn field-tooltip-trigger" data-trip-id="${escapeHtml(trip.trip_id)}" ${tooltipContentAttr(copyTip)}>${renderCopyIcon('h-3 w-3')}</button>
               <button class="btn btn-xs ${trip.timesOutOfOrder ? 'btn-warning' : 'btn-outline'} resort-trip-btn field-tooltip-trigger" data-trip-id="${escapeHtml(trip.trip_id)}" ${tooltipContentAttr(resortTip)}>${renderSortByTimeIcon('h-3 w-3')}</button>
+              ${
+                entityDiff('stop_times', trip.trip_id)?.kind === 'changed'
+                  ? diffRowRevertButton('stop_times', trip.trip_id, 'revert', {
+                      title: t('tt.diffRevertTripTimes', {
+                        trip: trip.trip_id,
+                      }),
+                      compact: true,
+                    })
+                  : ''
+              }
             </div>
           </td>
         `;

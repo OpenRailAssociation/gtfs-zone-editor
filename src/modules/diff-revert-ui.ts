@@ -9,7 +9,7 @@ import { gtfsName } from 'gtfs-zone-web-common/gtfs/field';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
-import type { DiffRevert, RevertRequest } from '../feed/diff-revert';
+import type { DiffRevert, RevertRequest, RevertRow } from '../feed/diff-revert';
 import type { EditorFeed } from '../feed/editor-feed';
 import { t, tHtml } from '../i18n/messages';
 import { groupRevertRefs } from '../utils/diff-field';
@@ -65,7 +65,7 @@ export function installDiffRevert(deps: DiffRevertDeps): void {
         req.fields = fields.split(',');
       }
       if (rows) {
-        req.rows = rows.split(',');
+        req.rows = JSON.parse(rows) as RevertRow[];
       }
       if (button.hasAttribute('data-diff-children')) {
         req.children = true;
@@ -84,7 +84,7 @@ async function revert(
   req: RevertRequest,
   button: HTMLElement
 ): Promise<void> {
-  const what = `${req.table} ${req.key} ${req.fields?.join(',') ?? '(all)'}${req.rows ? ` rows ${req.rows.join(',')}` : ''}${req.children ? ' with children' : ''}`;
+  const what = `${req.table} ${req.key} ${req.fields?.join(',') ?? '(all)'}${req.rows ? ` rows ${JSON.stringify(req.rows)}` : ''}${req.children ? ' with children' : ''}`;
   let result: DiffRevert | null;
   try {
     result = await deps.feed.diffRevert(req);

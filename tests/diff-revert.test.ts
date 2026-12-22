@@ -6,7 +6,8 @@
  * This holds for a field, a whole changed row, a removed row restored with
  * the rows it owns and the missing rows it points at, removed rows pointing
  * at it restored only when asked, an added row deleted with the rows it
- * owns, tables keyed on all fields, stop_times row by row, whole shapes and
+ * owns, tables keyed on all fields, stop_times row by row (only the named
+ * pair, not another row sharing its sequence), whole shapes and
  * renamed ids, and for every entry of a feed with many differences.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
  */
@@ -217,7 +218,7 @@ describe('diff revert', () => {
     const time = revert(p, {
       table: 'stop_times',
       key: 'T1',
-      rows: ['1'],
+      rows: [{ live: '1', reference: '1' }],
       fields: ['arrival_time'],
     });
     expect(time.label).toBe('Revert 1 row of T1 in stop_times.txt');
@@ -230,10 +231,36 @@ describe('diff revert', () => {
       formatting: 0,
     });
     expect(t1()?.changed).toEqual(['departure_time']);
-    revert(p, { table: 'stop_times', key: 'T1', rows: ['4'] });
+    revert(p, { table: 'stop_times', key: 'T1', rows: [{ live: '4' }] });
     expect(t1()?.rows).toMatchObject({ added: 0, removed: 1 });
     revert(p, { table: 'stop_times', key: 'T1' });
     expect(t1()).toBeUndefined();
+  });
+
+  it('reverts only the named pair when another row shares a sequence', async () => {
+    // A repeated reference stop_sequence 2 leaves its second row unpaired, so
+    // it is a removed row with the changed row's sequence on its one side.
+    const ref = {
+      ...REF,
+      stop_times:
+        'trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT1,08:00:00,08:00:00,S1,1\nT1,08:10:00,08:10:00,S2,2\nT1,08:20:00,08:20:00,S3,2\n',
+    };
+    const live = {
+      ...ref,
+      stop_times:
+        'trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT1,08:00:00,08:00:00,S1,1\nT1,08:11:00,08:11:00,S2,2\n',
+    };
+    const p = await pair(ref, live);
+    const t1 = () =>
+      p.diff.list('stop_times', 0, 10).find((e) => e.key === 'T1');
+    expect(t1()?.rows).toMatchObject({ changed: 1, removed: 1 });
+    const r = revert(p, {
+      table: 'stop_times',
+      key: 'T1',
+      rows: [{ live: '2', reference: '2' }],
+    });
+    expect(r.label).toBe('Revert 1 row of T1 in stop_times.txt');
+    expect(t1()?.rows).toMatchObject({ added: 0, changed: 0, removed: 1 });
   });
 
   it('reverts a shape whole', async () => {

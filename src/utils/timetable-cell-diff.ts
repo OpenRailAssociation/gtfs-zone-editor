@@ -6,8 +6,9 @@
 
 import type { Row } from 'gtfs-zone-web-common/gtfs/store/feed-store';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
-import { diffDot, diffOldValueHtml } from './diff-field';
+import { diffDot, diffOldValueHtml, diffRowRevertButton } from './diff-field';
 import type { StopTimeCellDiff } from './timetable-stop-time-diff';
+import type { RevertRow } from '../feed/diff-revert';
 import { t, tHtml } from '../i18n/messages';
 
 // Whole class names, so Tailwind finds them in the source.
@@ -45,12 +46,34 @@ export function changedFieldsHtml(
 }
 
 /**
- * The dot in the cell's corner for an added or changed row. A removed row
- * shows its dot on the struck line instead.
+ * The row pairs a revert of the cell's row names: its one pair, or for a
+ * renumbered row the removed and the added pair the diff sees, since it
+ * pairs rows on stop_sequence.
+ */
+export function stopTimeRevertRows(
+  diff: StopTimeCellDiff,
+  liveSequence: string | undefined
+): RevertRow[] {
+  if (diff.kind === 'removed') {
+    return [{ reference: diff.reference.stop_sequence ?? '' }];
+  }
+  const live = liveSequence ?? '';
+  if (diff.kind === 'added') {
+    return [{ live }];
+  }
+  const reference = diff.old.stop_sequence ?? '';
+  return diff.renumbered ? [{ reference }, { live }] : [{ live, reference }];
+}
+
+/**
+ * The dot in the cell's corner for an added or changed row, and with
+ * `trip_id` a button taking the row back to the reference (deleting an
+ * added one). A removed row shows its dot on the struck line instead.
  */
 export function stopTimeCellMarker(
   diff: StopTimeCellDiff | undefined,
-  live?: (field: string) => string | undefined
+  live: (field: string) => string | undefined = () => undefined,
+  trip_id?: string
 ): string {
   if (!diff || diff.kind === 'removed') {
     return '';
@@ -59,7 +82,24 @@ export function stopTimeCellMarker(
     diff.kind === 'added'
       ? diffDot('added', false)
       : diffDot('changed', diff.formatting, changedFieldsHtml(diff, live));
-  return `<span class="absolute top-0.5 right-0.5 inline-flex" data-diff-stop-time="${diff.kind}">${dot}</span>`;
+  const revert =
+    trip_id === undefined
+      ? ''
+      : diffRowRevertButton(
+          'stop_times',
+          trip_id,
+          diff.kind === 'added' ? 'remove' : 'revert',
+          {
+            rows: stopTimeRevertRows(diff, live('stop_sequence')),
+            title: t(
+              diff.kind === 'added'
+                ? 'tt.diffRemoveStopTime'
+                : 'tt.diffRevertStopTime'
+            ),
+            compact: true,
+          }
+        );
+  return `<span class="absolute top-0.5 right-0.5 z-10 inline-flex items-center gap-0.5" data-diff-stop-time="${diff.kind}">${revert}${dot}</span>`;
 }
 
 /** The reference row's times: arrival and departure, or its window ends. */
@@ -81,8 +121,16 @@ function referenceTimes(reference: Row): string {
  * `.time-span` and no edit attributes: keyboard navigation counts the spans
  * of every cell, and the live cell above it is where the stop is added back.
  */
-export function removedStopTimeLine(reference: Row): string {
+export function removedStopTimeLine(reference: Row, trip_id?: string): string {
   const times = referenceTimes(reference);
   const detail = `<div>${tHtml('tt.diffStopTimeRemoved', { sequence: reference.stop_sequence ?? '' })}</div>`;
-  return `<div class="flex items-center justify-center gap-1 font-mono text-[10px] leading-4 text-error select-none" data-diff-stop-time="removed">${diffDot('removed', false, detail)}<span class="line-through">${escapeHtml(times || t('diff.fieldWasEmpty'))}</span></div>`;
+  const restore =
+    trip_id === undefined
+      ? ''
+      : diffRowRevertButton('stop_times', trip_id, 'restore', {
+          rows: [{ reference: reference.stop_sequence ?? '' }],
+          title: t('tt.diffRestoreStopTime'),
+          compact: true,
+        });
+  return `<div class="flex items-center justify-center gap-1 font-mono text-[10px] leading-4 text-error select-none" data-diff-stop-time="removed">${diffDot('removed', false, detail)}<span class="line-through">${escapeHtml(times || t('diff.fieldWasEmpty'))}</span>${restore}</div>`;
 }

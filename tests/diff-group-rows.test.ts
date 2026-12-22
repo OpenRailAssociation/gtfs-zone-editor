@@ -4,7 +4,7 @@
  * number, a repeated sequence takes the pair whose live row it equals, an
  * unchanged pair marks nothing, and a renamed group marks its id column on
  * every row with the reference id. A stop_times row reverts alone by its
- * stop_sequence, inside a changed trip only; a shape reverts whole.
+ * pair's stop_sequence on each side, inside a changed trip only; a shape reverts whole.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
  */
 
@@ -90,10 +90,11 @@ describe('groupRowDiff', () => {
 
   it('marks the id column of every row of a renamed shape', () => {
     const pt = { shape_id: 'B', shape_pt_sequence: '1', shape_pt_lat: '1' };
-    const renamed = entity(
-      [pair('unchanged', { ...pt, shape_id: 'A' }, pt)],
-      { key: 'B', changed: ['shape_id'], renamedFrom: 'A' }
-    );
+    const renamed = entity([pair('unchanged', { ...pt, shape_id: 'A' }, pt)], {
+      key: 'B',
+      changed: ['shape_id'],
+      renamedFrom: 'A',
+    });
     const row = groupRowDiff('shapes', renamed, pt);
     expect(row).toMatchObject({ kind: 'changed', renamedId: true });
     expect(groupFieldDiff('shapes', renamed, row!, 'shape_id')).toEqual({
@@ -118,11 +119,11 @@ describe('groupRowRevert', () => {
     pair('added', null, st('4', '08:15:00')),
   ]);
 
-  it('reverts a changed stop_times row by its live stop_sequence', () => {
+  it('reverts a changed stop_times row by the two sequences of its pair', () => {
     const row = groupRowDiff('stop_times', e, st('2', '08:06:00'));
     expect(groupRowRevert('stop_times', 'changed', row)).toEqual({
       action: 'revert',
-      rows: ['02'],
+      rows: [{ live: '02', reference: '2' }],
     });
   });
 
@@ -130,7 +131,7 @@ describe('groupRowRevert', () => {
     const row = groupRowDiff('stop_times', e, st('4', '08:15:00'));
     expect(groupRowRevert('stop_times', 'changed', row)).toEqual({
       action: 'remove',
-      rows: ['4'],
+      rows: [{ live: '4' }],
     });
   });
 

@@ -219,7 +219,13 @@ describe('stopTimeCellDiffs', () => {
     expect([...cells]).toEqual([
       [
         1,
-        { kind: 'changed', old, fields: ['stop_sequence'], formatting: false },
+        {
+          kind: 'changed',
+          old,
+          fields: ['stop_sequence'],
+          formatting: false,
+          renumbered: true,
+        },
       ],
     ]);
   });
