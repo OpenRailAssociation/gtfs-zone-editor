@@ -16,6 +16,11 @@ export const diffChanges: Translation<typeof en> = {
   'diffChanges.removedColumns': 'Entfernte Spalten: ',
   'diffChanges.shown': '{shown} von {total} angezeigt',
   'diffChanges.loadMore': 'Mehr anzeigen',
+  'diffChanges.revert': 'Diese Änderung auf die Referenz zurücksetzen',
+  'diffChanges.revertRenamed':
+    'Diese Änderung auf die Referenz zurücksetzen und zurück in {id} umbenennen',
+  'diffChanges.restore': 'Diesen entfernten Eintrag wiederherstellen',
+  'diffChanges.remove': 'Diesen hinzugefügten Eintrag entfernen',
   'diffChanges.loadFailed':
     'Die Änderungen konnten nicht aufgelistet werden: {message}',
 };

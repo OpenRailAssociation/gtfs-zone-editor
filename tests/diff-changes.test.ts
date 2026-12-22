@@ -4,7 +4,8 @@
  * when something in it differs, a removed entity opens its read-only page, and a
  * trip-bound entry opens its trip's timetable. A `locations.geojson` feature
  * opens its zone page. An entry that stands for a whole file is labelled by
- * that file, styled as a GTFS file name.
+ * that file, styled as a GTFS file name. Each table entry offers one revert
+ * action by its state; non-table files offer none.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
  */
@@ -14,6 +15,7 @@ import type { DiffCounts } from '../src/feed/feed-diff';
 import {
   diffEntryLabel,
   diffEntryPage,
+  diffEntryRevertAction,
   diffEntryTripId,
   diffFileName,
   diffFileRows,
@@ -189,5 +191,35 @@ describe('diffEntryLabel', () => {
       label: 'S1',
       file: false,
     });
+  });
+});
+
+describe('diffEntryRevertAction', () => {
+  it('reverts a changed entry, restores a removed one, removes an added one', () => {
+    expect(diffEntryRevertAction('stops', { kind: 'changed' })).toBe('revert');
+    expect(diffEntryRevertAction('trips', { kind: 'removed' })).toBe('restore');
+    expect(diffEntryRevertAction('routes', { kind: 'added' })).toBe('remove');
+    expect(diffEntryRevertAction('stop_times', { kind: 'changed' })).toBe(
+      'revert'
+    );
+  });
+
+  it('reverts and removes shapes whole', () => {
+    expect(diffEntryRevertAction('shapes', { kind: 'changed' })).toBe(
+      'revertShape'
+    );
+    expect(diffEntryRevertAction('shapes', { kind: 'added' })).toBe(
+      'removeShape'
+    );
+    expect(diffEntryRevertAction('shapes', { kind: 'removed' })).toBe(
+      'restore'
+    );
+  });
+
+  it('offers nothing on non-table files', () => {
+    expect(
+      diffEntryRevertAction('locations.geojson', { kind: 'changed' })
+    ).toBeNull();
+    expect(diffEntryRevertAction('notes.html', { kind: 'added' })).toBeNull();
   });
 });
