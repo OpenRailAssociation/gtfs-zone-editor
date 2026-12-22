@@ -33,6 +33,7 @@ import {
 } from './location-group-view-controller';
 import { ShapeViewController } from './shape-view-controller';
 import { renderRemovedEntity } from './removed-entity-view';
+import { deleteShape } from './shapes-manager';
 import {
   installInlineEditableFields,
   renderInlineEntityFields,
@@ -326,6 +327,50 @@ export class PageContentRenderer {
       feed,
       onRenamed: () => dependencies.onEntityCreated?.(),
     });
+
+    // Diff mode's "Remove" on an added entity's title runs the page's own
+    // delete flow, cascade confirm included.
+    document.addEventListener('click', (event) => {
+      const button = (event.target as Element | null)?.closest<HTMLElement>(
+        '[data-diff-remove]'
+      );
+      if (!button) {
+        return;
+      }
+      const { table, id } = button.dataset;
+      if (!table || id === undefined) {
+        throw new Error(
+          '[PageContentRenderer] remove button without its target'
+        );
+      }
+      console.log(`[PageContentRenderer] diff remove of ${table} ${id}`);
+      void this.deleteEntity(table, id);
+    });
+  }
+
+  /** The delete flow of the page showing `id` of `table`. */
+  private async deleteEntity(table: string, id: string): Promise<void> {
+    switch (table) {
+      case 'agency':
+        return this.handleDeleteAgency(id);
+      case 'routes':
+        return this.handleDeleteRoute(id);
+      case 'stops':
+        return this.handleDeleteStop(id);
+      case 'calendar':
+        return this.handleDeleteService(id);
+      case 'pathways':
+        return this.handleDeletePathway(id);
+      case GTFS_TABLES.LOCATIONS_GEOJSON:
+        return this.handleDeleteZone(id);
+      case 'shapes':
+        if (await deleteShape(this.dependencies.feed, id)) {
+          await navigateToHome();
+        }
+        return;
+      default:
+        throw new Error(`[PageContentRenderer] no delete flow for ${table}`);
+    }
   }
 
   /**
@@ -850,7 +895,7 @@ export class PageContentRenderer {
         <div class="flex items-center gap-1">
           <h2 class="text-lg font-semibold">${t('page.feedInfo')}</h2>
           ${rowTitleIssueMarker(GTFS_TABLES.FEED_INFO, 'feed_info').marker}
-          ${diff ? diffBadge(diff) : ''}
+          ${diff ? diffBadge(diff, { revert: { table: 'feed_info', key: 'feed_info' } }) : ''}
         </div>
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
@@ -931,7 +976,14 @@ export class PageContentRenderer {
         <div class="flex items-center justify-between gap-2 min-w-0">
           <div class="flex items-center gap-1 min-w-0">
             <h2 class="text-lg font-semibold truncate">${renderCardLabel(getRouteDisplay(routeData))}</h2>
-            ${routeDiff ? diffBadge(routeDiff) : ''}
+            ${
+              routeDiff
+                ? diffBadge(routeDiff, {
+                    revert: { table: 'routes', key: route_id },
+                    remove: { table: 'routes', id: route_id },
+                  })
+                : ''
+            }
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <button class="btn btn-sm btn-outline open-timetable-btn" data-route-id="${route_id}" data-service-id="${escapeHtml(timetableServiceId ?? '')}" title="${t('page.timetable')}"${timetableServiceId ? '' : ' disabled'}>${renderNavIcon('timetable', { sizeClass: 'h-4 w-4' })}</button>

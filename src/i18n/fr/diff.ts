@@ -95,6 +95,17 @@ export const diff: Translation<typeof en> = {
     'Les valeurs rétablies pointent vers des lignes supprimées. Elles sont restaurées aussi, dans la même étape d’annulation :',
   'diff.revertParentsApply_one': 'Rétablir et restaurer {count} ligne',
   'diff.revertParentsApply_other': 'Rétablir et restaurer {count} lignes',
+  'diff.revertAll': 'Tout rétablir',
+  'diff.revertAllTitle':
+    'Rétablir toutes les modifications de cet élément à la référence',
+  'diff.remove': 'Retirer',
+  'diff.removeTitle': 'Supprimer cet élément ajouté',
+  'diff.restore': 'Restaurer',
+  'diff.restoreTitle': 'Restaurer cet élément depuis la référence',
+  'diff.restoreWithChildren_one':
+    'Restaurer avec {count} ligne supprimée qui y renvoie',
+  'diff.restoreWithChildren_other':
+    'Restaurer avec {count} lignes supprimées qui y renvoient',
   'diff.revert.row': 'Rétablir {key} dans `{file}`',
   'diff.revert.fields': 'Rétablir `{fields}` de {key} dans `{file}`',
   'diff.revert.rows_one': 'Rétablir {count} ligne de {key} dans `{file}`',

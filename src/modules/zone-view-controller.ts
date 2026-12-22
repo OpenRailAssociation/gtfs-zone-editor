@@ -182,7 +182,7 @@ export class ZoneViewController {
             <div>
               <div class="flex flex-wrap items-center gap-2">
                 <h2 class="text-lg font-semibold">${escapeHtml(name)}</h2>
-                ${diffEntry ? diffBadge(diffEntry) : ''}
+                ${diffEntry ? diffBadge(diffEntry, { remove: { table: LOCATIONS_GEOJSON, id: location_id } }) : ''}
               </div>
               <div class="text-xs opacity-60 font-mono">${escapeHtml(location_id)}</div>
               <div class="badge badge-sm badge-outline mt-1">${t('view.onDemandZone')}</div>

@@ -119,7 +119,17 @@ export class AgencyViewController {
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-1">
             <h2 class="text-lg font-semibold">${t('view.agencyProperties')}</h2>
-            ${diff ? diffBadge(diff) : ''}
+            ${
+              diff
+                ? diffBadge(diff, {
+                    revert: {
+                      table: 'agency',
+                      key: normalizeAgencyId(agency.agency_id),
+                    },
+                    remove: { table: 'agency', id: this.currentAgencyId ?? '' },
+                  })
+                : ''
+            }
           </div>
           <button class="btn btn-sm btn-error btn-outline delete-agency-btn" data-agency-id="${this.currentAgencyId ?? ''}" title="${t('common.delete')}">${renderTrashIcon()}</button>
         </div>

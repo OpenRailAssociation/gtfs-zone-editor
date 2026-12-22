@@ -272,7 +272,7 @@ export class ShapeViewController {
             <div class="flex items-center gap-1">
               <h2 class="text-lg font-semibold">${escapeHtml(shape_id)}</h2>
               ${rowTitleIssueMarker(GTFS_TABLES.SHAPES, shape_id).marker}
-              ${diff ? diffBadge(diff) : ''}
+              ${diff ? diffBadge(diff, { revert: { table: 'shapes', key: shape_id }, remove: { table: 'shapes', id: shape_id } }) : ''}
             </div>
             <div class="badge badge-sm badge-outline mt-1">${t('view.shape')}</div>
           </div>
