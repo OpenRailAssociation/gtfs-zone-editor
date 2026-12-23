@@ -1,6 +1,6 @@
 ---
 status: accepted
-date: 2026-12-12
+date: 2026-12-21
 ---
 
 # Diff mode: compare the live feed with a reference feed in the editor
@@ -33,8 +33,15 @@ works the same for the import and for any other feed, and needs no history.
 
 - **Reference**: a read-only second `FeedStore` in the feed worker, loaded
   only while diff mode is on. The diff is computed between it and the live
-  store. The patch log is not used, and no history is made up for a
-  reference other than the import.
+  store. The diff never reads history: the patch log is not used, and no
+  history is made up for any reference.
+- **Choosing the reference**: the import is the reference by default.
+  "Compare with..." in the diff banner picks another feed through the load
+  modal: an upload, a URL, a catalog feed or another stored feed, taken at
+  its current edited version. It is saved as a reference file and recorded
+  in the feed state, so it survives a reload. "Back to the import" returns
+  to the import. A swap deletes the previously chosen file, never the
+  import's. Edits and undo are untouched. Session-only feeds cannot choose.
 - **Matching**: rows pair by spec primary key (`getGTFSPrimaryKey`), then by
   one-to-one renames: a removed id and an added id whose entities match on
   content, as in diff.gtfs.zone's `renames.ts`. Ambiguous matches stay
@@ -52,11 +59,74 @@ works the same for the import and for any other feed, and needs no history.
   `08:00:00`), colours case-insensitively (`ff0000` = `FF0000`), and an
   absent column equals `""`. Ids and text never normalize (as in
   diff.gtfs.zone's `normalize.ts`).
+- **Columns**: a column with values on one side only is reported once per
+  table, as an added or removed column, with a dot on its header. A column
+  empty in every row counts as absent. A removed column stays in its
+  table, so its old values have somewhere to show. Only rows with a value
+  there differ.
 - **State**: `diff=1` in the URL hash turns diff mode on; the reference
   choice lives in feed state.
 - **Out of scope**: stop merges and splits; smart groups (service window,
   time shifts, pattern and trip count changes); file-level checks (zip CRC,
   headers); GTFS Diff v2 and markdown exports.
+
+### Display rules
+
+- **Dots**: a field, row or header that differs gets a dot in its state's
+  colour: success for added, warning for changed, error for removed. A
+  formatting-only change has a hollow dot and an outlined badge. The dot's
+  tooltip names the state.
+- **Old values**: a changed field shows its reference value struck under
+  the live one. A formatting-only change shows both raw values; a rename
+  says "renamed from".
+- **Map**: a veil dims the basemap and the unchanged feed. Differing stops,
+  shapes and stop lists draw above it in their colour, the old geometry
+  under the new. Formatting-only changes draw faint.
+- **Removed rows in tables**: shown as ghost rows, struck and read-only,
+  after the live rows, with a removed dot. A removed row whose group is
+  still live shows as struck members of that group instead.
+- **Timetable trips**: an added or changed trip column gets a tint and a
+  dot. Trips removed from the shown timetable are listed under the grid,
+  each linking to its read-only page.
+- **Timetable cells**: a changed `stop_times` row gets a warning outline,
+  whatever column changed; the corner dot's tooltip lists the old values.
+  An added row gets a success outline. A formatting-only change gets the
+  hollow dot and no outline. A removed row shows its old time struck, in
+  the error colour, under the live cell, which stays editable to add the
+  stop back. A removed and an added row at the same stop show as one
+  changed row. A stop gone from every shown trip has no row, so its
+  removed times are not drawn.
+- **Frequency periods**: an added period gets a success outline. A
+  changed field gets a dot, with its old value in the tooltip. A removed
+  period sits in its own struck, read-only slot, interleaved with the live
+  periods by `start_time`.
+- **Revert controls**: while diff mode is on, each difference offers a
+  small action taking it back to the reference:
+  - a changed field: an undo icon at the end of its struck old-value line
+    (`stop_lat` and `stop_lon` revert together); a renamed id: the same
+    icon on its "renamed from" line, which renames it back;
+  - a page title's badge: "Revert all" on a changed entity, its id renamed
+    back included, and "Remove" on an added one, through the page's own
+    delete flow;
+  - a removed entity's read-only page: "Restore", and "Restore with N
+    removed rows pointing at it" when there are any; the page then shows
+    the live entity;
+  - table and Files grid rows: revert a changed row, restore a ghost row or
+    a struck group member, remove an added row;
+  - the timetable: revert, restore or remove one stop time from its cell,
+    revert a trip's stop times from its header, restore a removed trip
+    under the grid and a removed frequency period from its slot;
+  - the Changes list: one icon per entry, which reverts a changed entry
+    whole (renaming it back), restores a removed one or removes an added
+    one. Non-table files (passthrough files and `locations.geojson`) have
+    none.
+
+  Every revert is one normal patch with its own undo step, a rename back
+  and its cascade included. A restore that needs missing rows it points at
+  (a trip's route or service) restores them too, after a confirm listing
+  them. Removed rows pointing at a restored entity come back only on
+  request. There is no bulk revert: a whole feed goes back to the
+  reference by loading it again.
 
 ### Consequences
 
@@ -68,6 +138,8 @@ works the same for the import and for any other feed, and needs no history.
 - Bad, because two stores are in memory while diff mode is on, which
   matters on large feeds.
 - Bad, because the reference file must be kept on disk alongside the base.
+- Bad, because a stop removed from every shown trip leaves no trace in the
+  timetable grid.
 
 ## More Information
 

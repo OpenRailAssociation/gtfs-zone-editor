@@ -25,8 +25,27 @@ import {
 import {
   TimetableDataProcessor,
   TimetableData,
+  type AlignedTrip,
 } from './timetable-data-processor';
 import { TimetableRenderer } from './timetable-renderer';
+import {
+  diffEntries,
+  entityDiff,
+  loadDiff,
+  onPageDiffChanged,
+  removedEntities,
+  tableDiffCounts,
+} from './page-diff';
+import {
+  removedFrequenciesOf,
+  removedTripsOf,
+  type RemovedFrequency,
+  type RemovedTrip,
+} from '../utils/timetable-trip-diff';
+import {
+  stopTimeCellDiffs,
+  type StopTimeCellDiff,
+} from '../utils/timetable-stop-time-diff';
 import { contentLeft, tripColumnScrollLeft } from '../utils/timetable-trip';
 import { CONFIG } from '../config';
 import {
@@ -62,6 +81,7 @@ import {
   navigateToZone,
   openTimetable,
 } from './navigation-actions';
+import { getPageStateManager } from './page-state-manager';
 import {
   TIMETABLE_ADD_DIRECTION,
   TIMETABLE_DIRECTION_TAB,
@@ -313,6 +333,15 @@ export class ScheduleController {
       }
     });
 
+    // The trip columns read the diff from a cache that every change of diff
+    // mode clears; the modal is not the browse panel, so it redraws itself.
+    onPageDiffChanged(() => {
+      if (document.getElementById('schedule-view') && this.currentRouteId) {
+        console.log('[ScheduleController] diff changed, redrawing timetable');
+        void this.refreshCurrentTimetable();
+      }
+    });
+
     // Capture-phase scroll listener: fires synchronously when the user scrolls
     // the timetable, before any edit handlers run.  This is the only reliable
     // way to read scrollLeft, DOM reads inside async handlers always see 0.
@@ -358,6 +387,24 @@ export class ScheduleController {
         if (stop_id) {
           void navigateToStop(stop_id);
         }
+        return;
+      }
+
+      const removedTrip = (e.target as Element)?.closest?.<HTMLAnchorElement>(
+        'a[data-removed-trip]'
+      );
+      if (removedTrip) {
+        // Following the bare href would drop the feed params, `diff=1` with
+        // them. The removed page's state has no modal, so the timetable closes.
+        e.preventDefault();
+        const manager = getPageStateManager();
+        const state = manager.urlToPageState(
+          removedTrip.getAttribute('href')!.replace(/^#/, '')
+        );
+        console.log(
+          `[ScheduleController] opening removed trip ${removedTrip.dataset.removedTrip}`
+        );
+        void manager.navigateTo(state);
         return;
       }
 
@@ -3288,11 +3335,25 @@ export class ScheduleController {
         }
       }
 
+      const { removedTrips, stopTimeCells } = await this.loadTripsDiff(
+        route_id,
+        service_id,
+        selectedDirection,
+        timetableData.trips.map((trip) => trip.trip_id),
+        timetableData
+      );
+      const removedFrequencies = await this.loadFrequenciesDiff(
+        timetableData.trips
+      );
+
       return this.renderer.renderTimetableHTML(
         timetableData,
         this.pendingRow?.ref,
         this.provisionalFields,
-        this.viewMode
+        this.viewMode,
+        removedTrips,
+        removedFrequencies,
+        stopTimeCells
       );
     } catch (error) {
       console.error('Error rendering schedule:', error);
@@ -3526,6 +3587,104 @@ export class ScheduleController {
    * direction without tearing the modal down. No-op when nothing is displayed
    * and no target names one.
    */
+  /**
+   * Load the diff of the shown trips for the renderer to read, and return
+   * the trips removed from this timetable and each shown trip's stop_times
+   * diff by strip position. A removed trip names the route's or the
+   * service's reference id when it was renamed.
+   */
+  private async loadTripsDiff(
+    route_id: string,
+    service_id: string,
+    direction_id: string,
+    tripIds: string[],
+    data: TimetableData
+  ): Promise<{
+    removedTrips: RemovedTrip[];
+    stopTimeCells: Map<string, Map<number, StopTimeCellDiff>>;
+  }> {
+    const started = performance.now();
+    const [, removed, , calendar, calendarDates, , stops] = await Promise.all([
+      loadDiff('trips', tripIds),
+      removedEntities('trips'),
+      loadDiff('routes', [route_id]),
+      diffEntries('calendar'),
+      diffEntries('calendar_dates'),
+      loadDiff('stop_times', tripIds),
+      tableDiffCounts('stops')?.renamed ? diffEntries('stops') : null,
+    ]);
+    const stopRenames = new Map<string, string>();
+    for (const [key, entry] of stops ?? []) {
+      if (entry.renamedFrom !== undefined) {
+        stopRenames.set(entry.renamedFrom, key);
+      }
+    }
+    const stripRefs = data.sequence?.stops.map((stop) => stop.ref) ?? [];
+    const stopTimeCells = new Map<string, Map<number, StopTimeCellDiff>>();
+    for (const trip of data.trips) {
+      const entity = entityDiff('stop_times', trip.trip_id);
+      if (entity && 'pairs' in entity && trip.editableStopTimes) {
+        stopTimeCells.set(
+          trip.trip_id,
+          stopTimeCellDiffs(
+            entity,
+            trip.editableStopTimes,
+            stripRefs,
+            stopRenames,
+            data.stationRoot ?? ((stop_id) => stop_id)
+          )
+        );
+      }
+    }
+    if (stopTimeCells.size > 0) {
+      console.log(
+        `[ScheduleController] stop_times diff of ${stopTimeCells.size} trips in ${Math.round(performance.now() - started)} ms`
+      );
+    }
+    const routeRename = entityDiff('routes', route_id)?.renamedFrom;
+    // A renamed service's entry is keyed by its live service_id: in calendar,
+    // or in calendar_dates when it has no calendar row.
+    const serviceRename =
+      calendar?.get(service_id)?.renamedFrom ??
+      calendarDates?.get(service_id)?.renamedFrom;
+    const removedTrips = removedTripsOf(removed, {
+      routeIds:
+        routeRename === undefined ? [route_id] : [route_id, routeRename],
+      serviceIds:
+        serviceRename === undefined
+          ? [service_id]
+          : [service_id, serviceRename],
+      direction_id,
+    });
+    return { removedTrips, stopTimeCells };
+  }
+
+  /**
+   * Load the diff of the shown trips' headway periods for the renderer to
+   * read, and return each shown trip's removed periods by trip_id. Runs after
+   * `loadTripsDiff`, whose trip entries say which trips were renamed.
+   */
+  private async loadFrequenciesDiff(
+    trips: readonly AlignedTrip[]
+  ): Promise<Map<string, RemovedFrequency[]>> {
+    const [, removed] = await Promise.all([
+      loadDiff(
+        'frequencies',
+        trips.flatMap((trip) =>
+          trip.frequencies.map((period) => frequencyPeriodKey({ ...period }))
+        )
+      ),
+      removedEntities('frequencies'),
+    ]);
+    return removedFrequenciesOf(
+      removed,
+      trips.map((trip) => ({
+        trip_id: trip.trip_id,
+        renamedFrom: entityDiff('trips', trip.trip_id)?.renamedFrom,
+      }))
+    );
+  }
+
   async refreshCurrentTimetable(target?: TimetableTarget): Promise<void> {
     const route_id = target?.route_id ?? this.currentRouteId;
     const service_id = target?.service_id ?? this.currentServiceId;

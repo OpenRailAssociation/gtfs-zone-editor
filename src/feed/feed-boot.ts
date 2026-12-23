@@ -1,6 +1,7 @@
 /**
  * Starting a feed worker (main thread): import a new feed, restore a stored
- * one, list or delete stored feeds, or wipe the storage.
+ * one, build a diff reference file, list or delete stored feeds, or wipe
+ * the storage.
  *
  * A restore whose replay is past the fold threshold runs in two workers:
  * the first replays, folds and saves a new base, and is terminated (which
@@ -248,6 +249,59 @@ export async function openStoredFeed(
   }
   first.client.release();
   return restore(state.id, baseName, hooks);
+}
+
+/**
+ * Build a diff reference file from a URL, a file or stored feed `stored`
+ * (at its current edited version), in a worker of its own that is released
+ * after. The caller closes the open reference first, so memory holds at
+ * most the live feed and this worker. On failure no file is left.
+ */
+export async function prepareReference(
+  source: { url: string } | { file: File } | { stored: string },
+  hooks: LoadHooks = {}
+): Promise<{ name: string; bytes: number }> {
+  const rand = Math.floor(Math.random() * 1e9).toString(36);
+  const name = `reference-${Date.now().toString(36)}-${rand}.bin`;
+  let client: FeedClient | null = null;
+  try {
+    if ('stored' in source) {
+      const state = await storedState(source.stored);
+      if (!state?.baseName) {
+        throw new Error(`[FeedBoot] no stored feed ${source.stored}`);
+      }
+      client = await FeedStoreClient.load<FeedWorkerApi>(
+        { base: state.baseName },
+        FEED_LOAD_OPTIONS,
+        hooks,
+        createWorker
+      );
+      await client.call('replay', state.id, state.baseName);
+    } else {
+      client = await FeedStoreClient.load<FeedWorkerApi>(
+        source,
+        FEED_LOAD_OPTIONS,
+        hooks,
+        createWorker
+      );
+    }
+    if (hooks.signal?.aborted) {
+      throw new LoadCancelledError();
+    }
+    const bytes = await client.call('saveAsReference', name);
+    console.log(`[FeedBoot] built reference ${name} (${bytes} bytes)`);
+    return { name, bytes };
+  } catch (err) {
+    // Terminate first: a worker mid-write holds the file open.
+    client?.release();
+    await deleteBaseFile(name).catch((e: unknown) =>
+      console.warn(`[FeedBoot] could not remove ${name}`, e)
+    );
+    console.error('[FeedBoot] could not build the reference', err);
+    throw err;
+  } finally {
+    client?.release();
+  }
 }
 
 export type ExportProgress = Extract<ExportStep, { done: false }>;

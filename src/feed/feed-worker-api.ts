@@ -11,12 +11,17 @@
  *   which stores it as a new feed and makes it active.
  * - restore: `load({ base })`, then `open(feedId, baseName)`; `compact()`
  *   folds the log into a new base when `open` says it is due.
+ * - reference: `load({ url | file })`, or `load({ base })` then
+ *   `replay(feedId, baseName)`, then `saveAsReference(name)`, in a worker of
+ *   its own that binds no feed.
  *
  * Making a feed active deletes every other unedited stored feed.
  *
  * Diff mode: `openReference()` loads the reference file as a second,
  * read-only store and diffs it against the live one; `closeReference()`
- * drops both. `diffSummary`, `diffList` and `diffEntity` read the diff.
+ * drops both. `diffSummary`, `diffList`, `diffEntity`, `diffEntities`,
+ * `diffFileEntity` and `diffGeometry` read the diff; `diffRevert` builds
+ * the ops that take an entry back to the reference.
  */
 
 import type {
@@ -32,8 +37,13 @@ import {
 import { isQuotaError } from 'gtfs-zone-web-common/util/storage';
 import Papa from 'papaparse';
 import { CONFIG } from '../config';
-import { QUOTA_MESSAGE } from './quota';
-import type { FeedPatch, FeedPatchRecord, PatchRename } from '../types/patch';
+import { MEMORY_MESSAGE, QUOTA_MESSAGE } from './quota';
+import type {
+  FeedPatch,
+  FeedPatchRecord,
+  FilePatch,
+  PatchRename,
+} from '../types/patch';
 import { applyPatch, applyPatches, rowByKey } from './patch-apply';
 import { patchTargets, touchedKeys, type TouchedKeys } from './patch-build';
 import { FeedValidator, type ValidateStep } from './feed-validate';
@@ -47,6 +57,9 @@ import {
   type DiffEntry,
   type DiffGroupEntity,
 } from './feed-diff';
+import type { DiffGeometry } from './diff-geometry';
+import type { DiffFileEntity } from './diff-files';
+import type { DiffRevert, RevertRequest } from './diff-revert';
 import { FeedReference, type ReferenceStore } from './feed-reference';
 import { MapTiles, type MapRoutesBuilt, type MapTileLayer } from './map-tiles';
 import {
@@ -712,7 +725,11 @@ export function feedWorkerApi(
     if (diff) {
       const touched: TouchedKeys = new Map();
       patches.forEach((p) => touchedKeys(p, touched));
-      diff.update(store, touched);
+      diff.update(
+        store,
+        touched,
+        new Set(patches.flatMap((p) => patchTargets(p).files))
+      );
     }
     const renames = patches
       .map((p) => renameOf(p, dir))
@@ -754,6 +771,37 @@ export function feedWorkerApi(
     }
   };
 
+  /**
+   * Save `next`, whose `compare` differs from the current one, and drop the
+   * open reference and its diff. The old compare file goes only after the
+   * state stops naming it, so a failed save leaves both files for the sweep.
+   */
+  const swapReference = async (next: FeedState): Promise<void> => {
+    const prev = requireState().compare?.name ?? null;
+    const log = await getLog();
+    if (!log.persistent) {
+      throw new Error(
+        '[FeedWorker] no reference files in a session without storage'
+      );
+    }
+    diff = null;
+    reference.close();
+    try {
+      await log.saveState(next);
+    } catch (err) {
+      throw quotaAware(err);
+    }
+    state = next;
+    if (prev && !feedFiles(next).includes(prev)) {
+      try {
+        await deleteBaseFile(prev);
+        console.log(`[FeedWorker] deleted the previous compare file ${prev}`);
+      } catch (e) {
+        console.warn(`[FeedWorker] could not remove ${prev}`, e);
+      }
+    }
+  };
+
   /** Remove OPFS files no stored feed keeps as base or reference. */
   const sweep = async (): Promise<void> => {
     try {
@@ -779,7 +827,7 @@ export function feedWorkerApi(
       applyPatch(store, patch, 'inverse');
       throw quotaAware(err);
     }
-    diff?.update(store, touchedKeys(patch));
+    diff?.update(store, touchedKeys(patch), patchTargets(patch).files);
     console.log(`[FeedWorker] recorded patch ${state.currentVersion}`);
     return versions();
   };
@@ -804,6 +852,41 @@ export function feedWorkerApi(
     if (l.persistent) {
       await sweep();
     }
+  };
+
+  /**
+   * Bring the store from base `baseName` to the stored version of `l`'s
+   * feed: bridge inverses, then the log forward or inverse.
+   */
+  const replayLog = async (
+    l: FeedLog,
+    baseName: string
+  ): Promise<{ s: FeedState; replayed: number }> => {
+    const s = await l.state();
+    if (!s) {
+      throw new Error(`[FeedWorker] no stored feed ${l.feedId}`);
+    }
+    if (s.baseName !== baseName) {
+      throw new Error(
+        `[FeedWorker] loaded base ${baseName}, but the stored feed points at ${s.baseName}`
+      );
+    }
+    const t0 = performance.now();
+    const store = ctx.store();
+    const bridge = await l.bridge();
+    if (bridge.length !== s.bridgeLength) {
+      throw new Error(
+        `[FeedWorker] bridge has ${bridge.length} patch(es), expected ${s.bridgeLength}`
+      );
+    }
+    applyPatches(store, bridge, 'inverse');
+    const { patches, dir } = await path(l, s.anchorVersion, s.currentVersion);
+    applyPatches(store, patches, dir);
+    const replayed = bridge.length + patches.length;
+    console.log(
+      `[FeedWorker] replayed ${l.feedId} (${baseName}) to version ${s.currentVersion}: ${replayed} patch(es) in ${Math.round(performance.now() - t0)}ms`
+    );
+    return { s, replayed };
   };
 
   const decode = (bytes: Uint8Array | null): string | null =>
@@ -839,6 +922,7 @@ export function feedWorkerApi(
         baseBytes: 0,
         referenceName: baseName,
         referenceBytes: 0,
+        compare: null,
         label,
         anchorVersion: 0,
         currentVersion: 0,
@@ -883,35 +967,8 @@ export function feedWorkerApi(
         throw new Error('[FeedWorker] a feed is already open in this worker');
       }
       const log = await bindLog(feedId);
-      const s = await log.state();
-      if (!s) {
-        throw new Error(`[FeedWorker] no stored feed ${feedId}`);
-      }
-      if (s.baseName !== baseName) {
-        throw new Error(
-          `[FeedWorker] loaded base ${baseName}, but the stored feed points at ${s.baseName}`
-        );
-      }
-      const t0 = performance.now();
-      const store = ctx.store();
-      const bridge = await log.bridge();
-      if (bridge.length !== s.bridgeLength) {
-        throw new Error(
-          `[FeedWorker] bridge has ${bridge.length} patch(es), expected ${s.bridgeLength}`
-        );
-      }
-      applyPatches(store, bridge, 'inverse');
-      const { patches, dir } = await path(
-        log,
-        s.anchorVersion,
-        s.currentVersion
-      );
-      applyPatches(store, patches, dir);
+      const { s, replayed } = await replayLog(log, baseName);
       state = s;
-      const replayed = bridge.length + patches.length;
-      console.log(
-        `[FeedWorker] opened ${feedId} (${baseName}) at version ${s.currentVersion}: ${replayed} patch(es) replayed in ${Math.round(performance.now() - t0)}ms`
-      );
       await activate();
       return {
         state: { ...requireState() },
@@ -1016,9 +1073,51 @@ export function feedWorkerApi(
     },
 
     /**
+     * After `load({ base })`, for a reference: bring the store to stored
+     * feed `feedId`'s current version without binding the feed, so it does
+     * not become active and evicts nothing. Returns the patches replayed.
+     */
+    replay: async (feedId: string, baseName: string): Promise<number> => {
+      if (state) {
+        throw new Error('[FeedWorker] a feed is already open in this worker');
+      }
+      if (ctx.store().hasEdits()) {
+        throw new Error('[FeedWorker] the store has changed since its load');
+      }
+      if (!(await opfs)) {
+        throw new Error('[FeedWorker] no stored feeds without storage');
+      }
+      return (await replayLog(new IdbFeedLog(feedId, db), baseName)).replayed;
+    },
+
+    /**
+     * After `load({ url | file })` or `replay`: normalise as an import does,
+     * fold, and save the store as file `name` for a diff reference. No feed
+     * is stored or made active. Returns the file's size in bytes.
+     */
+    saveAsReference: async (name: string): Promise<number> => {
+      if (state) {
+        throw new Error(
+          '[FeedWorker] a feed is bound to this worker; build a reference in its own worker'
+        );
+      }
+      if (!(await opfs)) {
+        throw new Error('[FeedWorker] no reference file without storage');
+      }
+      normalizeNetworks(ctx.store());
+      if (ctx.store().hasEdits()) {
+        ctx.replaceStore(ctx.store().fold());
+      }
+      const bytes = await saveBase(ctx.store(), ctx, name);
+      console.log(`[FeedWorker] saved reference ${name} (${bytes} bytes)`);
+      return bytes;
+    },
+
+    /**
      * Load the feed's reference file as a read-only store, for diff mode.
      * Returns its row counts per table. Throws in session mode (no reference
-     * file) and on a full disk (`QUOTA_MESSAGE`), with nothing loaded. Does
+     * file), on a full disk (`QUOTA_MESSAGE`) and out of memory
+     * (`MEMORY_MESSAGE`), with nothing loaded. Does
      * nothing when the reference is already open.
      */
     openReference: async (): Promise<Record<string, number>> => {
@@ -1028,15 +1127,19 @@ export function feedWorkerApi(
           '[FeedWorker] no reference file: this session saves nothing, so there is no import to compare with'
         );
       }
+      const name = s.compare?.name ?? s.referenceName;
       try {
-        const ref = await reference.open(s.referenceName);
+        const ref = await reference.open(name);
         diff ??= FeedDiff.compute(ref, ctx.store());
         return ref.counts();
       } catch (err) {
-        console.error(
-          `[FeedWorker] could not open the reference ${s.referenceName}`,
-          err
-        );
+        console.error(`[FeedWorker] could not open the reference ${name}`, err);
+        // The store may have loaded before the diff failed; keep neither.
+        diff = null;
+        reference.close();
+        if (err instanceof RangeError) {
+          throw new Error(MEMORY_MESSAGE, { cause: err });
+        }
         throw quotaAware(err);
       }
     },
@@ -1045,6 +1148,38 @@ export function feedWorkerApi(
     closeReference: (): void => {
       diff = null;
       reference.close();
+    },
+
+    /**
+     * Compare with reference file `name` (already written to OPFS, `bytes`
+     * long) instead of the current one. Closes the open reference and drops
+     * the diff; `openReference` loads the new one. The previous compare file
+     * is deleted once the state names the new one; the import's reference
+     * file never is. Edits, undo and the base are untouched.
+     */
+    setReference: async (
+      name: string,
+      label: string,
+      bytes: number
+    ): Promise<void> => {
+      const s = requireState();
+      if (!name || name === s.referenceName || name === s.baseName) {
+        throw new Error(
+          `[FeedWorker] ${name || '(none)'} cannot be the compare file: it is the feed's base or import reference`
+        );
+      }
+      await swapReference({ ...s, compare: { name, label, bytes } });
+      console.log(`[FeedWorker] comparing with ${label} (${name})`);
+    },
+
+    /** Compare with the import again, deleting the compare file. */
+    clearReference: async (): Promise<void> => {
+      if (!requireState().compare) {
+        console.log('[FeedWorker] already comparing with the import');
+        return;
+      }
+      await swapReference({ ...requireState(), compare: null });
+      console.log('[FeedWorker] comparing with the import');
     },
 
     /** Per table: added, removed and changed rows, and formatting-only changes. */
@@ -1068,6 +1203,32 @@ export function feedWorkerApi(
       key: string
     ): DiffEntity | DiffGroupEntity | null =>
       requireDiff().entity(ctx.store(), table, key),
+
+    /**
+     * One differing entry of non-table file `name` (a `diffSummary` name
+     * with an extension): both texts for the whole file, or both features of
+     * a `locations.geojson` feature id; null when unchanged.
+     */
+    diffFileEntity: (name: string, key: string): DiffFileEntity | null =>
+      requireDiff().fileEntity(ctx.store(), name, key),
+
+    /**
+     * The ops that revert one diff entry, or some of its fields, to the
+     * reference; null when the entry is not in the diff. Nothing is
+     * written: send the ops through `edit`.
+     */
+    diffRevert: (req: RevertRequest): DiffRevert | null =>
+      requireDiff().revert(ctx.store(), req),
+
+    /** `diffEntity` for many keys in one call, leaving out unchanged ones. */
+    diffEntities: (
+      table: string,
+      keys: string[]
+    ): (DiffEntity | DiffGroupEntity)[] =>
+      requireDiff().entities(ctx.store(), table, keys),
+
+    /** Map geometry of the differing stops, shapes and shapeless stop lists. */
+    diffGeometry: (): DiffGeometry => requireDiff().geometry(ctx.store()),
 
     state: (): FeedState => ({ ...requireState() }),
     versions,
@@ -1286,13 +1447,20 @@ export function feedWorkerApi(
     /** Drop a running export. */
     exportCancel: (): void => exporter.cancel(),
 
-    /** Replace (or with null remove) a non-table entry, as a patch. */
-    editFile: async (name: string, text: string | null): Promise<Versions> => {
+    /**
+     * Replace (or with null remove) a non-table entry, as a patch. Returns
+     * the patch, or null when the text was already there.
+     */
+    editFile: async (
+      name: string,
+      text: string | null
+    ): Promise<{ versions: Versions; patch: FilePatch | null }> => {
       const before = decode(ctx.store().file(name));
       if (before === text) {
-        return versions();
+        return { versions: versions(), patch: null };
       }
-      return edit({ op: 'file', name, before, after: text });
+      const patch: FilePatch = { op: 'file', name, before, after: text };
+      return { versions: await edit(patch), patch };
     },
   };
 }

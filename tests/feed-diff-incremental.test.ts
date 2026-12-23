@@ -4,7 +4,10 @@
  * re-keys and edits that pair or un-pair a rename included; a patch then
  * its undo gives an empty diff; compaction leaves the diff unchanged; an
  * edit finds renames again only from the first rename step reading a
- * table it touched.
+ * table it touched; a column added to one trip or shape and taken back
+ * again lists no column, and an update reads only the groups it touched.
+ * Non-table files written by a file patch or a batch's files follow too,
+ * and a file edit then its undo leaves no entry.
  * The feed database runs on fake-indexeddb. Node has no OPFS, so base files
  * are bytes in memory, written and read by the real base file format.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
@@ -26,6 +29,7 @@ import {
   type DiffEntry,
   type DiffGroupEntity,
 } from '../src/feed/feed-diff';
+import { isDiffFile, type DiffFileEntity } from '../src/feed/diff-files';
 import { RENAME_STEPS } from '../src/feed/diff-renames';
 import { FeedReference } from '../src/feed/feed-reference';
 import { applyPatch } from '../src/feed/patch-apply';
@@ -530,7 +534,51 @@ type Step =
   | { kind: 'undo' }
   | { kind: 'redo' }
   | { kind: 'jump'; to: number }
-  | { kind: 'compact' };
+  | { kind: 'compact' }
+  | { kind: 'file'; name: string; text: string | null; batched: boolean };
+
+const ZONE = 'locations.geojson';
+
+function zone(id: string, name: string, lon: number): object {
+  return {
+    type: 'Feature',
+    id,
+    properties: { stop_name: name },
+    geometry: {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [lon, 47],
+          [lon + 0.1, 47],
+          [lon, 47.1],
+          [lon, 47],
+        ],
+      ],
+    },
+  };
+}
+
+function zones(features: object[], indent?: number): string {
+  return JSON.stringify({ type: 'FeatureCollection', features }, null, indent);
+}
+
+/** Texts a file step writes: feature sets, a reorder, bad JSON, absent. */
+const FILE_TEXTS: Record<string, (string | null)[]> = {
+  [ZONE]: [
+    zones([zone('Z1', 'One', 8), zone('Z2', 'Two', 9)]),
+    zones([zone('Z2', 'Two', 9), zone('Z1', 'One', 8)], 2),
+    zones([zone('Z1', 'Uno', 8), zone('Z3', 'Three', 7)]),
+    '{bad',
+    null,
+  ],
+  'notes.md': ['first', 'second', null],
+};
+
+/** Non-table files of the fixture. */
+const OTHERS = {
+  [ZONE]: FILE_TEXTS[ZONE][0]!,
+  'notes.md': 'first',
+};
 
 const step: fc.Arbitrary<Step> = fc.oneof(
   {
@@ -546,7 +594,22 @@ const step: fc.Arbitrary<Step> = fc.oneof(
     weight: 1,
     arbitrary: fc.record({ kind: fc.constant('jump' as const), to: fc.nat() }),
   },
-  { weight: 1, arbitrary: fc.constant({ kind: 'compact' as const }) }
+  { weight: 1, arbitrary: fc.constant({ kind: 'compact' as const }) },
+  {
+    weight: 2,
+    arbitrary: fc
+      .record({
+        name: fc.constantFrom(...Object.keys(FILE_TEXTS)),
+        at: fc.nat(),
+        batched: fc.boolean(),
+      })
+      .map(({ name, at, batched }) => ({
+        kind: 'file' as const,
+        name,
+        text: pick(FILE_TEXTS[name], at),
+        batched,
+      })),
+  }
 );
 
 /** What a diff shows: the summary, then every entry with its entity. */
@@ -554,6 +617,7 @@ interface DiffReader {
   summary(): Record<string, DiffCounts>;
   list(table: string): (DiffEntry & { key: string })[];
   entity(table: string, key: string): DiffEntity | DiffGroupEntity | null;
+  fileEntity(name: string, key: string): DiffFileEntity | null;
 }
 
 /**
@@ -568,7 +632,10 @@ function view(r: DiffReader): unknown {
       r
         .list(t)
         .sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0))
-        .map((e) => ({ ...e, entity: r.entity(t, e.key) })),
+        .map((e) => ({
+          ...e,
+          entity: isDiffFile(t) ? r.fileEntity(t, e.key) : r.entity(t, e.key),
+        })),
     ])
   );
   return { summary, entries };
@@ -576,7 +643,7 @@ function view(r: DiffReader): unknown {
 
 /** A worker API over an imported feed, with its reference open. */
 async function opened() {
-  let store: FeedStore = (await importZip(zipCsvs(CSVS))).store;
+  let store: FeedStore = (await importZip(zipCsvs(CSVS, OTHERS))).store;
   const ctx: StoreContext = {
     store: () => store,
     stream: () => ({}) as ReturnType<StoreContext['stream']>,
@@ -592,6 +659,7 @@ async function opened() {
     summary: () => api.diffSummary(),
     list: (t) => api.diffList(t, 0, Infinity),
     entity: (t, k) => api.diffEntity(t, k),
+    fileEntity: (n, k) => api.diffFileEntity(n, k),
   };
   /** A full diff of the store as it is now. */
   const fresh = (): DiffReader => {
@@ -600,6 +668,7 @@ async function opened() {
       summary: () => d.summary(),
       list: (t) => d.list(t, 0, Infinity),
       entity: (t, k) => d.entity(store, t, k),
+      fileEntity: (n, k) => d.fileEntity(store, n, k),
     };
   };
   return { api, live, fresh, store: () => store };
@@ -618,6 +687,19 @@ async function run(o: Opened, s: Step): Promise<void> {
     await api.undo();
   } else if (s.kind === 'redo') {
     await api.redo();
+  } else if (s.kind === 'file') {
+    if (!s.batched) {
+      await api.editFile(s.name, s.text);
+      return;
+    }
+    const bytes = o.store().file(s.name);
+    const before = bytes ? new TextDecoder().decode(bytes) : null;
+    const patch = batch([], undefined, undefined, [
+      { name: s.name, before, after: s.text },
+    ]);
+    if (patch) {
+      await api.edit(patch);
+    }
   } else if (s.kind === 'jump') {
     await api.jumpTo(s.to % (api.versions().head + 1));
   } else {
@@ -686,6 +768,25 @@ describe('incremental feed diff', () => {
     );
   }, 60_000);
 
+  it('follows a file edit, its undo and its redo', async () => {
+    const o = await opened();
+    await o.api.editFile(ZONE, FILE_TEXTS[ZONE][2]);
+    expect(o.api.diffList(ZONE, 0, Infinity).map((e) => e.key)).toEqual([
+      'Z1',
+      'Z2',
+      'Z3',
+    ]);
+    await o.api.undo();
+    expect(o.api.diffSummary()).toEqual({});
+    await o.api.redo();
+    expect(view(o.live)).toEqual(view(o.fresh()));
+    await o.api.editFile('notes.md', null);
+    expect(o.api.diffList('notes.md', 0, Infinity)[0].kind).toBe('removed');
+    await o.api.undo();
+    await o.api.undo();
+    expect(o.api.diffSummary()).toEqual({});
+  });
+
   it('finds renames again only from the first step reading a touched table', async () => {
     const o = await opened();
     const spies = RENAME_STEPS.map((step) => vi.spyOn(step, 'run'));
@@ -712,5 +813,62 @@ describe('incremental feed diff', () => {
     expect(
       await edit(updateOp('stops', stop, { ...stop, stop_name: 'Other' }))
     ).toEqual(from('stop_id'));
+  });
+
+  it('lists no column once a column added to one trip or shape is taken back', async () => {
+    const o = await opened();
+    const [time] = o.store().stopTimesForTrip('T1');
+    const [point] = o.store().shapeRows('SH2');
+    const cases: [string, Row, Row, string][] = [
+      ['stop_times', time, { ...time, stop_headsign: 'Town' }, 'stop_headsign'],
+      [
+        'shapes',
+        point,
+        { ...point, shape_dist_traveled: '5' },
+        'shape_dist_traveled',
+      ],
+    ];
+    for (const [table, row, withCol, col] of cases) {
+      await o.api.edit(updateOp(table, row, withCol)!);
+      expect(o.api.diffSummary()[table].addedColumns).toEqual([col]);
+      await o.api.undo();
+      expect(o.api.diffSummary()).toEqual({});
+      await o.api.redo();
+      expect(o.api.diffSummary()[table].addedColumns).toEqual([col]);
+      await o.api.edit(updateOp(table, withCol, { ...withCol, [col]: '' })!);
+      expect(o.api.diffSummary()).toEqual({});
+      expect(view(o.live)).toEqual(view(o.fresh()));
+    }
+  });
+
+  it('reads only the touched shapes and trips once their columns are kept', async () => {
+    const o = await opened();
+    const [point] = o.store().shapeRows('SH1');
+    const [time] = o.store().stopTimesForTrip('T1');
+    await o.api.edit(
+      updateOp('shapes', point, { ...point, shape_pt_lat: '46.5' })!
+    );
+    await o.api.edit(
+      updateOp('stop_times', time, { ...time, stop_headsign: 'X' })!
+    );
+    const shapeRows = vi.spyOn(o.store(), 'shapeRows');
+    const tripRows = vi.spyOn(o.store(), 'stopTimesForTrip');
+    const [moved] = o.store().shapeRows('SH1');
+    shapeRows.mockClear();
+    await o.api.edit(
+      updateOp('shapes', moved, { ...moved, shape_pt_lat: '46.6' })!
+    );
+    expect(new Set(shapeRows.mock.calls.map(([id]) => id))).toEqual(
+      new Set(['SH1'])
+    );
+    const [edited] = o.store().stopTimesForTrip('T1');
+    tripRows.mockClear();
+    await o.api.edit(
+      updateOp('stop_times', edited, { ...edited, stop_headsign: 'Y' })!
+    );
+    expect(new Set(tripRows.mock.calls.map(([id]) => id))).toEqual(
+      new Set(['T1'])
+    );
+    expect(view(o.live)).toEqual(view(o.fresh()));
   });
 });

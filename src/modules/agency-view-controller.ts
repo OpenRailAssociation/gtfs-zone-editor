@@ -17,6 +17,27 @@ import { renderTrashIcon } from 'gtfs-zone-web-common/ui/modal-utils';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { t } from '../i18n/messages';
 import type { ListBoxSlots } from './list-box-slots';
+import type { DiffEntry } from '../feed/feed-diff';
+import {
+  diffEntries,
+  entityDiff,
+  loadDiff,
+  removedEntities,
+} from './page-diff';
+import { diffEntryPage } from '../utils/diff-changes';
+import { diffBadge } from '../utils/diff-field';
+import {
+  entryDot,
+  movedOut,
+  renderRemovedList,
+  withDiffDot,
+} from '../utils/diff-lists';
+import {
+  getAgencyDisplay,
+  getRouteDisplay,
+  renderCardLabel,
+  renderOptionLabel,
+} from '../utils/entity-display';
 
 export interface AgencyViewDependencies {
   feed: EditorFeed;
@@ -62,11 +83,14 @@ export class AgencyViewController {
         routes.map((r) => [r.route_id, tripsPerRoute[r.route_id] ?? 0])
       );
 
+      const routeDiffs = (await diffEntries('routes')) ?? new Map();
+      const removedRoutes = await this.removedRoutesHtml(agency_id);
+
       // Render complete view
       const html = `
         <div class="p-4 space-y-4">
           ${await this.renderAgencyProperties(agency)}
-          ${this.renderRoutesList(routes, agency_id, tripCountByRoute)}
+          ${this.renderRoutesList(routes, agency_id, tripCountByRoute, routeDiffs, removedRoutes)}
         </div>
       `;
       console.log('Agency view HTML length:', html.length);
@@ -86,11 +110,27 @@ export class AgencyViewController {
       agency as Record<string, string | number | undefined>,
       this.currentAgencyId ?? ''
     );
+    const diff = (await diffEntries('agency'))?.get(
+      normalizeAgencyId(agency.agency_id)
+    );
 
     return `
       <div class="space-y-4">
         <div class="flex items-center justify-between gap-2">
-          <h2 class="text-lg font-semibold">${t('view.agencyProperties')}</h2>
+          <div class="flex items-center gap-1">
+            <h2 class="text-lg font-semibold">${t('view.agencyProperties')}</h2>
+            ${
+              diff
+                ? diffBadge(diff, {
+                    revert: {
+                      table: 'agency',
+                      key: normalizeAgencyId(agency.agency_id),
+                    },
+                    remove: { table: 'agency', id: this.currentAgencyId ?? '' },
+                  })
+                : ''
+            }
+          </div>
           <button class="btn btn-sm btn-error btn-outline delete-agency-btn" data-agency-id="${this.currentAgencyId ?? ''}" title="${t('common.delete')}">${renderTrashIcon()}</button>
         </div>
         <div class="card bg-base-100 shadow-lg">
@@ -110,7 +150,9 @@ export class AgencyViewController {
   private renderRoutesList(
     routes: FeedRow[],
     agency_id: string,
-    tripCountByRoute: Map<string, number>
+    tripCountByRoute: Map<string, number>,
+    routeDiffs: ReadonlyMap<string, DiffEntry>,
+    removedRoutes: string
   ): string {
     const routesBox = this.dependencies.listBoxes.slot(
       `agency-routes:${agency_id}`,
@@ -118,9 +160,12 @@ export class AgencyViewController {
         name: 'agency routes',
         items: routes,
         row: (route) =>
-          `<li>${renderRouteReference(route as Record<string, unknown>, {
-            tripCount: tripCountByRoute.get(route.route_id),
-          })}</li>`,
+          `<li>${withDiffDot(
+            renderRouteReference(route as Record<string, unknown>, {
+              tripCount: tripCountByRoute.get(route.route_id),
+            }),
+            entryDot(routeDiffs.get(route.route_id))
+          )}</li>`,
         searchText: (route) =>
           [route.route_short_name, route.route_long_name, route.route_id].join(
             ' '
@@ -160,10 +205,67 @@ export class AgencyViewController {
                   </div>`
                 : routesBox
             }
+            ${removedRoutes}
           </div>
         </div>
       </div>
     `;
+  }
+
+  /** The agency's routes only the reference has, as links. */
+  private async removedRoutesHtml(agency_id: string): Promise<string> {
+    const accepted = new Set(
+      agencyRouteFilter(
+        agency_id,
+        this.dependencies.feed.table('agency').length
+      )
+    );
+    const removed = (await removedEntities('routes')).filter(({ row }) =>
+      accepted.has(normalizeAgencyId(row.agency_id))
+    );
+    const moved = await this.routesMovedOut(accepted);
+    return renderRemovedList([
+      ...removed.map(({ key, row }) => ({
+        label: renderCardLabel(getRouteDisplay(row)),
+        page: diffEntryPage('routes', { kind: 'removed', key }, null),
+      })),
+      ...moved.map(({ reference, live }) => ({
+        label: renderCardLabel(getRouteDisplay(reference)),
+        page: { type: 'route' as const, route_id: String(live.route_id) },
+        note: escapeHtml(
+          t('diff.movedTo', { name: this.agencyName(live.agency_id) })
+        ),
+      })),
+    ]);
+  }
+
+  /** Routes the reference gave this agency that live gives another. */
+  private async routesMovedOut(
+    accepted: ReadonlySet<string>
+  ): Promise<ReturnType<typeof movedOut>> {
+    const entries = await diffEntries('routes');
+    const keys = [...(entries ?? [])]
+      .filter(
+        ([, e]) => e.kind === 'changed' && e.changed.includes('agency_id')
+      )
+      .map(([key]) => key);
+    if (keys.length === 0) {
+      return [];
+    }
+    await loadDiff('routes', keys);
+    const entities = keys.flatMap((key) => {
+      const entity = entityDiff('routes', key);
+      return entity && 'reference' in entity ? [entity] : [];
+    });
+    return movedOut(entities, (row) =>
+      accepted.has(normalizeAgencyId(row.agency_id))
+    );
+  }
+
+  private agencyName(agency_id: string | undefined): string {
+    const id = normalizeAgencyId(agency_id);
+    const row = this.dependencies.feed.byKey('agency', id);
+    return row ? renderOptionLabel(getAgencyDisplay(row)) : id;
   }
 
   /** Routes of this agency, unassigned ones included for a single agency. */

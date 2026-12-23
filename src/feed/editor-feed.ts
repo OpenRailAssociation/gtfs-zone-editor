@@ -42,6 +42,9 @@ import type {
   DiffEntry,
   DiffGroupEntity,
 } from './feed-diff';
+import type { DiffGeometry } from './diff-geometry';
+import type { DiffFileEntity } from './diff-files';
+import type { DiffRevert, RevertRequest } from './diff-revert';
 import type { ExportFileSize } from './feed-export';
 import type { FeedState, NetworksMode } from './feed-log';
 import { QUOTA_MESSAGE } from './quota';
@@ -591,6 +594,52 @@ export class EditorFeed {
     }
   }
 
+  /** Label of the reference compared with; null when it is the import. */
+  get referenceLabel(): string | null {
+    return this.feedState?.compare?.label ?? null;
+  }
+
+  /**
+   * Compare with reference file `name` instead (see `setReference`). Drops
+   * the open reference and diff; call `openReference` to load the new one.
+   */
+  async setReference(
+    name: string,
+    label: string,
+    bytes: number
+  ): Promise<void> {
+    const client = this.requireClient();
+    await client
+      .call('setReference', name, label, bytes)
+      .catch((err: unknown) => {
+        reportIfQuota(err);
+        throw err;
+      });
+    if (this.client === client) {
+      this.requireState().compare = { name, label, bytes };
+      this.referenceLoaded = false;
+      console.log(`[EditorFeed] comparing with ${label}`);
+    }
+  }
+
+  /** Compare with the import again (see `clearReference`). */
+  async clearReference(): Promise<void> {
+    const client = this.requireClient();
+    if (!this.requireState().compare) {
+      console.log('[EditorFeed] already comparing with the import');
+      return;
+    }
+    await client.call('clearReference').catch((err: unknown) => {
+      reportIfQuota(err);
+      throw err;
+    });
+    if (this.client === client) {
+      this.requireState().compare = null;
+      this.referenceLoaded = false;
+      console.log('[EditorFeed] comparing with the import');
+    }
+  }
+
   /** Per table counts of the diff against the reference (see `diffSummary`). */
   diffSummary(): Promise<Record<string, DiffCounts>> {
     return this.requireClient().call('diffSummary');
@@ -614,6 +663,41 @@ export class EditorFeed {
     key: string
   ): Promise<DiffEntity | DiffGroupEntity | null> {
     return this.requireClient().call('diffEntity', table, key);
+  }
+
+  /**
+   * The ops that revert one diff entry (or `fields` of it) to the reference,
+   * with its label, a rename to take back, and the parent and child entries
+   * restored or available; null when the entry is not in the diff. Send the
+   * ops with `apply`.
+   */
+  diffRevert(req: RevertRequest): Promise<DiffRevert | null> {
+    return this.requireClient().call('diffRevert', req);
+  }
+
+  /** The differing entities of `keys` in one call; unchanged keys are left out. */
+  diffEntities(
+    table: string,
+    keys: string[]
+  ): Promise<(DiffEntity | DiffGroupEntity)[]> {
+    return this.requireClient().call('diffEntities', table, keys);
+  }
+
+  /**
+   * One differing entry of non-table file `name`: both texts for the whole
+   * file (key `WHOLE_FILE`), or both features of a `locations.geojson`
+   * feature id; null when unchanged.
+   */
+  diffFileEntity(name: string, key: string): Promise<DiffFileEntity | null> {
+    return this.requireClient().call('diffFileEntity', name, key);
+  }
+
+  /**
+   * GeoJSON of what differs on the map: stops, shapes, and stop lists of
+   * trips without a shape. Unchanged elements are left out.
+   */
+  diffGeometry(): Promise<DiffGeometry> {
+    return this.requireClient().call('diffGeometry');
   }
 
   history(): Promise<(FeedPatchRecord & { applied: boolean })[]> {
@@ -693,21 +777,26 @@ export class EditorFeed {
   /** Replace (or with null remove) a non-table entry, as one undo step. */
   async editFile(name: string, text: string | null): Promise<void> {
     const client = this.requireClient();
-    const before = this.currentVersions.current;
-    const versions = await client
+    const { versions, patch } = await client
       .call('editFile', name, text)
       .catch((err: unknown) => {
         reportIfQuota(err);
         throw err;
       });
-    if (this.client !== client || versions.current === before) {
+    if (this.client !== client || !patch) {
       return;
     }
     if (MIRRORED_FILES.includes(name)) {
       this.setFile(name, text);
     }
     this.currentVersions = versions;
-    this.emitEdit({ kind: 'change', versions, tables: [], files: [name] });
+    this.emitEdit({
+      kind: 'change',
+      versions,
+      tables: [],
+      files: [name],
+      patch,
+    });
   }
 
   async undo(): Promise<void> {

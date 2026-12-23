@@ -75,6 +75,20 @@ export const timetable: Translation<typeof en> = {
   'tt.addFirstTrip': 'Erste Fahrt anlegen',
   'tt.directionNoTrips': '{name}: Keine Fahrten',
   'tt.error': 'Fehler',
+  'tt.diffRemovedTrips': 'Aus diesem Fahrplan entfernte Fahrten: {count}',
+  'tt.diffRemovedPeriod': 'Aus {trip} entfernter Taktzeitraum',
+  'tt.diffAddedPeriod': 'Hinzugefügter Taktzeitraum',
+  'tt.diffRevertStopTime': 'Diese Haltezeit auf die Referenz zurücksetzen',
+  'tt.diffRemoveStopTime': 'Diese hinzugefügte Haltezeit entfernen',
+  'tt.diffRestoreStopTime': 'Diese entfernte Haltezeit wiederherstellen',
+  'tt.diffRevertTripTimes':
+    'Die Haltezeiten von {trip} auf die Referenz zurücksetzen',
+  'tt.diffRestoreTrip': 'Wiederherstellen',
+  'tt.diffRestoreTripTitle':
+    'Fahrt {trip} mit ihren Haltezeiten wiederherstellen',
+  'tt.diffRestorePeriod': 'Diesen Taktzeitraum wiederherstellen',
+  'tt.diffStopTimeRemoved':
+    'Aus `stop_times.txt` entfernt (`stop_sequence` {sequence}). Mit der Schaltfläche neben der alten Zeit wiederherstellen oder oben eine Zeit eingeben.',
   'tt.noTrips':
     'Dieser Feed hat noch keine Fahrten, daher gibt es keinen Fahrplan.',
   'tt.tripNotFound': 'Die Fahrt {trip} gibt es in diesem Feed nicht.',

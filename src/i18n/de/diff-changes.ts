@@ -1,0 +1,26 @@
+import type { Translation } from 'gtfs-zone-web-common/i18n/index';
+import type { diffChanges as en } from '../en/diff-changes';
+
+/** Diff mode's Changes list in the home sidebar, in German. */
+export const diffChanges: Translation<typeof en> = {
+  'diffChanges.title': 'Änderungen',
+  'diffChanges.added': 'hinzugefügt',
+  'diffChanges.changed': 'geändert',
+  'diffChanges.renamedFrom': 'umbenannt von {id}',
+  'diffChanges.columns': 'Spalten: ',
+  'diffChanges.formattingOnly': 'nur Formatierung',
+  'diffChanges.rows':
+    'Zeilen: {added} hinzugefügt, {changed} geändert, {removed} entfernt',
+  'diffChanges.removed': 'entfernt',
+  'diffChanges.addedColumns': 'Hinzugefügte Spalten: ',
+  'diffChanges.removedColumns': 'Entfernte Spalten: ',
+  'diffChanges.shown': '{shown} von {total} angezeigt',
+  'diffChanges.loadMore': 'Mehr anzeigen',
+  'diffChanges.revert': 'Diese Änderung auf die Referenz zurücksetzen',
+  'diffChanges.revertRenamed':
+    'Diese Änderung auf die Referenz zurücksetzen und zurück in {id} umbenennen',
+  'diffChanges.restore': 'Diesen entfernten Eintrag wiederherstellen',
+  'diffChanges.remove': 'Diesen hinzugefügten Eintrag entfernen',
+  'diffChanges.loadFailed':
+    'Die Änderungen konnten nicht aufgelistet werden: {message}',
+};

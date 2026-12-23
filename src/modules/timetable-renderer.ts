@@ -33,7 +33,10 @@ import {
   visibleStopTimeFields,
   WINDOW_FIELDS,
 } from './timetable-fields';
-import { describeFrequency } from '../utils/frequency-rules';
+import {
+  describeFrequency,
+  frequencyPeriodKey,
+} from '../utils/frequency-rules';
 import { renderTimeHtml } from '../utils/time-formatter';
 import { getEnumOptions } from '../types/gtfs-enums';
 import { TripsSchema, GTFS_TABLES } from '../types/gtfs';
@@ -55,6 +58,23 @@ import {
   TIMETABLE_VIEW_MODE,
 } from './timetable-selectors';
 import { fieldIssueMarker } from './feed-issues';
+import { entityDiff, fieldDiff, type FieldDiff } from './page-diff';
+import {
+  diffDot,
+  diffOldValueHtml,
+  diffRenamedFromHtml,
+  diffRevertButton,
+  diffRowRevertButton,
+} from '../utils/diff-field';
+import {
+  frequencySlots,
+  renderRemovedPeriodCell,
+  renderRemovedTrips,
+  tripColumnTint,
+  type RemovedFrequency,
+  type RemovedTrip,
+} from '../utils/timetable-trip-diff';
+import type { StopTimeCellDiff } from '../utils/timetable-stop-time-diff';
 import {
   renderTrashIcon,
   renderRouteWaypointsIcon,
@@ -143,6 +163,14 @@ export class TimetableRenderer {
    * which every frozen-column cell's width depends on.
    */
   private mode: TimetableViewMode = 'compact';
+  /** The render in progress' removed headway periods, by shown trip_id. */
+  private removedFrequencies: ReadonlyMap<string, readonly RemovedFrequency[]> =
+    new Map();
+  /** The render in progress' stop_times diff, by trip_id then strip position. */
+  private stopTimeCells: ReadonlyMap<
+    string,
+    ReadonlyMap<number, StopTimeCellDiff>
+  > = new Map();
 
   constructor() {
     this.cellRenderer = new TimetableCellRenderer();
@@ -161,9 +189,20 @@ export class TimetableRenderer {
     data: TimetableData,
     pendingRef: StopTimeRef | undefined,
     provisionalFields: readonly string[],
-    mode: TimetableViewMode
+    mode: TimetableViewMode,
+    removedTrips: readonly RemovedTrip[] = [],
+    removedFrequencies: ReadonlyMap<
+      string,
+      readonly RemovedFrequency[]
+    > = new Map(),
+    stopTimeCells: ReadonlyMap<
+      string,
+      ReadonlyMap<number, StopTimeCellDiff>
+    > = new Map()
   ): string {
     this.mode = mode;
+    this.removedFrequencies = removedFrequencies;
+    this.stopTimeCells = stopTimeCells;
     // An on-demand row needs its two window sub-rows even on a feed that has no
     // window anywhere yet, or a newly added zone row has nothing to type into
     // and can never be saved. The roster function cannot see the row refs, so
@@ -199,13 +238,19 @@ export class TimetableRenderer {
       >
         ${this.renderSelectorBar(data)}
         ${this.renderTimetableContent(data, ctx, pendingRef)}
+        ${renderRemovedTrips(removedTrips)}
       </div>
     `;
   }
 
   /** The compact popover's rows for one stop_time. */
   public renderStopTimePopover(params: StopTimeCellParams): string {
-    return this.cellRenderer.renderStopTimePopover(params);
+    return this.cellRenderer.renderStopTimePopover({
+      ...params,
+      diff:
+        params.diff ??
+        this.stopTimeCells.get(params.trip_id)?.get(params.stopIndex),
+    });
   }
 
   /**
@@ -518,7 +563,7 @@ export class TimetableRenderer {
         `;
 
         return `
-          <td class="text-center p-2">
+          <td class="text-center p-2 ${tripColumnTint(entityDiff('trips', trip.trip_id))}">
             <div class="flex items-center justify-center gap-1">
               ${uploadBtn}
               ${brouterLink}
@@ -560,9 +605,18 @@ export class TimetableRenderer {
    */
   private renderFrequencyBand(data: TimetableData): string {
     const trips = data.trips;
-    const bandSize = trips.reduce(
-      (max, trip) => Math.max(max, trip.frequencies.length),
-      0
+    const slotsOf = new Map(
+      trips.map((trip) => [
+        trip.trip_id,
+        frequencySlots(
+          trip.frequencies,
+          this.removedFrequencies.get(trip.trip_id) ?? []
+        ),
+      ])
+    );
+    const bandSize = Math.max(
+      0,
+      ...[...slotsOf.values()].map((slots) => slots.length)
     );
 
     const labelCell = (label: string, muted = false): string => `
@@ -616,17 +670,27 @@ export class TimetableRenderer {
     for (let i = 0; i < bandSize; i++) {
       const cells = trips
         .map((trip) => {
-          const period = trip.frequencies[i];
-          if (!period) {
+          const slot = slotsOf.get(trip.trip_id)?.[i];
+          if (!slot) {
             return emptyPeriodCell;
           }
+          if (slot.removed) {
+            return renderRemovedPeriodCell(slot.removed);
+          }
+          const period = slot.live;
+          const key = frequencyPeriodKey({ ...period });
+          const added = entityDiff('frequencies', key)?.kind === 'added';
+          const addedAttrs = added
+            ? `class="text-center p-2 group outline -outline-offset-2 outline-success" data-diff-period="added" title="${escapeHtml(t('tt.diffAddedPeriod'))}"`
+            : 'class="text-center p-2 group"';
           return `
-            <td class="text-center p-2 group">
+            <td ${addedAttrs}>
               ${FREQUENCY_FIELDS.map((field) =>
                 this.renderFrequencySpan(
                   period,
                   field,
-                  frequencyFieldKind(field)
+                  frequencyFieldKind(field),
+                  fieldDiff('frequencies', key, field)
                 )
               ).join('')}
               <div class="flex justify-end">
@@ -717,7 +781,8 @@ export class TimetableRenderer {
   private renderFrequencySpan(
     period: TripFrequency,
     field: FrequencyField,
-    kind: 'time' | 'number' | 'enum'
+    kind: 'time' | 'number' | 'enum',
+    diff: FieldDiff | null
   ): string {
     const value = String(period[field] ?? '');
 
@@ -750,17 +815,58 @@ export class TimetableRenderer {
       title = value === '' ? t('tt.emptyEquivalent', { field }) : field;
     }
 
+    // The span is a fixed-height sub-row, so the old value goes in the
+    // tooltip rather than under the value as on trip properties.
+    const tip = diff
+      ? tooltipContentAttr(
+          `<div>${escapeHtml(title)}</div>${this.oldFrequencyValueHtml(field, value, diff)}`
+        )
+      : `title="${escapeHtml(title)}"`;
+    // The old value sits in a tooltip, where nothing can be clicked, so the
+    // revert button goes beside the dot.
+    const dot = diff
+      ? `<span class="mr-1 inline-flex items-center">${diffDot(diff.state, diff.formatting)}${diff.old === null ? '' : diffRevertButton('frequencies', frequencyPeriodKey({ ...period }), field)}</span>`
+      : '';
     return `
       <span
-        class="freq-span block h-6 leading-6 truncate font-mono text-xs cursor-pointer rounded px-1 hover:bg-base-200${muted ? ' opacity-60' : ''}"
+        class="freq-span block h-6 leading-6 truncate font-mono text-xs cursor-pointer rounded px-1 hover:bg-base-200${muted ? ' opacity-60' : ''}${diff ? ' field-tooltip-trigger' : ''}"
         data-trip-id="${escapeHtml(period.trip_id)}"
         data-start-time="${escapeHtml(period.start_time)}"
         data-field="${field}"
         data-field-kind="${kind}"
         data-value="${escapeHtml(value)}"
-        title="${escapeHtml(title)}"
-      >${displayHtml}</span>
+        ${tip}
+      >${dot}${displayHtml}</span>
     `;
+  }
+
+  /**
+   * A changed period field's reference value: an exact_times code by its
+   * label, both raw values when only formatting differs.
+   */
+  private oldFrequencyValueHtml(
+    field: FrequencyField,
+    value: string,
+    diff: FieldDiff
+  ): string {
+    if (diff.old === null) {
+      return '';
+    }
+    if (diff.renamed) {
+      return diffOldValueHtml(diff.old, { prefix: t('diff.fieldRenamedFrom') });
+    }
+    if (diff.formatting) {
+      return diffOldValueHtml(diff.old, { now: value });
+    }
+    const option =
+      field === 'exact_times'
+        ? getEnumOptions('exact_times')?.find(
+            (opt) => String(opt.value) === diff.old
+          )
+        : undefined;
+    return diffOldValueHtml(
+      option ? `${diff.old} - ${option.label}` : diff.old
+    );
   }
 
   /**
@@ -821,6 +927,9 @@ export class TimetableRenderer {
           data-value="${escapeHtml(value)}"`;
     const content = escapeHtml(display) || '-';
     const errorClass = issues.textClass ? ` ${issues.textClass}` : '';
+    const diff = fieldDiff('trips', trip_id, config.field);
+    const marker =
+      issues.marker + (diff ? diffDot(diff.state, diff.formatting) : '');
 
     // shape_id is the one trip property picked from a modal, so it is the one
     // that wears the chevron; the rest open an inline input or menu.
@@ -834,10 +943,35 @@ export class TimetableRenderer {
         : `<span class="trip-prop-span inline-block max-w-full truncate cursor-pointer rounded px-1 hover:bg-base-200${errorClass}" ${attrs}>${content}</span>`;
 
     return `
-      <td class="text-center p-2">
-        ${issues.marker ? `<span class="inline-flex max-w-full items-center gap-1">${span}${issues.marker}</span>` : span}
+      <td class="text-center p-2 ${tripColumnTint(entityDiff('trips', trip_id))}">
+        ${marker ? `<span class="inline-flex max-w-full items-center gap-1">${span}${marker}</span>` : span}
+        ${this.oldTripValueHtml(trip_id, config, value, diff)}
       </td>
     `;
+  }
+
+  /**
+   * The reference value under a trip field, read like the value (an enum's
+   * label) unless only its formatting differs: then both raw values.
+   */
+  private oldTripValueHtml(
+    trip_id: string,
+    config: FieldConfig,
+    value: string,
+    diff: FieldDiff | null
+  ): string {
+    if (!diff || diff.old === null) {
+      return '';
+    }
+    const revert = { table: 'trips', key: trip_id, field: config.field };
+    if (diff.formatting) {
+      return diffOldValueHtml(diff.old, { now: value, revert });
+    }
+    const option =
+      config.type === 'select'
+        ? config.options?.find((opt) => String(opt.value) === diff.old)
+        : undefined;
+    return diffOldValueHtml(option ? option.label : diff.old, { revert });
   }
 
   /**
@@ -884,13 +1018,27 @@ export class TimetableRenderer {
                  ${tooltipContentAttr(this.frequencyBadgeTip(trip))}
                >~ &times;${trip.frequencies.length}</span>`
             : '';
+        const diff = entityDiff('trips', trip.trip_id);
+        const dot =
+          diff && diff.kind !== 'removed'
+            ? `<span class="ml-1 align-middle">${diffDot(diff.kind, diff.formatting)}</span>`
+            : '';
+        const renamed =
+          diff?.renamedFrom !== undefined
+            ? diffRenamedFromHtml(
+                diff.renamedFrom,
+                'trips',
+                trip.trip_id,
+                'trip_id'
+              )
+            : '';
         return `
-          <td class="trip-header text-center p-2 text-xs font-mono" style="${columnStyle}" data-trip-col="${escapeHtml(trip.trip_id)}">
+          <td class="trip-header text-center p-2 text-xs font-mono ${tripColumnTint(diff)}" style="${columnStyle}" data-trip-col="${escapeHtml(trip.trip_id)}">
             ${renderRenameTrigger(
               'trips',
               trip.trip_id,
               'inline-block! max-w-full align-middle cursor-pointer rounded px-1 hover:bg-base-200'
-            )}${badge}
+            )}${badge}${dot}${renamed}
           </td>
         `;
       })
@@ -916,11 +1064,21 @@ export class TimetableRenderer {
           `<div>${t('tt.copyTripTitle', { trip: `<code>${escapeHtml(trip.trip_id)}</code>` })}</div>` +
           `<div class="opacity-70">${tHtml('tt.copyTripText')}</div>`;
         return `
-          <td class="trip-header text-center p-2 text-xs" style="${columnStyle}">
+          <td class="trip-header text-center p-2 text-xs ${tripColumnTint(entityDiff('trips', trip.trip_id))}" style="${columnStyle}">
             <div class="flex items-center justify-center gap-1">
               <button class="btn btn-xs btn-error btn-outline delete-trip-btn field-tooltip-trigger" data-trip-id="${escapeHtml(trip.trip_id)}" ${tooltipContentAttr(deleteTip)}>${renderTrashIcon('h-3 w-3')}</button>
               <button class="btn btn-xs btn-outline copy-trip-btn field-tooltip-trigger" data-trip-id="${escapeHtml(trip.trip_id)}" ${tooltipContentAttr(copyTip)}>${renderCopyIcon('h-3 w-3')}</button>
               <button class="btn btn-xs ${trip.timesOutOfOrder ? 'btn-warning' : 'btn-outline'} resort-trip-btn field-tooltip-trigger" data-trip-id="${escapeHtml(trip.trip_id)}" ${tooltipContentAttr(resortTip)}>${renderSortByTimeIcon('h-3 w-3')}</button>
+              ${
+                entityDiff('stop_times', trip.trip_id)?.kind === 'changed'
+                  ? diffRowRevertButton('stop_times', trip.trip_id, 'revert', {
+                      title: t('tt.diffRevertTripTimes', {
+                        trip: trip.trip_id,
+                      }),
+                      compact: true,
+                    })
+                  : ''
+              }
             </div>
           </td>
         `;
@@ -936,7 +1094,7 @@ export class TimetableRenderer {
           `<div>${t('tt.shiftTripTitle', { trip: `<code>${escapeHtml(trip.trip_id)}</code>` })}</div>` +
           `<div class="opacity-70">${t('tt.shiftTripText')}</div>`;
         return `
-          <td class="trip-header text-center p-2 text-xs" style="${columnStyle}">
+          <td class="trip-header text-center p-2 text-xs ${tripColumnTint(entityDiff('trips', trip.trip_id))}" style="${columnStyle}">
             <div class="flex items-center justify-center gap-1">
               <button class="btn btn-xs btn-outline reverse-trip-btn field-tooltip-trigger" data-trip-id="${escapeHtml(trip.trip_id)}" ${tooltipContentAttr(reverseTip)}>${renderReverseIcon('h-3 w-3')}</button>
               <button class="btn btn-xs btn-outline shift-trip-btn field-tooltip-trigger" data-trip-id="${escapeHtml(trip.trip_id)}" ${tooltipContentAttr(shiftTip)}>${renderShiftTimeIcon('h-3 w-3')}</button>
@@ -1310,6 +1468,7 @@ export class TimetableRenderer {
                 trip.frequencies.length > 0 ? trip.firstDepartureTime : null,
               orderWarnings: orderWarningsByTrip.get(trip.trip_id)!,
               mode: ctx.mode,
+              diff: this.stopTimeCells.get(trip.trip_id)?.get(stopIndex),
             });
           })
           .join('');

@@ -26,12 +26,56 @@ import {
   type PendingCell,
 } from '../utils/raw-table-pending';
 import { t } from '../i18n/messages';
+import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
+import {
+  diffEntries,
+  entityDiff,
+  fieldDiff,
+  type FieldDiff,
+  groupFieldDiff,
+  guardDiffRead,
+  loadDiff,
+  pageDiffSummary,
+  tableDiffCounts,
+} from './page-diff';
+import {
+  diffDot,
+  diffRevertButton,
+  diffRowRevertButton,
+  type DiffRowAction,
+} from '../utils/diff-field';
+import { diffRowKey, matchDiffKeys } from '../utils/diff-table';
+import { fileDiffDot, fileDiffKey } from '../utils/files-diff';
+import { isDiffFile, WHOLE_FILE } from '../feed/diff-files';
+import type { RevertRow } from '../feed/diff-revert';
+import { onDiffReverted } from './diff-revert-ui';
+import type { DiffCounts, DiffEntry, DiffKind } from '../feed/feed-diff';
+import {
+  GROUP_COLUMNS,
+  groupRowDiff,
+  groupRowRevert,
+} from '../utils/diff-group-rows';
+import { GTFS_TABLES } from '../types/gtfs';
 
 interface PendingUpdate extends PendingCell {
   originalInput: HTMLInputElement | null;
 }
 
 type CSVRow = Record<string, string | number | boolean>;
+
+/** How one grid row differs, for `markGridDiff`. */
+interface GridRowDiff {
+  kind: DiffKind;
+  formatting: boolean;
+  field: (col: string) => FieldDiff | null;
+  /** The revert button the row ends with; null for none. */
+  /** `renameBack`: a stop_times row whose only change is its trip's renamed id. */
+  revert: {
+    key: string;
+    action: DiffRowAction | 'renameBack';
+    rows?: RevertRow[];
+  } | null;
+}
 
 /** editable-table instance id for an overlay file open in the Files view. */
 const OVERLAY_TABLE_ID = 'files-overlay';
@@ -46,15 +90,48 @@ export class Editor {
   private pendingBeforeRows: Map<number, CSVRow> = new Map();
   private saveTail: Promise<void> = Promise.resolve();
   private overlayTable: EditableTableConfig | null = null;
+  /** Store name of the grid whose cells show the diff; null for none. */
+  private gridDiffStore: string | null = null;
+  /** Entry key of each grid row that differs, by row index. */
+  private gridDiffKeys: (string | null)[] = [];
+  /**
+   * For stop_times and shapes, the entries by trip_id or shape_id. Their
+   * rows find an entry through their group id as they render, and only the
+   * groups of rendered rows are fetched, since the file can be huge.
+   */
+  private gridGroupEntries: ReadonlyMap<string, DiffEntry> | null = null;
+  /** Groups whose entity was asked for since the grid diff last loaded. */
+  private gridGroupsAsked = new Set<string>();
 
   initialize(feed: EditorFeed): void {
     this.feed = feed;
+    // A revert is a feed edit the grid did not make, and the grid only
+    // redraws on undo and redo.
+    onDiffReverted((_req, button) => {
+      const scrollArea = document.getElementById('scrollArea');
+      if (scrollArea?.contains(button)) {
+        void this.rebuildGridKeepingScroll(scrollArea.scrollTop);
+      }
+    });
+  }
+
+  private async rebuildGridKeepingScroll(scrollTop: number): Promise<void> {
+    console.log('[Editor] redrawing the grid after a diff revert');
+    await this.buildTableEditor();
+    const scrollArea = document.getElementById('scrollArea');
+    if (scrollArea) {
+      scrollArea.scrollTop = scrollTop;
+    }
   }
 
   async openFile(fileName: string): Promise<void> {
     if (!this.feed) {
       return;
     }
+
+    this.gridDiffStore = null;
+    this.gridDiffKeys = [];
+    this.gridGroupEntries = null;
 
     // Non-table entries: a .txt opens as a read-only grid, anything else
     // (locations.geojson, non-CSV passthrough files) as text.
@@ -64,6 +141,14 @@ export class Editor {
       } else {
         this.openRawFile(fileName, (await this.feed.fileText(fileName)) ?? '');
       }
+      await this.renderFileDiff(fileName);
+      return;
+    }
+
+    // Tables sit in the summary under their store name, so only a non-table
+    // file of the reference is under its file name here.
+    if (pageDiffSummary()?.[fileName]) {
+      await this.openReferenceOnlyFile(fileName);
       return;
     }
 
@@ -89,9 +174,336 @@ export class Editor {
 
     if (fileOrigin(fileName)) {
       await this.openOverlayTable(fileName);
+    } else {
+      await this.buildTableEditor();
+    }
+    await this.renderFileDiff(fileName);
+  }
+
+  /**
+   * A non-table file in the reference only: nothing to edit, so only its
+   * reference text shows, through the diff panel.
+   */
+  private async openReferenceOnlyFile(fileName: string): Promise<void> {
+    this.tableData = null;
+    this.closeOverlayTable();
+    if (this.clusterize) {
+      this.clusterize.destroy();
+      this.clusterize = null;
+    }
+    this.currentFile = fileName;
+    const fileNameElement = document.getElementById('current-file-name');
+    if (fileNameElement) {
+      fileNameElement.textContent = fileName;
+    }
+    this.renderFileNotes(fileName);
+    document.getElementById('table-editor-view')?.classList.add('hidden');
+    document.getElementById('raw-editor-view')?.classList.add('hidden');
+    console.log('[Editor] opened a file of the reference only:', fileName);
+    await this.renderFileDiff(fileName);
+  }
+
+  /**
+   * Redraw what the open file shows of the diff, after diff mode or its
+   * summary changed. The grid is marked in place, so a cell being edited keeps
+   * its focus.
+   */
+  async refreshDiff(): Promise<void> {
+    const fileName = this.currentFile;
+    if (!fileName) {
       return;
     }
-    await this.buildTableEditor();
+    if (this.tableData && this.clusterize && !this.overlayTable) {
+      await this.loadGridDiff(specStoreName(fileName), this.tableData);
+      this.markGridDiff();
+    }
+    await this.renderFileDiff(fileName);
+  }
+
+  /**
+   * The panel above the open file saying how it differs from the reference:
+   * a dot and the counts, and for a non-table file its reference text.
+   * Hidden while diff mode is off.
+   */
+  private async renderFileDiff(fileName: string): Promise<void> {
+    const el = document.getElementById('file-diff');
+    const feed = this.feed;
+    if (!el || !feed) {
+      return;
+    }
+    const summary = pageDiffSummary();
+    if (!summary) {
+      el.classList.add('hidden');
+      el.replaceChildren();
+      return;
+    }
+    const key = fileDiffKey(summary, fileName);
+    const counts = key ? summary[key] : null;
+    let html = fileDiffStatusHtml(key, counts);
+    if (
+      key !== null &&
+      isDiffFile(key) &&
+      key !== GTFS_TABLES.LOCATIONS_GEOJSON
+    ) {
+      const entity = await guardDiffRead(feed.diffFileEntity(key, WHOLE_FILE));
+      // A diff change while it ran redraws this panel through refreshDiff.
+      if (this.currentFile !== fileName || pageDiffSummary() !== summary) {
+        return;
+      }
+      if (entity?.part === 'file') {
+        if (entity.binary) {
+          html += `<p class="mt-1 opacity-70">${escapeHtml(t('files.diffBinary'))}</p>`;
+        } else if (entity.reference !== null) {
+          html += `<details class="mt-1"${entity.live === null ? ' open' : ''}>
+            <summary class="cursor-pointer opacity-70">${escapeHtml(t('files.diffReference'))}</summary>
+            <textarea readonly class="textarea textarea-bordered w-full h-48 mt-1 font-mono text-xs leading-relaxed" spellcheck="false" data-diff-reference>${escapeHtml(entity.reference)}</textarea>
+          </details>`;
+        }
+      }
+    }
+    if (this.currentFile !== fileName) {
+      return;
+    }
+    el.innerHTML = html;
+    el.classList.remove('hidden');
+  }
+
+  /**
+   * The diff entry key of each grid row, loaded into the page diff cache.
+   * Tables diffed per trip or shape keep only their entries here; their
+   * groups load as rows render (`markGridDiff`).
+   */
+  private async loadGridDiff(store: string, rows: CSVRow[]): Promise<void> {
+    const fileName = this.currentFile;
+    this.gridDiffStore = null;
+    this.gridDiffKeys = [];
+    this.gridGroupEntries = null;
+    this.gridGroupsAsked = new Set();
+    const entries = await diffEntries(store);
+    if (!entries) {
+      return;
+    }
+    if (GROUP_COLUMNS[store]) {
+      if (this.currentFile === fileName) {
+        this.gridDiffStore = store;
+        this.gridGroupEntries = entries;
+      }
+      return;
+    }
+    const keys = matchDiffKeys(
+      rows.map((row) => diffRowKey(store, row)),
+      entries
+    );
+    await loadDiff(
+      store,
+      keys.filter((k): k is string => k !== null)
+    );
+    if (this.currentFile !== fileName) {
+      return;
+    }
+    this.gridDiffStore = store;
+    this.gridDiffKeys = keys;
+  }
+
+  /**
+   * Mark the grid's rendered rows from the cache: a dot on a differing row's
+   * first cell, an outline and the reference value as tooltip on a changed
+   * cell, and a dot on one-sided column headers. Clusterize re-renders rows
+   * as they scroll in, so this runs after every cluster change too.
+   */
+  private markGridDiff(): void {
+    const scrollArea = document.getElementById('scrollArea');
+    if (!scrollArea) {
+      return;
+    }
+    scrollArea
+      .querySelectorAll('[data-diff-grid]')
+      .forEach((el) => el.remove());
+    scrollArea
+      .querySelectorAll<HTMLElement>('[data-diff-cell]')
+      .forEach((td) => {
+        td.removeAttribute('data-diff-cell');
+        td.removeAttribute('title');
+        td.classList.remove(
+          'relative',
+          'outline',
+          'outline-dashed',
+          '-outline-offset-2',
+          'outline-warning',
+          'outline-success'
+        );
+      });
+    const store = this.gridDiffStore;
+    if (!store) {
+      return;
+    }
+    const counts = tableDiffCounts(store);
+    scrollArea.querySelectorAll<HTMLElement>('thead th').forEach((th, i) => {
+      const field = this.headers[i];
+      const state = counts?.addedColumns.includes(field)
+        ? 'columnAdded'
+        : counts?.removedColumns.includes(field)
+          ? 'columnRemoved'
+          : null;
+      if (state) {
+        th.insertAdjacentHTML(
+          'beforeend',
+          `<span data-diff-grid class="ml-1 inline-flex">${diffDot(state, false)}</span>`
+        );
+      }
+    });
+    const rowDiff = this.gridGroupEntries
+      ? this.gridGroupRowDiff(store, this.gridGroupEntries, scrollArea)
+      : (index: number): GridRowDiff | null => {
+          const key = this.gridDiffKeys[index] ?? null;
+          const entity = key ? entityDiff(store, key) : null;
+          return key && entity
+            ? {
+                kind: entity.kind,
+                formatting: entity.formatting,
+                field: (col) => fieldDiff(store, key, col),
+                revert: {
+                  key,
+                  action: entity.kind === 'added' ? 'remove' : 'revert',
+                },
+              }
+            : null;
+        };
+    scrollArea
+      .querySelectorAll<HTMLTableRowElement>('tbody tr[data-row]')
+      .forEach((tr) => {
+        const entity = rowDiff(Number(tr.dataset.row));
+        if (!entity) {
+          return;
+        }
+        const first = tr.querySelector<HTMLElement>('td');
+        if (first) {
+          first.dataset.diffCell = '';
+          first.classList.add('relative');
+          first.insertAdjacentHTML(
+            'afterbegin',
+            `<span data-diff-grid class="absolute left-0 top-1/2 -translate-y-1/2 inline-flex">${diffDot(entity.kind, entity.formatting)}</span>`
+          );
+        }
+        if (entity.revert) {
+          const { key, action, rows } = entity.revert;
+          const button =
+            action === 'renameBack'
+              ? diffRevertButton(
+                  'trips',
+                  key,
+                  'trip_id',
+                  t('diff.renameBack', {
+                    id: entityDiff(store, key)?.renamedFrom ?? '',
+                  })
+                )
+              : diffRowRevertButton(store, key, action, rows ? { rows } : {});
+          tr.insertAdjacentHTML(
+            'beforeend',
+            `<td data-diff-grid class="px-1">${button}</td>`
+          );
+        }
+        tr.querySelectorAll<HTMLElement>('td[data-col]').forEach((td) => {
+          const diff = entity.field(td.dataset.col ?? '');
+          if (!diff) {
+            return;
+          }
+          td.dataset.diffCell = '';
+          td.classList.add(
+            'outline',
+            '-outline-offset-2',
+            diff.state === 'columnAdded' ? 'outline-success' : 'outline-warning'
+          );
+          if (diff.formatting) {
+            td.classList.add('outline-dashed');
+          }
+          td.title =
+            diff.state === 'columnAdded'
+              ? t('diff.fieldColumnAdded')
+              : diff.renamed
+                ? `${t('diff.fieldRenamedFrom')} ${diff.old ?? ''}`
+                : t('files.diffCellOld', {
+                    value:
+                      diff.old === ''
+                        ? t('diff.fieldWasEmpty')
+                        : (diff.old ?? ''),
+                  });
+        });
+      });
+  }
+
+  /**
+   * How each rendered row of stop_times or shapes differs, from its trip's or
+   * shape's entity. Groups of rendered rows not fetched yet are fetched, then
+   * the grid is marked again.
+   */
+  private gridGroupRowDiff(
+    store: string,
+    entries: ReadonlyMap<string, DiffEntry>,
+    scrollArea: HTMLElement
+  ): (index: number) => GridRowDiff | null {
+    const rows = this.tableData ?? [];
+    const idCol = GROUP_COLUMNS[store].id;
+    const groupOf = (index: number): string | null => {
+      const id = rows[index]?.[idCol];
+      const entry = id === undefined ? undefined : entries.get(String(id));
+      return entry && entry.kind !== 'removed' ? String(id) : null;
+    };
+    const missing = new Set<string>();
+    scrollArea
+      .querySelectorAll<HTMLTableRowElement>('tbody tr[data-row]')
+      .forEach((tr) => {
+        const id = groupOf(Number(tr.dataset.row));
+        if (
+          id &&
+          entries.get(id)?.kind === 'changed' &&
+          !this.gridGroupsAsked.has(id)
+        ) {
+          missing.add(id);
+        }
+      });
+    if (missing.size > 0) {
+      missing.forEach((id) => this.gridGroupsAsked.add(id));
+      const asked = this.gridGroupsAsked;
+      loadDiff(store, [...missing])
+        .then(() => {
+          if (this.gridGroupsAsked === asked) {
+            this.markGridDiff();
+          }
+        })
+        .catch((err: unknown) =>
+          console.error('[Editor] grid group diff load failed:', err)
+        );
+    }
+    return (index) => {
+      const id = groupOf(index);
+      if (!id) {
+        return null;
+      }
+      if (entries.get(id)?.kind === 'added') {
+        const revert = groupRowRevert(store, 'added', null);
+        return {
+          kind: 'added',
+          formatting: false,
+          field: () => null,
+          revert: revert && { key: id, ...revert },
+        };
+      }
+      const entity = entityDiff(store, id);
+      if (!entity || !('pairs' in entity)) {
+        return null;
+      }
+      const row = groupRowDiff(store, entity, rows[index]);
+      const revert = row && groupRowRevert(store, 'changed', row);
+      return (
+        row && {
+          kind: row.kind,
+          formatting: row.formatting,
+          field: (col) => groupFieldDiff(store, entity, row, col),
+          revert: revert && { key: id, ...revert },
+        }
+      );
+    };
   }
 
   /**
@@ -407,13 +819,14 @@ export class Editor {
           const cells = this.headers
             .map((header) => {
               const value = row[header] || '';
+              const col = this.escapeHtml(header);
               if (pkFields.has(header)) {
-                return `<td class="bg-base-200 opacity-70 px-2 select-text"><span class="font-mono text-sm flex items-center gap-1">${lockIcon}${this.escapeHtml(String(value))}</span></td>`;
+                return `<td class="bg-base-200 opacity-70 px-2 select-text" data-col="${col}"><span class="font-mono text-sm flex items-center gap-1">${lockIcon}${this.escapeHtml(String(value))}</span></td>`;
               }
-              return `<td><input type="text" value="${this.escapeHtml(String(value))}" data-row="${rowIndex}" data-col="${header}" /></td>`;
+              return `<td data-col="${col}"><input type="text" value="${this.escapeHtml(String(value))}" data-row="${rowIndex}" data-col="${col}" /></td>`;
             })
             .join('');
-          return `<tr>${cells}</tr>`;
+          return `<tr data-row="${rowIndex}">${cells}</tr>`;
         });
 
         // Destroy existing Clusterize instance if it exists
@@ -429,7 +842,10 @@ export class Editor {
           rows_in_block: CONFIG.CLUSTERIZE_ROWS_IN_BLOCK,
           blocks_in_cluster: CONFIG.CLUSTERIZE_BLOCKS_IN_CLUSTER,
           tag: 'tr', // Table row tag
+          callbacks: { clusterChanged: () => this.markGridDiff() },
         });
+        await this.loadGridDiff(tableName, data as CSVRow[]);
+        this.markGridDiff();
 
         // Add event delegation for input changes since rows are dynamically created
         const scrollArea = document.getElementById('scrollArea');
@@ -720,4 +1136,58 @@ export class Editor {
   getCurrentFile() {
     return this.currentFile;
   }
+}
+
+/**
+ * The diff panel's first line: unchanged, or a dot with the state of a
+ * non-table file, or with a table's counts and one-sided columns.
+ */
+function fileDiffStatusHtml(
+  key: string | null,
+  counts: DiffCounts | null
+): string {
+  if (key === null || counts === null) {
+    return `<p class="opacity-70">${escapeHtml(t('files.diffUnchanged'))}</p>`;
+  }
+  const { state, formatting } = fileDiffDot(counts);
+  const parts: string[] = [];
+  if (isDiffFile(key) && key !== GTFS_TABLES.LOCATIONS_GEOJSON) {
+    parts.push(
+      escapeHtml(
+        t(
+          state === 'added'
+            ? 'files.diffAdded'
+            : state === 'removed'
+              ? 'files.diffRemoved'
+              : 'files.diffChanged'
+        )
+      )
+    );
+  } else {
+    const text: Record<'added' | 'changed' | 'removed', string> = {
+      added: 'text-success',
+      changed: 'text-warning',
+      removed: 'text-error',
+    };
+    for (const kind of ['added', 'changed', 'removed'] as const) {
+      if (counts[kind] > 0) {
+        parts.push(
+          `<span class="${text[kind]}">${escapeHtml(t(`diff.${kind}`, { count: counts[kind] }))}</span>`
+        );
+      }
+    }
+    if (counts.formatting > 0) {
+      parts.push(
+        escapeHtml(t('diff.formatting', { count: counts.formatting }))
+      );
+    }
+    const columns = (label: string, names: string[]) => {
+      if (names.length > 0) {
+        parts.push(`${escapeHtml(label)}${names.map(gtfsName).join(', ')}`);
+      }
+    };
+    columns(t('diffChanges.addedColumns'), counts.addedColumns);
+    columns(t('diffChanges.removedColumns'), counts.removedColumns);
+  }
+  return `<p class="flex items-center gap-2" data-diff-file="${state}">${diffDot(state, formatting)}<span>${parts.join(', ')}</span></p>`;
 }

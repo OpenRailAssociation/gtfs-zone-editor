@@ -30,6 +30,13 @@ import {
   gtfsName,
 } from 'gtfs-zone-web-common/gtfs/field';
 import { t, tHtml } from '../i18n/messages';
+import type { StopTimeCellDiff } from '../utils/timetable-stop-time-diff';
+import { diffDot, diffOldValueHtml } from '../utils/diff-field';
+import {
+  removedStopTimeLine,
+  stopTimeCellMarker,
+  stopTimeCellOutlineClass,
+} from '../utils/timetable-cell-diff';
 
 /** Everything one cell needs to render its stack of sub-rows. */
 export interface StopTimeCellParams {
@@ -61,6 +68,8 @@ export interface StopTimeCellParams {
   orderWarnings: TimeOrderWarnings;
   /** Compact: times, icons and a popover. Explicit: one sub-row per field. */
   mode: TimetableViewMode;
+  /** How this cell's stop_time differs from the reference, in diff mode. */
+  diff?: StopTimeCellDiff;
 }
 
 /** What every field span of one cell shares, derived from its params. */
@@ -215,15 +224,29 @@ export class TimetableCellRenderer {
     // stop, so it must never take the `no-time` path.
     const isSkipped =
       !isWindowed && !record?.arrival_time && !record?.departure_time;
+    const { diff } = params;
     const cellClass = [
       'time-cell group align-top p-2 text-center',
       isWindowed ? 'flex-window-cell' : isSkipped ? 'no-time' : 'has-time',
-    ].join(' ');
+      // relative holds the corner marker; a cell with no diff keeps its classes.
+      ...(diff ? ['relative', stopTimeCellOutlineClass(diff)] : []),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const marker = stopTimeCellMarker(
+      diff,
+      (field) => this.recordValue(record, field),
+      trip_id
+    );
+    const removedLine =
+      diff?.kind === 'removed'
+        ? removedStopTimeLine(diff.reference, trip_id)
+        : '';
 
     if (params.mode === 'compact') {
       return `
         <td class="${cellClass}">
-          <div class="stacked-time-container flex flex-col">${this.renderCompactContent(params, cell)}</div>
+          ${marker}<div class="stacked-time-container flex flex-col">${this.renderCompactContent(params, cell)}${removedLine ? `<div class="order-4">${removedLine}</div>` : ''}</div>
         </td>
       `;
     }
@@ -262,7 +285,7 @@ export class TimetableCellRenderer {
 
     return `
       <td class="${cellClass}">
-        <div class="stacked-time-container">${spans}${addField}</div>
+        ${marker}<div class="stacked-time-container">${spans}${removedLine}${addField}</div>
       </td>
     `;
   }
@@ -284,10 +307,24 @@ export class TimetableCellRenderer {
         inGrid: false,
         sizeClass: EXPLICIT_SIZE_CLASS,
       });
+      const changed =
+        params.diff?.kind === 'changed' && params.diff.fields.includes(field)
+          ? params.diff
+          : null;
+      const dot = changed
+        ? `<span class="inline-flex">${diffDot('changed', changed.formatting)}</span>`
+        : '';
+      const old = changed
+        ? diffOldValueHtml(changed.old[field] ?? '', {
+            now: changed.formatting
+              ? this.recordValue(cell.record, field)
+              : undefined,
+          })
+        : '';
       return `
         <div class="flex items-center gap-2 min-w-0">
           <div class="w-44 shrink-0 truncate text-right text-xs opacity-60">${fieldLabel(gtfsField('stop_times.txt', field), { showName: true })}</div>
-          <div class="min-w-0 flex-1">${span}</div>
+          <div class="min-w-0 flex-1">${span}${old}</div>${dot}
         </div>
       `;
     }).join('');
@@ -616,6 +653,18 @@ export class TimetableCellRenderer {
     }
 
     return `<span class="${classes}" ${attrs}>${display}</span>`;
+  }
+
+  /** A field of the cell's record as text, undefined with no record. */
+  private recordValue(
+    record: EditableStopTime | null,
+    field: string
+  ): string | undefined {
+    if (!record) {
+      return undefined;
+    }
+    const raw = (record as unknown as Record<string, unknown>)[field];
+    return raw === null || raw === undefined ? '' : String(raw);
   }
 
   /**

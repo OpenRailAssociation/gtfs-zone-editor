@@ -59,6 +59,7 @@ export const shell: Translation<typeof en> = {
   'crumb.zone': 'Zone',
   'crumb.locationGroup': 'Ortsgruppe',
   'crumb.shape': 'Linienverlauf',
+  'crumb.removed': 'Entfernt',
   'history.secondsAgo': 'vor {n} s',
   'history.minutesAgo': 'vor {n} Min.',
   'history.hoursAgo': 'vor {n} Std.',
@@ -93,6 +94,15 @@ export const shell: Translation<typeof en> = {
   'files.firstRows': 'Die ersten {shown} von {total} Zeilen werden angezeigt.',
   'files.noData': 'Keine Daten verfügbar',
   'files.tableError': 'Fehler beim Laden der Tabellendaten',
+  'files.diffUnchanged': 'Unverändert gegenüber der Referenz',
+  'files.diffAdded': 'Hinzugefügt: nicht in der Referenz',
+  'files.diffRemoved':
+    'Entfernt: nur in der Referenz, schreibgeschützt angezeigt',
+  'files.diffChanged': 'Geändert gegenüber der Referenz',
+  'files.diffReference': 'Referenztext',
+  'files.diffBinary':
+    'Auf einer Seite kein Text, daher wird keine Version angezeigt',
+  'files.diffCellOld': 'Referenzwert: {value}',
   'levels.title': 'Ebenen',
   'levels.usedBy': 'Verwendet von',
   'levels.editStops': 'Haltestellen auf Ebene {id} bearbeiten',

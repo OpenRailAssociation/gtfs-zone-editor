@@ -23,6 +23,8 @@ import { resolveThemeColor } from 'gtfs-zone-web-common/util/theme-color';
 import { GTFS_TABLES } from '../types/gtfs';
 import { fieldLabel, gtfsField } from 'gtfs-zone-web-common/gtfs/field';
 import { t, tHtml } from '../i18n/messages';
+import type { DiffFeatureProps } from '../feed/diff-geometry';
+import { DIFF_CLICK_LAYERS, readDiffProps } from '../utils/diff-map-style';
 
 /** The marker shown while the New stop modal is open. */
 const PENDING_STOP_SOURCE = 'pending-stop';
@@ -41,6 +43,8 @@ export interface InteractionCallbacks {
   onStopDragComplete?: (stop_id: string, lat: number, lng: number) => void;
   onStopCreated?: (stop_id: string) => void;
   onEmptyClick?: () => void;
+  /** A diff mode feature; drawn above everything, so it wins every click. */
+  onDiffFeatureClick?: (props: DiffFeatureProps) => void;
 }
 
 export class InteractionHandler {
@@ -173,10 +177,14 @@ export class InteractionHandler {
       }
     });
 
-    // Pointer cursor over routes. Routes are not draggable, so this is a
+    // Pointer cursor over routes and diff features. Neither is draggable, so this is a
     // plain pointer/reset pair; still gated on !isDragging so it doesn't
     // stomp the 'grabbing' cursor if a route passes under a dragged stop.
-    for (const layer of ['routes-clickarea', 'routes-label']) {
+    for (const layer of [
+      'routes-clickarea',
+      'routes-label',
+      ...DIFF_CLICK_LAYERS,
+    ]) {
       this.map.on('mouseenter', layer, () => {
         if (this.currentMode === MapMode.NAVIGATE && !this.isDragging) {
           this.map.getCanvas().style.cursor = 'pointer';
@@ -256,6 +264,15 @@ export class InteractionHandler {
    * Handle navigation mode clicks (stops, pathways, and routes)
    */
   private handleNavigationClick(e: MapMouseEvent): void {
+    for (const layer of DIFF_CLICK_LAYERS) {
+      const hit = this.queryFeaturesOnLayers(e.point, [layer])[0];
+      const props = readDiffProps(hit?.properties);
+      if (props && this.callbacks.onDiffFeatureClick) {
+        this.callbacks.onDiffFeatureClick(props);
+        return;
+      }
+    }
+
     // Query features at click point, prioritizing stops over pathways over routes
     const stopFeatures = this.queryFeaturesOnLayers(e.point, [
       'stops-clickarea',

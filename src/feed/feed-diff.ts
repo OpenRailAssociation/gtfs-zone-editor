@@ -27,12 +27,17 @@
  * a value there differ. A column empty in every row counts as absent.
  *
  * `update` follows a patch, undo or redo: it re-diffs only the keys or
- * groups the patch touched, and the column lists of each touched table.
+ * groups the patch touched, and the column lists of each touched table
+ * (for stop_times and shapes, from live columns kept per group).
  * Tables matched other than by unique key are re-diffed whole, as are
  * tables whose key reads a non-empty rename map. A patch touching a table
  * a rename step reads runs that step and every later one again (later
  * signatures read earlier maps); changed maps re-diff all. A patch touching
  * calendar or calendar_dates finds the calendar_dates-only renames again.
+ *
+ * Non-table files (`diff-files.ts`) sit in the summary and lists under
+ * their file name; `fileEntity` gives an entry's both sides. A patch that
+ * writes a file re-diffs that file.
  */
 
 import { getGTFSPrimaryKey } from 'gtfs-zone-web-common/gtfs/spec/primary-keys';
@@ -50,6 +55,7 @@ import {
   emptyResult,
   groupEntry,
   groupIds,
+  GroupPresence,
   oneSidedColumns,
   type GroupIds,
   type DiffGroupRow,
@@ -61,6 +67,7 @@ import {
   diffShapes,
   presentShapeColumns,
   SHAPE_ID,
+  shapeColumns,
   shapeGroup,
   shapeIdsOf,
 } from './diff-shapes';
@@ -68,8 +75,17 @@ import {
   diffStopTimes,
   presentStopTimeColumns,
   stopTimesTrip,
+  tripColumns,
   tripsOf,
 } from './diff-stop-times';
+import { diffGeometry, type DiffGeometry } from './diff-geometry';
+import { FileDiff, isDiffFile, type DiffFileEntity } from './diff-files';
+import {
+  planRevert,
+  type DiffRevert,
+  type RevertRequest,
+  type RevertSource,
+} from './diff-revert';
 import type { ReferenceStore } from './feed-reference';
 import { firstValue, keyOf, rowByKey } from './patch-apply';
 import type { TouchedKeys } from './patch-build';
@@ -153,6 +169,11 @@ const GROUP_DIFFS: Record<
     ids: (s: ReferenceStore) => string[];
     /** Columns with a value in any row of one side. */
     present: (s: ReferenceStore) => Set<string>;
+    /** Per group of `ids`, the columns with a value in any of its rows. */
+    columns: (
+      s: ReferenceStore,
+      ids: Iterable<string>
+    ) => Iterable<[string, Set<string>]>;
   }
 > = {
   stop_times: {
@@ -160,6 +181,7 @@ const GROUP_DIFFS: Record<
     one: stopTimesTrip,
     ids: tripsOf,
     present: presentStopTimeColumns,
+    columns: tripColumns,
     idKind: 'trip_id',
     ownCol: null,
   },
@@ -168,6 +190,7 @@ const GROUP_DIFFS: Record<
     one: shapeGroup,
     ids: shapeIdsOf,
     present: presentShapeColumns,
+    columns: shapeColumns,
     idKind: 'shape_id',
     ownCol: SHAPE_ID,
   },
@@ -580,6 +603,13 @@ export class FeedDiff {
     string,
     { present: Set<string>; rows: boolean }
   >();
+  /**
+   * Per grouped table, the live side's columns per group, so an update
+   * reads only the groups it touched. Kept for one live store: a new store
+   * (a fold) builds them again.
+   */
+  private livePresence = new Map<string, GroupPresence>();
+  private presenceStore: ReferenceStore | null = null;
 
   /** Content renames from the reference to the live store. */
   private renames: Renames = {
@@ -592,11 +622,15 @@ export class FeedDiff {
     shape_id: new Map(),
   };
 
+  private files: FileDiff;
+
   private get maps(): RenameMaps {
     return this.renames.maps;
   }
 
-  constructor(private readonly ref: ReferenceStore) {}
+  constructor(private readonly ref: ReferenceStore) {
+    this.files = new FileDiff(ref);
+  }
 
   /** Diff every table of the reference against `live`. */
   static compute(ref: ReferenceStore, live: ReferenceStore): FeedDiff {
@@ -623,9 +657,10 @@ export class FeedDiff {
       this.setTable(table, diffTable(ref, live, table, maps));
     }
     for (const [table, { all }] of Object.entries(GROUP_DIFFS)) {
-      this.setGroup(table, all(ref, live, maps));
+      this.setGroup(table, all(ref, live, maps), live);
     }
     this.findServiceRenames(live);
+    this.files.full(live);
     const s = this.summary();
     const counts = Object.values(s);
     const total = counts.reduce(
@@ -637,7 +672,7 @@ export class FeedDiff {
       0
     );
     console.log(
-      `[FeedDiff] diffed ${tables.length} table(s), stop_times and shapes in ${Math.round(performance.now() - t0)}ms: ${total} differing row(s), trip(s) or shape(s), ${columns} added or removed column(s)`
+      `[FeedDiff] diffed ${tables.length} table(s), stop_times, shapes and files in ${Math.round(performance.now() - t0)}ms: ${total} differing row(s), trip(s) or shape(s), ${columns} added or removed column(s)`
     );
   }
 
@@ -664,7 +699,26 @@ export class FeedDiff {
     }
   }
 
-  private setGroup(table: string, result: GroupResult): void {
+  /** Store a group result; its live columns are kept when read from `live`. */
+  private setGroup(
+    table: string,
+    { live: presence, refPresent, ...result }: GroupResult,
+    live?: ReferenceStore
+  ): void {
+    if (refPresent && !this.refPresent.has(table)) {
+      // Every grouped row holds its group id, so no column means no rows.
+      this.refPresent.set(table, {
+        present: refPresent,
+        rows: refPresent.size > 0,
+      });
+    }
+    if (presence && live) {
+      if (this.presenceStore !== live) {
+        this.livePresence.clear();
+        this.presenceStore = live;
+      }
+      this.livePresence.set(table, presence);
+    }
     if (differs(result)) {
       this.groups.set(table, result);
     } else {
@@ -676,10 +730,17 @@ export class FeedDiff {
    * Re-diff what `touched` names after `live` changed there: the keys of a
    * table paired by unique key, the groups of stop_times and shapes, and
    * every touched table's column lists. Any other table, or one touched
-   * whole, is re-diffed whole.
+   * whole, is re-diffed whole. `files` are the non-table files written.
    */
-  update(live: ReferenceStore, touched: TouchedKeys): void {
+  update(
+    live: ReferenceStore,
+    touched: TouchedKeys,
+    files: Iterable<string> = []
+  ): void {
     const t0 = performance.now();
+    const written = [...files];
+    written.forEach((name) => this.files.update(live, name));
+    this.touchPresence(live, touched);
     const step = RENAME_STEPS.findIndex((s) =>
       s.tables.some((t) => touched.has(t))
     );
@@ -708,9 +769,10 @@ export class FeedDiff {
     if (touched.has('calendar') || touched.has('calendar_dates')) {
       this.findServiceRenames(live);
     }
-    const what = [...touched]
-      .map(([t, k]) => `${t} (${k === 'all' ? 'all' : k.size})`)
-      .join(', ');
+    const what = [
+      ...[...touched].map(([t, k]) => `${t} (${k === 'all' ? 'all' : k.size})`),
+      ...written,
+    ].join(', ');
     console.log(
       `[FeedDiff] re-diffed ${what} in ${Math.round(performance.now() - t0)}ms`
     );
@@ -791,7 +853,7 @@ export class FeedDiff {
   ): void {
     const g = GROUP_DIFFS[table];
     if (ids === 'all') {
-      this.setGroup(table, g.all(this.ref, live, this.maps));
+      this.setGroup(table, g.all(this.ref, live, this.maps), live);
       return;
     }
     const result = this.groups.get(table) ?? emptyResult();
@@ -809,19 +871,65 @@ export class FeedDiff {
       }
     }
     const ref = this.refColumns(table);
+    const presence = this.liveColumns(live, table);
     this.setGroup(table, {
       entries: result.entries,
       ...columnLists(
         columnsOf(this.ref, live, table),
         ref.present,
-        g.present(live),
-        ref.rows && g.ids(live).length > 0
+        presence.present(),
+        ref.rows && presence.hasRows()
       ),
     });
   }
 
+  /**
+   * Read again the live columns of the groups `touched` names, in the
+   * grouped tables whose columns are kept; a table touched whole drops its
+   * own. Runs before anything else in `update`, so a re-diff that returns
+   * early still leaves them current.
+   */
+  private touchPresence(live: ReferenceStore, touched: TouchedKeys): void {
+    if (this.presenceStore !== live) {
+      this.livePresence.clear();
+      this.presenceStore = live;
+      return;
+    }
+    for (const [table, presence] of this.livePresence) {
+      const ids = touched.get(table);
+      if (ids === 'all') {
+        this.livePresence.delete(table);
+      } else if (ids) {
+        for (const [id, cols] of GROUP_DIFFS[table].columns(live, ids)) {
+          presence.set(id, cols);
+        }
+      }
+    }
+  }
+
+  /** The live columns of grouped `table`, built whole on first use. */
+  private liveColumns(live: ReferenceStore, table: string): GroupPresence {
+    let presence = this.livePresence.get(table);
+    if (!presence) {
+      const t0 = performance.now();
+      const g = GROUP_DIFFS[table];
+      presence = new GroupPresence();
+      for (const [id, cols] of g.columns(live, g.ids(live))) {
+        presence.set(id, cols);
+      }
+      this.livePresence.set(table, presence);
+      console.log(
+        `[FeedDiff] ${table}: read live columns per group in ${Math.round(performance.now() - t0)}ms`
+      );
+    }
+    return presence;
+  }
+
   /** Entries of `table` by key, in a stable order. */
   private entriesOf(table: string): [string, DiffEntry][] {
+    if (isDiffFile(table)) {
+      return this.files.entries(table);
+    }
     const group = this.groups.get(table);
     if (group) {
       return [...group.entries];
@@ -843,11 +951,16 @@ export class FeedDiff {
 
   /**
    * Counts per table, for tables with any differing row or column.
-   * stop_times counts trips, shapes counts shapes.
+   * stop_times counts trips, shapes counts shapes, a non-table file its
+   * whole-file entry and `locations.geojson` its features.
    */
   summary(): Record<string, DiffCounts> {
     const out: Record<string, DiffCounts> = {};
-    const names = new Set([...this.tables.keys(), ...this.groups.keys()]);
+    const names = new Set([
+      ...this.tables.keys(),
+      ...this.groups.keys(),
+      ...this.files.names(),
+    ]);
     if (this.serviceRenames.size > 0) {
       names.add('calendar_dates');
     }
@@ -934,6 +1047,95 @@ export class FeedDiff {
         at.liveRow ??
         (at.liveKey === null ? null : rowByKey(live, table, at.liveKey)),
     };
+  }
+
+  /**
+   * One entry of non-table file `name` with both sides (both texts, or both
+   * `locations.geojson` features); null when unchanged.
+   */
+  fileEntity(
+    live: ReferenceStore,
+    name: string,
+    key: string
+  ): DiffFileEntity | null {
+    return this.files.entity(live, name, key);
+  }
+
+  /** The entities of `keys` that differ, in the order asked; unchanged keys are left out. */
+  entities(
+    live: ReferenceStore,
+    table: string,
+    keys: string[]
+  ): (DiffEntity | DiffGroupEntity)[] {
+    return keys.flatMap((key) => this.entity(live, table, key) ?? []);
+  }
+
+  /**
+   * The ops that take entry `req` (or some of its fields) back to the
+   * reference, built from reference rows read through the rename maps
+   * (`diff-revert.ts`); null when the entry is not in the diff.
+   */
+  revert(live: ReferenceStore, req: RevertRequest): DiffRevert | null {
+    return planRevert(this.revertSource(live), req);
+  }
+
+  private revertSource(live: ReferenceStore): RevertSource {
+    const mappers = new Map<string, TableDiff>();
+    return {
+      live,
+      entity: (table, key) => this.entity(live, table, key),
+      mapRow: (table, row) => {
+        let d = mappers.get(table);
+        if (!d) {
+          d = new TableDiff(table, columnsOf(this.ref, live, table), this.maps);
+          mappers.set(table, d);
+        }
+        return d.mapRow(row);
+      },
+      entries: (table, kind) => {
+        if (table in GROUP_DIFFS) {
+          return [...(this.groups.get(table)?.entries ?? [])]
+            .filter(([, e]) => e.kind === kind)
+            .map(([key]) => ({ key, row: null }));
+        }
+        return [...(this.tables.get(table)?.entries ?? [])]
+          .filter(([, at]) => at.entry.kind === kind)
+          .flatMap(([key, at]) => {
+            const row =
+              kind === 'removed'
+                ? this.ref.row(table, at.refId)
+                : (at.liveRow ??
+                  (at.liveKey === null
+                    ? null
+                    : rowByKey(live, table, at.liveKey)));
+            return row ? [{ key, row }] : [];
+          });
+      },
+    };
+  }
+
+  /** Map geometry of the stops, shapes and stop lists that differ. */
+  geometry(live: ReferenceStore): DiffGeometry {
+    const group = (table: 'shapes' | 'stop_times') => {
+      const kind = GROUP_DIFFS[table].idKind;
+      return [...(this.groups.get(table)?.entries ?? [])].map(
+        ([key, entry]) => ({
+          key,
+          entry,
+          ids: groupIds(key, this.maps[kind], this.back[kind]),
+        })
+      );
+    };
+    const stops = this.entriesOf('stops').flatMap(([key]) => {
+      const e = this.entity(live, 'stops', key) as DiffEntity | null;
+      return e ? [{ key, entry: e, reference: e.reference, live: e.live }] : [];
+    });
+    return diffGeometry(this.ref, live, {
+      stops,
+      shapes: group('shapes'),
+      trips: group('stop_times'),
+      stopRenames: this.maps.stop_id,
+    });
   }
 }
 

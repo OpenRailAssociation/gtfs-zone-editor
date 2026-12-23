@@ -10,15 +10,15 @@ All modules live in `src/modules/` and are instantiated and wired together by
 framework). Circular references are resolved post-construction by passing
 references explicitly.
 
-| Group | Modules |
-|-------|---------|
-| Feed | `src/feed/`: `editor-feed.ts` (main-thread client), `feed-worker-api.ts` (store worker, patch log), `feed-loader.ts`, `patch-build.ts`, `patch-apply.ts`, `route-refs.ts` |
-| Data | `gtfs-validator.ts`, `zone-store.ts` |
-| Map | `map-controller.ts`, `route-renderer.ts`, `layer-manager.ts`, `interaction-handler.ts` |
-| Editor | `editor.ts` (Files table viewer, Clusterize grid), `ui.ts` (file list / editor / preview state machine), `history-controller.ts` (Changes panel UI) |
-| Navigation | `page-state-manager.ts`, `breadcrumbs.ts`, `objects-navigation.ts`, `page-content-renderer.ts` |
-| Views | `schedule-controller.ts`, `service-days-controller.ts`, `stop-view-controller.ts`, `timetable-*.ts` |
-| UI | `navbar-action-list.ts`, `shortcut-list.ts`, `help-pages.ts`, `tab-lock.ts` |
+| Group      | Modules                                                                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feed       | `src/feed/`: `editor-feed.ts` (main-thread client), `feed-worker-api.ts` (store worker, patch log), `feed-loader.ts`, `patch-build.ts`, `patch-apply.ts`, `route-refs.ts` |
+| Data       | `gtfs-validator.ts`, `zone-store.ts`                                                                                                                                      |
+| Map        | `map-controller.ts`, `route-renderer.ts`, `layer-manager.ts`, `interaction-handler.ts`                                                                                    |
+| Editor     | `editor.ts` (Files table viewer, Clusterize grid), `ui.ts` (file list / editor / preview state machine), `history-controller.ts` (Changes panel UI)                       |
+| Navigation | `page-state-manager.ts`, `breadcrumbs.ts`, `objects-navigation.ts`, `page-content-renderer.ts`                                                                            |
+| Views      | `schedule-controller.ts`, `service-days-controller.ts`, `stop-view-controller.ts`, `timetable-*.ts`                                                                       |
+| UI         | `navbar-action-list.ts`, `shortcut-list.ts`, `help-pages.ts`, `tab-lock.ts`                                                                                               |
 
 ## State model
 
@@ -83,6 +83,17 @@ moves `baseName` to a new file but keeps the reference file, and the base file
 sweep keeps every file a stored feed names as base or reference (`feedFiles`
 in `src/feed/feed-log.ts`). Deleting the feed, evicting it as unedited, or
 Settings -> Reset deletes the reference with the base.
+
+The user can compare with another reference instead. `setReference(name,
+label, bytes)` in the feed worker records an already written OPFS file as
+`compare` in the feed state, so the choice survives a reload, and
+`clearReference()` goes back to the import; `openReference()` opens
+`compare.name` when set, else `referenceName`. A swap closes the open
+reference and drops the diff, saves the state, and only then deletes the
+previous compare file; the import's reference file is never deleted by a
+swap. Edits, undo and the base are untouched. `feedFiles` and `storedBytes`
+count the compare file, so the sweep and eviction keep it and deleting the
+feed deletes it.
 `tests/reference-file.test.ts` holds this.
 
 ## Diff reference store
@@ -164,7 +175,12 @@ changed, everything is re-diffed (logged). Otherwise a table paired by
 unique raw key re-diffs only the touched keys; a table paired any other way,
 or whose key reads a non-empty rename map, re-diffs whole. Every touched
 table's column lists are computed again from the live side (the
-reference's are cached). A touched group id finds its pair through the trip
+reference's are cached). For stop_times and shapes, `FeedDiff` keeps the
+live columns of each trip and shape (`GroupPresence`) and reads again only
+the groups a patch touched, so a column set on one trip and taken back
+counts nowhere. Shapes' are kept from the full diff, which reads every
+point; trips' are built on the first update, and both again for a new live
+store (a fold). A touched group id finds its pair through the trip
 or shape map and its inverse (`groupIds`). That relies on a renamed id
 existing on one side only in the table it groups: shape ids come from
 shapes itself, and the trip step leaves a trip unrenamed while its id still
@@ -172,15 +188,90 @@ has stop_times on the other side. With all this, the diff always equals a
 fresh full diff. `tests/feed-diff.test.ts`, `tests/diff-renames.test.ts`
 and `tests/feed-diff-incremental.test.ts` hold this.
 
+**Revert.** `diffRevert` (`FeedDiff.revert`, `src/feed/diff-revert.ts`)
+builds the ops that take one entry, or some of its fields, back to the
+reference; it writes nothing, so the ops go through `apply` like any edit.
+Values are reference rows read through the rename maps, never the raw rows
+`diffEntity` gives, so a reverted row points at the live ids. A changed row
+is updated (a table keyed on all fields deletes and inserts); a removed row
+is inserted with the rows it owns (`OWNED_ROWS`: a trip's stop_times and
+frequencies, a service's calendar_dates, a route's route_networks) and,
+recursively, every removed row it points at that live lacks (`parents`,
+from the spec's foreign keys); removed rows pointing at it are listed as
+`children` and restored only when asked. An added row is deleted with the
+added rows it owns. stop_times revert per row on stop_sequence, deletes
+before inserts; shapes revert whole. A row's own renamed id is not
+written: the result names the `rename` to take back, refused when live
+already holds the old id. The revert button plans it with its cascade
+(`renamePlan`, which takes a service in calendar_dates only) and sends
+`renameOps` after the revert's ops in the same batch, the rename seeing the
+reverted values, so one undo takes both back. A shape has no natural key to
+plan on, so the worker writes its rename itself (`renameInOps`): points
+under the reference id, trips re-pointed. `tests/diff-revert.test.ts` and
+`tests/diff-revert-rename.test.ts` hold that after the ops the entry is
+gone or narrowed and the diff equals a fresh full diff.
+
+**Files.** Non-table archive entries are diffed in `src/feed/diff-files.ts`
+and sit in the summary and lists under their file name (`notes.md`,
+`locations.geojson`; table names never hold a `.`, `isDiffFile`). A
+passthrough file is one whole-file entry (key `WHOLE_FILE`, `''`) added,
+removed or changed by bytes. `locations.geojson` has one entry per feature
+id, its columns the differing members (`geometry`) and property names; its
+whole-file entry is added or removed with the file, changed when a member
+beside `features` differs, and formatting only when only the bytes differ
+(spacing, key or feature order). A `locations.geojson` without a unique,
+non-empty id on every feature compares by bytes. `diffFileEntity` gives
+both texts (none when either side is not UTF-8) or both features. A patch
+that writes a file (a file patch or a batch's `files`, `patchTargets`)
+re-diffs that file whole.
+
+**Geometry.** `diffGeometry` (`src/feed/diff-geometry.ts`) gives the map
+the differing stops, shapes and stop lists as GeoJSON, each feature with
+its table, key, state, side and formatting flag; unchanged elements are
+left out. Stops sit at their live position, removed ones at their
+reference position, and a stop whose coordinates differ as numbers also
+gives its reference point and a move line. A changed shape gives its live
+line, and its reference line when the points differ. A trip with no usable
+shape whose stop list differs gives a line through its stops on each side,
+once per distinct line. It is built on demand from the current entries and
+both stores, so it follows every update; nothing is cached.
+`tests/diff-geometry.test.ts` holds this.
+
+**Map.** `DiffLayers` (`src/modules/diff-layers.ts`) draws it while diff
+mode is on, refetching after every summary refresh and dropping a result
+that lands after a newer request. A veil in the base colour dims the
+basemap and the normal layers; above it each state takes its theme colour
+(success, warning, error), the old point or line of a changed element sits
+under the new one hollow or dashed, and a formatting-only change is drawn
+faint. The layers are kept on top of any added later. A click opens the
+live page of the stop, shape or trip's timetable from any side of it; a
+removed element has no page and shows a popup instead.
+`tests/diff-map-style.test.ts` holds this.
+
+**Pages.** An entity page shows the diff through `src/modules/page-diff.ts`,
+a module cache like the issue markers: a page awaits `loadDiff(table, keys)`,
+which lists the table's entry keys once and fetches the differing ones in one
+`diffEntities` call, then its fields read `entityDiff` and `fieldDiff`
+synchronously as they render. A `locations.geojson` feature has no row, so
+the zone page awaits `loadFeatureDiff` for both sides of it instead (and
+`removedFeatures` lists the removed ones). Every change of diff mode (on, off, the summary
+refresh after an edit) and every feed swap clears it and fires
+`onPageDiffChanged`; the open page then redraws if it holds a
+`[data-diff-slot]`, which every field of a stored row carries even while diff
+mode is off. An edit clears it too, without a redraw, so the edit's own
+redraw already reads the updated entities. The HTML of the dot, the struck
+old value and the title badge is in `src/utils/diff-field.ts`.
+`tests/page-diff.test.ts` and `tests/diff-field.test.ts` hold this.
+
 **Cost.** Measured in Node on MBTA (126614 trips, 3.24 M stop_times rows,
 452737 shape points, 2000 frequencies added), on a busy machine, so times
 vary up to twice between runs. The full diff against its own import takes
 2.7 to 4.9 s with a 140 MB heap peak; against a copy with half of every id
 re-keyed, 17 to 31 s with a 380 MB peak. Per edit against its own import: a
-stop_times edit 220 to 360 ms, a stop, calendar_dates or agency edit 150 to
-250 ms, a frequencies edit under 30 ms, a shape point move 0.8 to 1.5 s
-(the live column list reads every point), and an edit that changes a rename
-map a full re-diff. Against the re-keyed copy, every edit that reaches the
+stop_times, shapes, stop, calendar_dates or agency edit 130 to 280 ms, most
+of it the trip rename step, a frequencies edit under 30 ms, the first
+stop_times edit 400 ms more (it builds the trips' live columns), and an
+edit that changes a rename map a full re-diff. Against the re-keyed copy, every edit that reaches the
 trip step takes over 2.5 s, and a calendar_dates edit that re-pairs a
 service a full re-diff.
 
