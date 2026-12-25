@@ -439,10 +439,10 @@ const mapKeyPage: HelpPage = {
       unlocatedLabel: t('help.mapKey.unlocated'),
       title: t('help.mapKey.pathways'),
       rows: PATHWAY_CATEGORY_ORDER.map((category) => {
-        const { color, dash } = PATHWAY_CATEGORIES[category];
+        const { color } = PATHWAY_CATEGORIES[category];
         return modesInCategory(category)
           .map((mode) =>
-            mapKeyRow(mapKeyLine(color, dash), PATHWAY_MODES[mode].label)
+            mapKeyRow(mapKeyLine(color), PATHWAY_MODES[mode].label)
           )
           .join('');
       }).join(''),

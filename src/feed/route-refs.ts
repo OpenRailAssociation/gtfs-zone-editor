@@ -46,18 +46,39 @@ export function changesRouteRefs(
   });
 }
 
+/** Whether the same routes stop at the same stops in both builds. */
+function sameService(
+  a: Record<string, RouteRefs>,
+  b: Record<string, RouteRefs>
+): boolean {
+  const routes = Object.keys(a);
+  return (
+    routes.length === Object.keys(b).length &&
+    routes.every((route) => {
+      const stops = a[route].stops;
+      const others = b[route]?.stops;
+      if (stops.length !== others?.length) {
+        return false;
+      }
+      const known = new Set(others);
+      return stops.every((stop) => known.has(stop));
+    })
+  );
+}
+
 export class RouteRefsIndex {
   private byRoute: Record<string, RouteRefs> = {};
   private byStop = new Map<string, string[]>();
   private seq = 0;
   private listeners = new Set<() => void>();
+  private serviceListeners = new Set<() => void>();
   private pending: Promise<void> = Promise.resolve();
 
   constructor(private readonly feed: EditorFeed) {
-    feed.onFeedReplaced(() => this.rebuild());
+    feed.onFeedReplaced(() => this.rebuild(false));
     feed.onEdit((e) => {
       if (changesRouteRefs(e)) {
-        this.rebuild();
+        this.rebuild(e.kind === 'change');
       }
     });
   }
@@ -81,7 +102,15 @@ export class RouteRefsIndex {
     this.listeners.add(listener);
   }
 
-  private rebuild(): void {
+  /**
+   * Fires when a change has altered which routes stop where, which most edits
+   * to a timetable do not. Not for a new feed or a history move.
+   */
+  onServiceChange(listener: () => void): void {
+    this.serviceListeners.add(listener);
+  }
+
+  private rebuild(isChange: boolean): void {
     const seq = ++this.seq;
     if (!this.feed.isOpen) {
       this.install({});
@@ -94,7 +123,11 @@ export class RouteRefsIndex {
         if (seq !== this.seq) {
           return;
         }
+        const before = this.byRoute;
         this.install(refs);
+        if (isChange && !sameService(before, refs)) {
+          this.notify(this.serviceListeners);
+        }
         console.log(
           `[RouteRefs] ${Object.keys(refs).length} routes indexed in ${Math.round(performance.now() - t0)}ms`
         );
@@ -118,7 +151,11 @@ export class RouteRefsIndex {
       }
     }
     this.byStop = byStop;
-    for (const listener of this.listeners) {
+    this.notify(this.listeners);
+  }
+
+  private notify(listeners: Set<() => void>): void {
+    for (const listener of listeners) {
       try {
         listener();
       } catch (err) {
