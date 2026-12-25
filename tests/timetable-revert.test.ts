@@ -1,10 +1,11 @@
 /**
  * In diff mode the timetable offers a revert for each of its differences,
  * naming exactly the row pairs the worker should take back, by their
- * stop_sequence on each side: a changed cell its pair (a renumbered row the
- * removed and the added pair the diff sees), an added cell its live
- * sequence, a removed row its reference one, a removed trip or headway
- * period its own entry. None shows while diff mode is off.
+ * stop_sequence on each side: a changed cell its pair (a removed row shown in
+ * an added one's cell both pairs), an added cell its live sequence, a removed
+ * row its reference one, a removed trip or headway period its own entry. A
+ * row that only has another number offers none, and none shows while diff
+ * mode is off.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
  */
 
@@ -32,7 +33,7 @@ const changed: StopTimeCellDiff = {
   formatting: false,
 };
 
-const renumbered: StopTimeCellDiff = { ...changed, renumbered: true };
+const replaced: StopTimeCellDiff = { ...changed, replaced: true };
 
 /** The row pairs a revert button names. */
 function rowsOf(html: string): unknown {
@@ -62,10 +63,18 @@ describe('stopTimeRevertRows', () => {
     ).toEqual([{ reference: '4' }]);
   });
 
-  it('names a renumbered row as its removed and its added pair', () => {
-    expect(stopTimeRevertRows(renumbered, '5')).toEqual([
+  it('names a replaced row as its removed and its added pair', () => {
+    expect(stopTimeRevertRows(replaced, '5')).toEqual([
       { reference: '3' },
       { live: '5' },
+    ]);
+  });
+
+  it('names nothing for another number alone, which its trip reverts', () => {
+    const renumbered = { ...changed, fields: ['stop_sequence'] };
+    expect(stopTimeRevertRows(renumbered, '5')).toBeNull();
+    expect(stopTimeRevertRows(renumbered, '03')).toEqual([
+      { live: '03', reference: '3' },
     ]);
   });
 });
@@ -81,7 +90,7 @@ describe('timetable revert buttons', () => {
   it('reverts a changed cell and deletes an added one by stop_sequence', () => {
     const live = (field: string) =>
       field === 'stop_sequence' ? '5' : undefined;
-    const marker = stopTimeCellMarker(renumbered, live, 't"1');
+    const marker = stopTimeCellMarker(replaced, live, 't"1');
     expect(marker).toContain('data-diff-revert');
     expect(marker).toContain('data-table="stop_times"');
     expect(marker).toContain('data-key="t&quot;1"');

@@ -46,7 +46,7 @@ export const timetable: Translation<typeof en> = {
     "Demande un décalage horaire et s'il faut inverser l'ordre des arrêts, puis crée la copie avec un trip ID généré. Copie aussi les `stop_times` et les frequencies.",
   'tt.reverseTripTitle': 'Inverser le voyage {trip}',
   'tt.reverseTripText':
-    'Inverse et renumérote les `stop_times`, en reflétant les heures pour que le voyage avance toujours. Efface le tracé. Ne touche pas à `direction_id`, que vous voudrez sans doute mettre à jour ensuite. Annulable depuis le panneau Historique.',
+    'Inverse les `stop_times`, en reflétant les heures pour que le voyage avance toujours. Efface le tracé. Ne touche pas à `direction_id`, que vous voudrez sans doute mettre à jour ensuite. Annulable depuis le panneau Historique.',
   'tt.shiftTripTitle': 'Décaler le voyage {trip}',
   'tt.shiftTripText':
     "Ajoute un décalage signé à chaque heure de ce voyage. L'ordre des arrêts ne change pas. Annulable depuis le panneau Historique.",
@@ -113,6 +113,7 @@ export const timetable: Translation<typeof en> = {
   'tt.noStopTimeYet': 'pas encore de stop_time sur ce voyage',
   'tt.moreFields':
     'Modifier les autres champs de `stop_times.txt` de cet arrêt',
+  'tt.moreFieldsLabel': 'Autres champs',
   'tt.moreFieldsSet':
     "D'autres champs de `stop_times.txt` sont renseignés ici : cliquer pour les voir et les modifier",
   'tt.viewCompact': 'Compacte',

@@ -1,8 +1,8 @@
 /**
  * The timetable hides no stop_times difference of a shown trip: every
  * added, changed (any column, formatting only included) and removed row is
- * placed on the strip position of its cell, a renumbered row is one change,
- * a removed row follows its stop's rename and sits between its neighbours on
+ * placed on the strip position of its cell, a removed and an added row
+ * sharing a station's cell are one change, a removed row follows its stop's rename and sits between its neighbours on
  * a loop and on its station row when the strip folds its platform there, and
  * a removed row whose stop has no strip row is dropped.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
@@ -203,18 +203,38 @@ describe('stopTimeCellDiffs', () => {
     expect([...cells]).toEqual([[1, { kind: 'removed', reference }]]);
   });
 
-  it('collapses a renumbered row into one change of stop_sequence', () => {
-    const old = st('OLD', '2');
+  it('places a renumbered row on its live row', () => {
+    const old = st('A', '2');
+    const cells = stopTimeCellDiffs(
+      entity([
+        pair('unchanged', st('S', '1'), st('S', '1')),
+        pair('changed', old, st('A', '3'), ['stop_sequence'], true),
+      ]),
+      editable([0, '1'], [2, '3']),
+      strip('S', 'A', 'A'),
+      NONE,
+      OWN
+    );
+    expect([...cells]).toEqual([
+      [
+        2,
+        { kind: 'changed', old, fields: ['stop_sequence'], formatting: true },
+      ],
+    ]);
+  });
+
+  it('shows a trip moved to another platform as one changed row', () => {
+    const old = st('P1', '2');
     const cells = stopTimeCellDiffs(
       entity([
         pair('unchanged', st('S', '1'), st('S', '1')),
         pair('removed', old, null),
-        pair('added', null, st('NEW', '20')),
+        pair('added', null, st('P2', '3')),
       ]),
-      editable([0, '1'], [1, '20']),
-      strip('S', 'NEW'),
-      new Map([['OLD', 'NEW']]),
-      OWN
+      editable([0, '1'], [1, '3']),
+      strip('S', 'STATION'),
+      NONE,
+      (stop_id) => (stop_id.startsWith('P') ? 'STATION' : stop_id)
     );
     expect([...cells]).toEqual([
       [
@@ -222,9 +242,9 @@ describe('stopTimeCellDiffs', () => {
         {
           kind: 'changed',
           old,
-          fields: ['stop_sequence'],
+          fields: ['stop_id', 'stop_sequence'],
           formatting: false,
-          renumbered: true,
+          replaced: true,
         },
       ],
     ]);

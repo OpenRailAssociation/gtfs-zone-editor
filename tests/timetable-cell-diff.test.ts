@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { t } from '../src/i18n/messages';
+import { t, tHtml } from '../src/i18n/messages';
 import {
   changedFieldsHtml,
   removedStopTimeLine,
@@ -145,5 +145,46 @@ describe('renderStopTimeCell', () => {
     expect(html).not.toContain('data-diff');
     expect(html).not.toContain('outline-success');
     expect(html).not.toContain('outline-warning');
+  });
+});
+
+describe('cell tooltips', () => {
+  const renderer = new TimetableCellRenderer();
+  const params: StopTimeCellParams = {
+    trip_id: 't1',
+    stop_id: 's1',
+    stopIndex: 2,
+    fields: ['arrival_time', 'departure_time'],
+    isPendingRow: false,
+    isPendingFlex: false,
+    frequencyOrigin: null,
+    isFirstStop: false,
+    isLastStop: false,
+    orderWarnings: new Map([['2:arrival_time', '08:30:00']]),
+    mode: 'compact',
+  };
+  const element = (className: string, field?: string) =>
+    ({
+      classList: { contains: (name: string) => name === className },
+      getAttribute: () => field ?? null,
+    }) as unknown as Element;
+
+  it('are built on demand, with what is wrong with the value', () => {
+    expect(renderer.renderStopTimeCell(params)).not.toContain(
+      'data-tooltip-content'
+    );
+    const tip = renderer.cellTooltip(
+      params,
+      element('time-span', 'arrival_time')
+    );
+    expect(tip).toContain('arrival_time');
+    expect(tip).toContain('08:30:00');
+    expect(renderer.cellTooltip(params, element('stop-time-more'))).toBe(
+      tHtml('tt.moreFields')
+    );
+  });
+
+  it('leaves an element that carries its own alone', () => {
+    expect(renderer.cellTooltip(params, element('status'))).toBeNull();
   });
 });

@@ -21,6 +21,7 @@ import type { ScheduleController } from './schedule-controller';
 import type { EditorFeed } from '../feed/editor-feed';
 import type { NavigationEvent } from 'gtfs-zone-web-common/ui/page-state-manager';
 import { PageState, TimetableModalState } from '../types/page-state';
+import { pageDiffOn } from './page-diff';
 import { getPageStateManager } from './page-state-manager';
 import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
@@ -175,7 +176,11 @@ export async function showTimetableModal(
   getPageStateManager().addNavigationHandler(onNavigate);
 
   const offEdit = feed.onEdit((e) => {
-    rebuild();
+    // In diff mode the summary refresh that follows every edit, failed or not,
+    // redraws the timetable with the new marks (`onPageDiffChanged`).
+    if (!pageDiffOn()) {
+      rebuild();
+    }
     dropDeletedHashTrip(feed, e.tables).catch((err: unknown) =>
       console.error('[TimetableModal] dropping deleted trip failed:', err)
     );
