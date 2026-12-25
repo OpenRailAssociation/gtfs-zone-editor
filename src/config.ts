@@ -78,36 +78,20 @@ export const CONFIG = {
   // aren't cut off.
   STOP_FOCUS_ZOOM: 19,
 
-  // Map spotlight: zoom range over which plain stops fade in/out. Shared
-  // between LayerManager's fade-opacity expression and its click-area hit
-  // radius so hidden stops are never hoverable/clickable.
-  STOP_FADE_ZOOM_MIN: 10.5,
-  STOP_FADE_ZOOM_MAX: 12.5,
+  // Zoom the map eases in to for a newly added stop, when it is further out:
+  // from here every stop is drawn in full.
+  NEW_STOP_ZOOM: 12.5,
 
-  // Map spotlight: the same fade applied to stations and child nodes, but
-  // pitched lower. Stations are far more spaced out than plain stops, so they
-  // can stay legible well past the zoom where a pile of stops turns to mush.
-  // Must sit below STOP_FADE_ZOOM_MIN or the two bands overlap and stations
-  // fade back out as plain stops fade in.
-  STATION_FADE_ZOOM_MIN: 7.5,
-  STATION_FADE_ZOOM_MAX: 9.5,
-
-  // Map spotlight: below this many stops both fade bands are skipped and every
-  // stop draws at full opacity. The fade exists to stop thousands of dots
-  // piling up; a feed being authored from scratch has no pile to avoid.
-  STOP_FADE_MIN_STOPS: 50,
-
-  // Map spotlight: opacity/width treatment applied when a route (and its
-  // stops) is selected. Non-matching routes/stops dim; the matched route's
-  // line and casing get a width bump.
-  SPOTLIGHT_STOP_DIM: 0.15,
+  // Map spotlight: opacity/width treatment applied when a route is
+  // selected. Non-matching routes dim; the matched route's line and casing get
+  // a width bump.
   SPOTLIGHT_ROUTE_DIM: 0.2,
   SPOTLIGHT_LINE_BUMP: 1.35,
   SPOTLIGHT_CASING_BUMP: 1.3,
 
   // Map spotlight: zoom range over which the direction arrows on the single
-  // spotlighted route fade in, and their opacity once faded in. Sits above
-  // STOP_FADE_ZOOM_MAX so arrows are the last thing to appear as you zoom in.
+  // spotlighted route fade in, and their opacity once faded in. Ends above
+  // the zooms the stops fade in over, so arrows appear last.
   ROUTE_ARROW_FADE_ZOOM_MIN: 12,
   ROUTE_ARROW_FADE_ZOOM_MAX: 13.5,
   ROUTE_ARROW_OPACITY: 0.85,
@@ -122,11 +106,6 @@ export const CONFIG = {
   MAP_STOPS_MAXZOOM: 18,
   MAP_TILE_TOLERANCE: 0.5,
   MAP_TILE_BUFFER: 64,
-
-  // Stop layers: lowest zoom drawn once the zoom fade is on (see
-  // STOP_FADE_MIN_STOPS). Below it the fade already hides every stop but the
-  // focused and spotlighted ones; routes carry the overview there.
-  STOPS_MIN_ZOOM: 7.5,
 
   // Map spotlight: line-sort-key applied to the focused route so it paints
   // above every other route. Far above any natural key (max ~90999).
