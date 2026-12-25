@@ -114,9 +114,8 @@ export class DiffLayers {
   }
 
   /**
-   * Render every label the geometry needs, up front: the map's one missing
-   * image resolver belongs to the route labels. Only while labels are on,
-   * so a large diff renders none it does not show.
+   * Render every label the geometry needs. Only while labels are on, so a
+   * large diff renders none it does not show.
    */
   private addLabelImages(): void {
     if (!this.geometry) {
@@ -215,6 +214,10 @@ export class DiffLayers {
   private draw(): void {
     if (!this.geometry || !this.map.isStyleLoaded()) {
       return;
+    }
+    if (!this.map.getLayer(VEIL_LAYER)) {
+      // Images can outlive a basemap swap, in the colours of the old theme.
+      this.removeLabelImages();
     }
     this.ensureLayers();
     const stops = this.map.getSource<GeoJSONSource>(STOPS_SOURCE);

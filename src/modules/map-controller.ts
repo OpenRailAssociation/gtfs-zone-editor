@@ -31,7 +31,11 @@ import {
   onBasemapChanged,
 } from 'gtfs-zone-web-common/map/basemap-control';
 import { AutoZoom } from 'gtfs-zone-web-common/map/auto-zoom';
-import { MAP_MAX_ZOOM } from 'gtfs-zone-web-common/map/basemap-styles';
+import {
+  getBasemapStyle,
+  MAP_MAX_ZOOM,
+} from 'gtfs-zone-web-common/map/basemap-styles';
+import { clearThemeColorCache } from 'gtfs-zone-web-common/util/theme-color';
 import { fitPadding } from 'gtfs-zone-web-common/map/fit-padding';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { getZoneFeature, listZones, zoneBounds } from './zone-store';
@@ -260,6 +264,7 @@ export class MapController {
         this.applySpotlight(this.spotlightRouteIds);
       }
     });
+    routeRefs.onServiceChange(() => this.layerManager?.updateStopsData());
     this.isInitialized = true;
 
     console.log('MapController initialized successfully');
@@ -290,9 +295,13 @@ export class MapController {
     console.log(
       `[MapController] edit touched ${[...e.tables, ...e.files].join(', ')}`
     );
+    // The stops show the lines that serve them; an edit that changes which
+    // ones do comes through `onServiceChange`.
+    if (touched.has('stops') || touched.has('routes')) {
+      this.layerManager.updateStopsData();
+    }
     if (touched.has('stops')) {
       this.layerManager.invalidateCoordResolver();
-      this.layerManager.updateStopsData();
       this.layerManager.refreshStationInternals();
     } else if (touched.has('pathways')) {
       this.layerManager.invalidateCoordResolver();
@@ -427,12 +436,7 @@ export class MapController {
           // Re-render routes
           await this.routeRenderer.renderRoutes();
 
-          // Re-add stops layer (styling comes from LayerManager defaults)
-          this.layerManager.addStopsLayer({
-            showBackground: true,
-            showClickArea: true,
-            enableHover: true,
-          });
+          this.layerManager.addStopsLayer();
 
           this.layerManager.updateZonesLayer();
 
@@ -443,7 +447,6 @@ export class MapController {
           this.focusedObject = { type: 'none' };
           const counterparts =
             obj.type === 'stop' ? this.transferCounterparts(obj.id) : [];
-          const transfers = obj.type === 'stop' ? this.transfersOf(obj.id) : [];
           this.appliedStopsFilterKey = '';
           this.applyFocusedObject(obj, counterparts);
           // Re-apply whatever spotlight was active before the basemap swap,
@@ -451,15 +454,11 @@ export class MapController {
           this.applySpotlight(this.spotlightRouteIds);
           this.drawFocusedShape();
           if (obj.type === 'stop') {
-            // The new source dropped every feature state and the transfer
-            // layers went with the old style, so the additive half of the stop
-            // selection has to be drawn again.
-            this.layerManager.showTransferEdges(obj.id, transfers);
-            const station = this.getExpandedStationId();
-            this.layerManager.setKeptStops([
-              ...(station ? this.stationMembers(station) : []),
-              ...counterparts,
-            ]);
+            // The transfer layers went with the old style.
+            this.layerManager.showTransferEdges(
+              obj.id,
+              this.transfersOf(obj.id)
+            );
           }
           // Back on top of the feed layers just re-added.
           this.placeMarker?.redraw();
@@ -569,6 +568,7 @@ export class MapController {
     this.appliedStopsFilterKey = '';
     this.placeMarker?.clear();
     this.layerManager?.setStopsFilter(null);
+    this.layerManager?.clearHighlights();
     this.layerManager?.clearAllLayers();
     this.routeRenderer?.clearRoutes();
   }
@@ -585,6 +585,7 @@ export class MapController {
     this.spotlightRouteIds = null;
     this.appliedStopsFilterKey = '';
     this.layerManager?.setStopsFilter(null);
+    this.layerManager?.clearHighlights();
 
     // Ensure RouteRenderer is initialized (this waits for map style to load)
     await this.routeRenderer!.ensureInitialized();
@@ -612,12 +613,7 @@ export class MapController {
     // Invalidate cached coord resolver so it rebuilds with the current feed's stops
     this.layerManager!.invalidateCoordResolver();
 
-    // Add stops using LayerManager (styling comes from LayerManager defaults)
-    this.layerManager!.addStopsLayer({
-      showBackground: true,
-      showClickArea: true,
-      enableHover: true,
-    });
+    this.layerManager!.addStopsLayer();
 
     // After the route and stop layers exist: zones insert themselves below both.
     this.layerManager!.updateZonesLayer();
@@ -862,7 +858,7 @@ export class MapController {
    * stop's transfer counterparts, which are child platforms often enough that
    * the default filter would drop them and leave their edge pointing at
    * nothing). Skipped when the filter is already the one on the map, since
-   * setStopsFilter repaints five layers.
+   * setting it lays out every stop tile again.
    */
   private applyStopsFilter(
     station_id: string | null,
@@ -926,6 +922,14 @@ export class MapController {
    * Repaint the accent-colored map styling after a theme switch.
    */
   public refreshAccentColor(): void {
+    clearThemeColorCache();
+    const basemap = this.basemapControl?.getCurrentBasemap() ?? '';
+    if (getBasemapStyle(basemap)?.darkStyle) {
+      // The basemap follows the theme, so its swap adds every layer again in
+      // the new colours. BasemapControl takes the next style event for the
+      // new style, and painting the old one would fire it too early.
+      return;
+    }
     this.layerManager?.refreshAccentColor();
     this.diffLayers?.refreshColors();
     this.placeMarker?.redraw();
@@ -947,9 +951,9 @@ export class MapController {
    *
    * `getStopIdsForRoute` returns what stop_times references, which in a feed
    * that models platforms is the children. Those only show zoomed into their
-   * station (the child band of the stop fade), so marking only them leaves the
-   * spotlight invisible zoomed out: the station never gets the onRoute state,
-   * so it is not a SPECIAL_STOP and gets faded out with everything else.
+   * station (the fade of a station's inside), so marking only them leaves the
+   * spotlight invisible zoomed out: the station is not in the spotlight, so
+   * it gets faded out with everything else.
    *
    * Both ends are kept rather than replacing the child with its station, so
    * the platforms stay lit once zoomed in.
@@ -1788,13 +1792,13 @@ export class MapController {
 
     // Below the fade band the map is usually still at the default world view
     // (an empty feed gives fitMapToData nothing to fit), so move to the stop.
-    if (this.map && this.map.getZoom() < CONFIG.STOP_FADE_ZOOM_MAX) {
+    if (this.map && this.map.getZoom() < CONFIG.NEW_STOP_ZOOM) {
       const stop = this.feed?.byKey('stops', stop_id);
       if (stop && hasValidCoords(stop)) {
         console.log(`[MapController] easing to new stop ${stop_id}`);
         this.map.easeTo({
           center: [Number(stop.stop_lon), Number(stop.stop_lat)],
-          zoom: CONFIG.STOP_FADE_ZOOM_MAX,
+          zoom: CONFIG.NEW_STOP_ZOOM,
           duration: 800,
         });
       }
