@@ -11,6 +11,7 @@
 import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { t } from '../i18n/messages';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 const filesModalBody = (): string => `
   <div class="flex flex-col h-full min-h-0">
@@ -39,7 +40,14 @@ const filesModalBody = (): string => `
         <div id="file-spec-notes" class="text-xs opacity-70 py-2 border-b border-base-300 shrink-0 hidden"></div>
 
         <!-- How the open file differs from the reference in diff mode, filled by editor.ts -->
-        <div id="file-diff" class="text-xs py-2 border-b border-base-300 shrink-0 hidden"></div>
+        <div id="file-diff-bar" class="text-xs py-2 border-b border-base-300 shrink-0 flex flex-wrap items-center gap-x-4 gap-y-1 hidden">
+          <div id="file-diff" class="min-w-0"></div>
+          <label id="file-changed-only-label" class="flex cursor-pointer items-center gap-2 hidden">
+            <input type="checkbox" id="file-changed-only" class="toggle toggle-xs" />
+            <span>${escapeHtml(t('files.changedOnly'))}</span>
+          </label>
+          <div id="file-changed-more" class="flex items-center gap-2 opacity-80"></div>
+        </div>
 
         <!-- Editor Content -->
         <div class="flex-1 min-h-0 overflow-hidden">
@@ -58,7 +66,7 @@ const filesModalBody = (): string => `
               </div>
               <textarea
                 id="raw-editor"
-                class="textarea textarea-bordered flex-1 my-3 font-mono text-xs leading-relaxed"
+                class="textarea textarea-bordered w-full flex-1 my-3 font-mono text-xs leading-relaxed"
                 spellcheck="false"
               ></textarea>
               <div class="flex items-center gap-3 shrink-0">
@@ -86,7 +94,7 @@ export async function showFilesModal(handlers: {
     body: filesModalBody(),
     actions: [{ label: t('common.close'), onClick: () => {} }],
     escapeAction: 0,
-    boxClassName: 'max-w-4xl w-11/12 h-[85vh]',
+    boxClassName: FULL_SCREEN_MODAL_BOX,
     onMount: handlers.onMount,
   });
   await handlers.onClose();

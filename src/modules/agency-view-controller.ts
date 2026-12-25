@@ -13,7 +13,6 @@ import {
   renderRouteReference,
   ROUTE_REF_ROW,
 } from '../utils/entity-references';
-import { renderTrashIcon } from 'gtfs-zone-web-common/ui/modal-utils';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { t } from '../i18n/messages';
 import type { ListBoxSlots } from './list-box-slots';
@@ -25,7 +24,8 @@ import {
   removedEntities,
 } from './page-diff';
 import { diffEntryPage } from '../utils/diff-changes';
-import { diffBadge } from '../utils/diff-field';
+import { diffBadge, diffHeaderActions } from '../utils/diff-field';
+import { deleteButton, entityHeader } from '../utils/entity-header';
 import {
   entryDot,
   movedOut,
@@ -116,23 +116,21 @@ export class AgencyViewController {
 
     return `
       <div class="space-y-4">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-1">
-            <h2 class="text-lg font-semibold">${t('view.agencyProperties')}</h2>
-            ${
-              diff
-                ? diffBadge(diff, {
-                    revert: {
-                      table: 'agency',
-                      key: normalizeAgencyId(agency.agency_id),
-                    },
-                    remove: { table: 'agency', id: this.currentAgencyId ?? '' },
-                  })
-                : ''
-            }
-          </div>
-          <button class="btn btn-sm btn-error btn-outline delete-agency-btn" data-agency-id="${this.currentAgencyId ?? ''}" title="${t('common.delete')}">${renderTrashIcon()}</button>
-        </div>
+        ${entityHeader({
+          titleHtml: escapeHtml(t('view.agencyProperties')),
+          diffBadge: diff && diffBadge(diff),
+          diffActions:
+            diff &&
+            diffHeaderActions(diff, {
+              revert: {
+                table: 'agency',
+                key: normalizeAgencyId(agency.agency_id),
+              },
+            }),
+          remove: deleteButton('delete-agency-btn', {
+            'agency-id': this.currentAgencyId ?? '',
+          }),
+        })}
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
             <div class="max-w-md">

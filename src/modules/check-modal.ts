@@ -61,6 +61,7 @@ import { openModal } from './navigation-actions';
 import { getPageStateManager } from './page-state-manager';
 import type { PageState } from '../types/page-state';
 import { renderModalLoading } from '../utils/modal-loading';
+import { linkFileNames } from '../utils/file-link';
 import { formatDistance, getUnits } from '../utils/units';
 import {
   SIMPLIFY_LEVELS,
@@ -448,7 +449,7 @@ export async function showCheckModal(
     instanceList = mountInstanceList(
       root.querySelector<HTMLElement>('[data-check-instances]')!,
       {
-        titleHtml: label,
+        titleHtml: linkFileNames(label),
         severity: group.severity,
         ...(group.code === 'shape_simplifiable'
           ? { controls: shapeToleranceControls() }

@@ -1,7 +1,7 @@
 import type { Translation } from 'gtfs-zone-web-common/i18n/index';
 import type { diff as en } from '../en/diff';
 
-/** Diff mode: its map button, sidebar banner and load errors, in German. */
+/** Diff mode: its navbar button, sidebar banner and load errors, in German. */
 export const diff: Translation<typeof en> = {
   'diff.button': 'Diff',
   'diff.buttonTitle': 'Zeigen, was sich seit dem Import geändert hat',
@@ -108,8 +108,6 @@ export const diff: Translation<typeof en> = {
   'diff.renameBackShort': 'Umbenennung zurücksetzen',
   'diff.revertAllTitle':
     'Alle Änderungen dieses Elements auf die Referenz zurücksetzen',
-  'diff.remove': 'Entfernen',
-  'diff.removeTitle': 'Dieses hinzugefügte Element löschen',
   'diff.restore': 'Wiederherstellen',
   'diff.restoreTitle': 'Dieses Element aus der Referenz wiederherstellen',
   'diff.restoreWithChildren_one':

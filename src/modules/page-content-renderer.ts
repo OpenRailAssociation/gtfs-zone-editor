@@ -33,7 +33,6 @@ import {
 } from './location-group-view-controller';
 import { ShapeViewController } from './shape-view-controller';
 import { renderRemovedEntity } from './removed-entity-view';
-import { deleteShape } from './shapes-manager';
 import {
   installInlineEditableFields,
   renderInlineEntityFields,
@@ -56,10 +55,7 @@ import {
   renderCardLabel,
   renderOptionLabel,
 } from '../utils/entity-display';
-import {
-  showModal,
-  renderTrashIcon,
-} from 'gtfs-zone-web-common/ui/modal-utils';
+import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import { renderNavIcon } from 'gtfs-zone-web-common/ui/nav-icons';
 import { promptNewEntity } from './entity-form-modal';
 import { showNewServiceModal } from './new-service-modal';
@@ -130,7 +126,17 @@ import {
 import { diffEntryPage, diffFileName } from '../utils/diff-changes';
 import { removedPageTarget } from '../utils/removed-page';
 import { pageRowExists } from './page-state-integration';
-import { diffBadge, diffDot, diffOldValueHtml } from '../utils/diff-field';
+import {
+  diffBadge,
+  diffDot,
+  diffHeaderActions,
+  diffOldValueHtml,
+} from '../utils/diff-field';
+import {
+  deleteButton,
+  entityHeader,
+  headerButton,
+} from '../utils/entity-header';
 import {
   entryDot,
   renderRemovedList,
@@ -327,50 +333,6 @@ export class PageContentRenderer {
       feed,
       onRenamed: () => dependencies.onEntityCreated?.(),
     });
-
-    // Diff mode's "Remove" on an added entity's title runs the page's own
-    // delete flow, cascade confirm included.
-    document.addEventListener('click', (event) => {
-      const button = (event.target as Element | null)?.closest<HTMLElement>(
-        '[data-diff-remove]'
-      );
-      if (!button) {
-        return;
-      }
-      const { table, id } = button.dataset;
-      if (!table || id === undefined) {
-        throw new Error(
-          '[PageContentRenderer] remove button without its target'
-        );
-      }
-      console.log(`[PageContentRenderer] diff remove of ${table} ${id}`);
-      void this.deleteEntity(table, id);
-    });
-  }
-
-  /** The delete flow of the page showing `id` of `table`. */
-  private async deleteEntity(table: string, id: string): Promise<void> {
-    switch (table) {
-      case 'agency':
-        return this.handleDeleteAgency(id);
-      case 'routes':
-        return this.handleDeleteRoute(id);
-      case 'stops':
-        return this.handleDeleteStop(id);
-      case 'calendar':
-        return this.handleDeleteService(id);
-      case 'pathways':
-        return this.handleDeletePathway(id);
-      case GTFS_TABLES.LOCATIONS_GEOJSON:
-        return this.handleDeleteZone(id);
-      case 'shapes':
-        if (await deleteShape(this.dependencies.feed, id)) {
-          await navigateToHome();
-        }
-        return;
-      default:
-        throw new Error(`[PageContentRenderer] no delete flow for ${table}`);
-    }
   }
 
   /**
@@ -892,11 +854,17 @@ export class PageContentRenderer {
 
     return `
       <div class="space-y-4">
-        <div class="flex items-center gap-1">
-          <h2 class="text-lg font-semibold">${t('page.feedInfo')}</h2>
-          ${rowTitleIssueMarker(GTFS_TABLES.FEED_INFO, 'feed_info').marker}
-          ${diff ? diffBadge(diff, { revert: { table: 'feed_info', key: 'feed_info' } }) : ''}
-        </div>
+        ${entityHeader({
+          titleHtml: escapeHtml(t('page.feedInfo')),
+          markerHtml: rowTitleIssueMarker(GTFS_TABLES.FEED_INFO, 'feed_info')
+            .marker,
+          diffBadge: diff && diffBadge(diff),
+          diffActions:
+            diff &&
+            diffHeaderActions(diff, {
+              revert: { table: 'feed_info', key: 'feed_info' },
+            }),
+        })}
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
             <div class="max-w-md">
@@ -973,23 +941,29 @@ export class PageContentRenderer {
     // Render route properties section
     const routePropertiesHTML = `
       <div class="space-y-4">
-        <div class="flex items-center justify-between gap-2 min-w-0">
-          <div class="flex items-center gap-1 min-w-0">
-            <h2 class="text-lg font-semibold truncate">${renderCardLabel(getRouteDisplay(routeData))}</h2>
-            ${
-              routeDiff
-                ? diffBadge(routeDiff, {
-                    revert: { table: 'routes', key: route_id },
-                    remove: { table: 'routes', id: route_id },
-                  })
-                : ''
-            }
-          </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <button class="btn btn-sm btn-outline open-timetable-btn" data-route-id="${route_id}" data-service-id="${escapeHtml(timetableServiceId ?? '')}" title="${t('page.timetable')}"${timetableServiceId ? '' : ' disabled'}>${renderNavIcon('timetable', { sizeClass: 'h-4 w-4' })}</button>
-            <button class="btn btn-sm btn-error btn-outline delete-route-btn" data-route-id="${route_id}" title="${t('common.delete')}">${renderTrashIcon()}</button>
-          </div>
-        </div>
+        ${entityHeader({
+          titleHtml: renderCardLabel(getRouteDisplay(routeData)),
+          diffBadge: routeDiff && diffBadge(routeDiff),
+          tools: [
+            headerButton({
+              label: t('page.timetable'),
+              icon: renderNavIcon('timetable', { sizeClass: 'h-4 w-4' }),
+              hook: 'open-timetable-btn',
+              data: {
+                'route-id': route_id,
+                'service-id': timetableServiceId ?? '',
+              },
+              disabled: !timetableServiceId,
+              title: timetableServiceId ? undefined : t('page.noServicesYet'),
+            }),
+          ],
+          diffActions:
+            routeDiff &&
+            diffHeaderActions(routeDiff, {
+              revert: { table: 'routes', key: route_id },
+            }),
+          remove: deleteButton('delete-route-btn', { 'route-id': route_id }),
+        })}
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
             <div class="max-w-md space-y-3">

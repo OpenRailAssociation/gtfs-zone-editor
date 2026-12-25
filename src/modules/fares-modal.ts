@@ -38,7 +38,7 @@ import { GTFS_TABLES } from '../types/gtfs';
 import { FARES_TABLES } from '../utils/fares-tables';
 import { routeSidebarTabs } from './routed-sidebar-tabs';
 import { t, tHtml } from '../i18n/messages';
-import { fileNameLink } from 'gtfs-zone-web-common/gtfs/field';
+import { fileLink } from '../utils/file-link';
 import {
   diffEntries,
   entityDiff,
@@ -575,11 +575,10 @@ if (FARES_ENTRIES.map((entry) => entry.table).join() !== FARES_TABLES.join()) {
 
 const GROUP_ORDER: FaresGroup[] = ['Definitions', 'Rules', 'Geography'];
 
-const INTRO = `${t('fares.intro', {
-  files: `${fileNameLink('fare_attributes.txt')}, ${fileNameLink('fare_rules.txt')}`,
-})}
-  <a href="https://gtfs.org/documentation/schedule/reference/#fare_productstxt"
-     target="_blank" rel="noopener noreferrer" class="link">${t('fares.reference')}</a>.`;
+const intro = (): string =>
+  t('fares.intro', {
+    files: `${fileLink('fare_attributes.txt')}, ${fileLink('fare_rules.txt')}`,
+  });
 
 /**
  * Put each tab's diff counts beside its row count. The scaffold renders the
@@ -655,7 +654,7 @@ export async function showFaresModal(
   try {
     await showSidebarModal({
       title: t('fares.title'),
-      intro: INTRO,
+      intro: intro(),
       groupOrder: GROUP_ORDER,
       groupLabel: (group) => t(`fares.group.${group as FaresGroup}`),
       initialId: table,
@@ -668,7 +667,7 @@ export async function showFaresModal(
         label: entry.label,
         group: entry.group,
         guidePage: 'fares',
-        note: entry.note,
+        note: [fileLink(entry.table), entry.note].filter(Boolean).join(' '),
         count: async () => deps.feed.table(specStoreName(entry.table)).length,
         renderPane: () => renderPane(entry),
       })),

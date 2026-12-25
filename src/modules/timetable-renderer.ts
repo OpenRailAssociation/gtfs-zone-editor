@@ -23,7 +23,6 @@ import {
 import {
   fieldLabel,
   fieldTooltip,
-  fileNameLink,
   gtfsField,
 } from 'gtfs-zone-web-common/gtfs/field';
 import { tooltipContentAttr } from 'gtfs-zone-web-common/ui/field-label';
@@ -41,6 +40,7 @@ import { renderTimeHtml } from '../utils/time-formatter';
 import { getEnumOptions } from '../types/gtfs-enums';
 import { TripsSchema, GTFS_TABLES } from '../types/gtfs';
 import { specFieldShown } from '../utils/extension-fields';
+import { fileLink } from '../utils/file-link';
 import {
   getRouteDisplay,
   getStopDisplay,
@@ -650,7 +650,7 @@ export class TimetableRenderer {
         .join('');
       return `
         <tr class="frequency-row" data-freq-index="empty">
-          ${labelCell(fileNameLink('frequencies.txt'))}
+          ${labelCell(fileLink('frequencies.txt'))}
           ${cells}
           ${spacerCell}
         </tr>

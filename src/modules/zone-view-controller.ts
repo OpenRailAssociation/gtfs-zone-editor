@@ -14,7 +14,6 @@ import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { getRouteDisplay, renderCardLabel } from '../utils/entity-display';
 import { renderFieldLabel, type FieldConfig } from '../utils/field-component';
 import { openInlineEditor } from '../utils/inline-edit';
-import { renderTrashIcon } from 'gtfs-zone-web-common/ui/modal-utils';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import {
   attachZoneGeometryHandlers,
@@ -31,6 +30,7 @@ import {
 import { t, tHtml } from '../i18n/messages';
 import type { DiffFileFeature } from '../feed/diff-files';
 import { diffBadge, diffDot } from '../utils/diff-field';
+import { deleteButton, entityHeader } from '../utils/entity-header';
 import { featureFieldDiff, ZONE_FIELD_PROPERTIES } from '../utils/zone-diff';
 import { diffEntries, loadFeatureDiff, pageDiffOn } from './page-diff';
 
@@ -178,20 +178,13 @@ export class ZoneViewController {
       // The slot makes the page redraw when diff mode or the diff changes.
       return `
         <div class="p-4 space-y-4" data-diff-slot>
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <h2 class="text-lg font-semibold">${escapeHtml(name)}</h2>
-                ${diffEntry ? diffBadge(diffEntry, { remove: { table: LOCATIONS_GEOJSON, id: location_id } }) : ''}
-              </div>
-              <div class="text-xs opacity-60 font-mono">${escapeHtml(location_id)}</div>
-              <div class="badge badge-sm badge-outline mt-1">${t('view.onDemandZone')}</div>
-            </div>
-            <button type="button" class="btn btn-sm btn-error btn-outline ${DELETE_BTN}"
-              data-location-id="${escapeHtml(location_id)}" title="${t('view.deleteZone')}">
-              ${renderTrashIcon()}
-            </button>
-          </div>
+          ${entityHeader({
+            titleHtml: escapeHtml(name),
+            detailHtml: `<span class="font-mono">${escapeHtml(location_id)}</span>`,
+            kind: t('view.onDemandZone'),
+            diffBadge: diffEntry ? diffBadge(diffEntry) : '',
+            remove: deleteButton(DELETE_BTN, { 'location-id': location_id }),
+          })}
           <div class="card bg-base-100 shadow-lg">
             <div class="card-body p-4">
               ${this.renderDetails(location_id, feature, diff)}

@@ -51,6 +51,7 @@ import {
   translatableTables,
 } from '../utils/translation-targets';
 import { generateCompositeKeyFromRecord } from '../utils/gtfs-primary-keys';
+import { fileLink } from '../utils/file-link';
 import { specStoreName } from '../utils/spec-field-edit';
 import {
   isValidLanguageCode,
@@ -263,11 +264,6 @@ async function buildEntries(feed: EditorFeed): Promise<TranslationEntry[]> {
     `[Translations] ${entries.length} entries in ${Math.round(performance.now() - t0)}ms`
   );
   return entries;
-}
-
-function docLink(anchor: string): string {
-  return `<a href="https://gtfs.org/documentation/schedule/reference/#${anchor}"
-    target="_blank" rel="noopener noreferrer" class="link">${t('fares.reference')}</a>.`;
 }
 
 export async function showTranslationsModal(
@@ -849,7 +845,7 @@ export async function showTranslationsModal(
   try {
     await showSidebarModal({
       title: t('translations.title'),
-      intro: INTRO,
+      intro: `${INTRO} ${fileLink(GTFS_TABLES.TRANSLATIONS)}`,
       initialId,
       refreshRef,
       onSelect: tabs.onSelect,
@@ -867,7 +863,7 @@ export async function showTranslationsModal(
             entry.id === 'feed_info'
               ? entry.file
               : `${entry.file}: ${entry.fields[0]}`,
-          note: `${MATRIX_NOTE} ${docLink('translationstxt')}`,
+          note: MATRIX_NOTE,
           count: async () =>
             (await scanTranslations()).counts.get(entry.id) ?? 0,
           renderPane: () => {
@@ -879,7 +875,7 @@ export async function showTranslationsModal(
           id: ALL_ROWS_ID,
           group: 'translations.txt',
           label: t('translations.allRows'),
-          note: `${RAW_NOTE} ${docLink('translationstxt')}`,
+          note: RAW_NOTE,
           count: async () => (await rowsOf(GTFS_TABLES.TRANSLATIONS)).length,
           renderPane: () => {
             activeEntry = null;

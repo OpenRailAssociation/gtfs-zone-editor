@@ -45,7 +45,6 @@ export const modals = {
   'fares.routes': 'Routes',
   'fares.intro':
     'Fares v2: the products a rider can buy, the rules that price a journey out of them, and the geography those rules refer to. Fares v1 ({files}) is not edited here: open those tables in the file viewer.',
-  'fares.reference': 'GTFS reference',
   'fares.title': 'Fares',
   'attributions.title': 'Attributions',
   'attributions.note':

@@ -9,7 +9,7 @@
 import type { Agency, Routes } from '../types/gtfs';
 import type { EditorFeed } from '../feed/editor-feed';
 import { normalizeAgencyId } from '../utils/agency-helpers';
-import { renderTrashIcon } from 'gtfs-zone-web-common/ui/modal-utils';
+import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import {
   renderTimetableReference,
   TIMETABLE_REF_ROW,
@@ -27,7 +27,12 @@ import {
 } from './option-picker-modal';
 import { t } from '../i18n/messages';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
-import { diffBadge } from '../utils/diff-field';
+import { diffBadge, diffHeaderActions } from '../utils/diff-field';
+import {
+  deleteButton,
+  entityHeader,
+  headerButton,
+} from '../utils/entity-header';
 import { pageDiffOn } from './page-diff';
 import {
   filterServiceDataMap,
@@ -39,6 +44,14 @@ import {
 const CREATE_TIMETABLE_BTN = 'create-timetable-btn';
 const TRIM_TO_FEED_START_BTN = 'trim-to-feed-start-btn';
 const EXTEND_TO_FEED_END_BTN = 'extend-to-feed-end-btn';
+
+/** An arrow against a bar: the feed's start on the left, its end on the right. */
+function boundIcon(path: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="${path}" /></svg>`;
+}
+
+const TRIM_ICON = boundIcon('M4 5v14M20 12H9m0 0 4-4m-4 4 4 4');
+const EXTEND_ICON = boundIcon('M20 5v14M4 12h11m0 0-4-4m4 4-4 4');
 
 export interface ServiceViewDependencies {
   feed: EditorFeed;
@@ -236,14 +249,32 @@ export class ServiceViewController {
 
     return `
       <div class="space-y-4">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-lg font-semibold flex items-center gap-2">${t('view.serviceSchedule')}${diff ? diffBadge(diff, { remove: { table: 'calendar', id: service_id }, renameBack }) : ''}</h2>
-          <div class="flex items-center gap-2">
-            <button class="btn btn-xs btn-outline ${TRIM_TO_FEED_START_BTN}" data-service-id="${service_id}" title="${trimTitle}" ${trimDisabled ? 'disabled' : ''}>${t('view.trimToStart')}</button>
-            <button class="btn btn-xs btn-outline ${EXTEND_TO_FEED_END_BTN}" data-service-id="${service_id}" title="${extendTitle}" ${extendDisabled ? 'disabled' : ''}>${t('view.extendToEnd')}</button>
-            <button class="btn btn-sm btn-error btn-outline delete-service-btn" data-service-id="${service_id}" title="${t('common.delete')}">${renderTrashIcon()}</button>
-          </div>
-        </div>
+        ${entityHeader({
+          titleHtml: escapeHtml(t('view.serviceSchedule')),
+          diffBadge: diff && diffBadge(diff),
+          tools: [
+            headerButton({
+              label: t('view.trimToStart'),
+              icon: TRIM_ICON,
+              hook: TRIM_TO_FEED_START_BTN,
+              data: { 'service-id': service_id },
+              title: trimTitle,
+              disabled: trimDisabled,
+            }),
+            headerButton({
+              label: t('view.extendToEnd'),
+              icon: EXTEND_ICON,
+              hook: EXTEND_TO_FEED_END_BTN,
+              data: { 'service-id': service_id },
+              title: extendTitle,
+              disabled: extendDisabled,
+            }),
+          ],
+          diffActions: diff && diffHeaderActions(diff, { renameBack }),
+          remove: deleteButton('delete-service-btn', {
+            'service-id': service_id,
+          }),
+        })}
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
             ${serviceEditorHTML}

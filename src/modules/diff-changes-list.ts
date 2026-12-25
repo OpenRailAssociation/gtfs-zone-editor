@@ -24,6 +24,7 @@ import {
   type IssueInstance,
 } from 'gtfs-zone-web-common/ui/instance-list';
 import type { EditorFeed } from '../feed/editor-feed';
+import { isDiffFile } from '../feed/diff-files';
 import type { DiffEntry } from '../feed/feed-diff';
 import { t } from '../i18n/messages';
 import {
@@ -36,7 +37,9 @@ import {
   type DiffFileRow,
 } from '../utils/diff-changes';
 import { diffRowRevertButton } from '../utils/diff-field';
+import { fileLink } from '../utils/file-link';
 import type { DiffController, DiffView } from './diff-controller';
+import { pageStateCodec } from '../utils/page-state-codec';
 import { openModal } from './navigation-actions';
 import { guardDiffRead } from './page-diff';
 import { pageStateHref, type PageStateManager } from './page-state-manager';
@@ -96,14 +99,11 @@ export class DiffChangesList {
     const panelContent = document.getElementById('panel-content');
     panelContent?.parentElement?.insertBefore(this.root, panelContent);
 
-    this.onHome = this.pageStateManager.getPageState().type === 'home';
-    this.pageStateManager.addNavigationHandler((event) => {
-      const onHome = event.to.type === 'home';
-      if (onHome !== this.onHome) {
-        this.onHome = onHome;
-        this.updateVisibility();
-      }
-    });
+    // Until boot adopts the URL's page, the state manager still says home.
+    this.onHome = this.pageStateManager.pendingStateFromURL().type === 'home';
+    this.pageStateManager.addNavigationHandler((event) =>
+      this.showOnPage(event.to)
+    );
     this.diffController.onChange((view) => {
       const was = this.view.status;
       this.view = view;
@@ -118,6 +118,19 @@ export class DiffChangesList {
       }
     });
     this.updateVisibility();
+  }
+
+  /** Re-read the page after boot adopted it, which fires no navigation. */
+  syncPage(): void {
+    this.showOnPage(this.pageStateManager.getPageState());
+  }
+
+  private showOnPage(page: { type: string }): void {
+    const onHome = page.type === 'home';
+    if (onHome !== this.onHome) {
+      this.onHome = onHome;
+      this.updateVisibility();
+    }
   }
 
   private updateVisibility(): void {
@@ -203,7 +216,7 @@ export class DiffChangesList {
     this.instanceList = mountInstanceList(
       root.querySelector<HTMLElement>('[data-diff-instances]')!,
       {
-        titleHtml: gtfsName(diffFileName(table)),
+        titleHtml: fileLink(diffFileName(table), !isDiffFile(table)),
         severity: 'storage',
         instances: [],
         controls: this.loadMoreEl,
@@ -374,7 +387,11 @@ export class DiffChangesList {
    * Check's instance links do.
    */
   private navigate(href: string): void {
-    const state = this.pageStateManager.urlToPageState(href.replace(/^#/, ''));
+    // The href holds the page alone, without the `diff=1` the manager's own
+    // parse wants beside a Files link's changed rows.
+    const state = pageStateCodec.fromParams(
+      new URLSearchParams(href.replace(/^#/, ''))
+    );
     console.log(`[DiffChangesList] opening ${href}`);
     if (state.modal?.type === 'timetable') {
       void openModal(state.modal);

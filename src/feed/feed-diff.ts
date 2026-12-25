@@ -80,6 +80,7 @@ import {
 } from './diff-stop-times';
 import { diffGeometry, type DiffGeometry } from './diff-geometry';
 import { FileDiff, isDiffFile, type DiffFileEntity } from './diff-files';
+import { diffRowPage, type DiffRowCursor, type DiffRowPage } from './diff-rows';
 import {
   planRevert,
   type DiffRevert,
@@ -999,6 +1000,40 @@ export class FeedDiff {
     return this.entriesOf(table)
       .slice(offset, offset + limit)
       .map(([key, entry]) => ({ key, ...entry }));
+  }
+
+  /**
+   * The differing rows of `table` from `cursor`, at most `limit`: rows of
+   * the table itself, not trips or shapes (`diff-rows.ts`).
+   */
+  rows(
+    live: ReferenceStore,
+    table: string,
+    cursor: DiffRowCursor | null,
+    limit: number
+  ): DiffRowPage {
+    if (isDiffFile(table)) {
+      throw new Error(`[FeedDiff] ${table} is not a table, it has no rows`);
+    }
+    const page = diffRowPage(
+      {
+        entries: (t) => this.entriesOf(t),
+        entity: (t, key) => this.entity(live, t, key),
+      },
+      table,
+      cursor,
+      limit
+    );
+    const columns = live.hasTable(table) ? live.columns(table) : [];
+    const { present } = this.refColumns(table);
+    const refCols = this.ref.hasTable(table) ? this.ref.columns(table) : [];
+    return {
+      ...page,
+      columns: [
+        ...columns,
+        ...refCols.filter((c) => present.has(c) && !columns.includes(c)),
+      ],
+    };
   }
 
   /**

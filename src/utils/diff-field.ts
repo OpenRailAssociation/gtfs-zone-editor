@@ -11,6 +11,7 @@ import type { RevertRef, RevertRow } from '../feed/diff-revert';
 import type { DiffEntry, DiffKind } from '../feed/feed-diff';
 import { t } from '../i18n/messages';
 import { diffFileName } from './diff-changes';
+import { headerButton } from './entity-header';
 import { pageDiffOn } from '../modules/page-diff';
 
 /** A row's state, or a column with values on one side only. */
@@ -219,8 +220,8 @@ export function diffRenamedFromHtml(
   });
 }
 
-/** What a page title's badge offers to undo the entity's difference. */
-interface BadgeActions {
+/** What an entity's page header offers to undo its difference. */
+interface HeaderRevert {
   /** The diff entry a changed entity's "Revert all" takes back. */
   revert?: { table: string; key: string };
   /**
@@ -228,56 +229,51 @@ interface BadgeActions {
    * back: `fields` of entry `key`, or the whole entry.
    */
   renameBack?: { table: string; key: string; fields?: string[] };
-  /** The page's own delete flow, which an added entity's "Remove" runs. */
-  remove?: { table: string; id: string };
 }
 
 /**
- * The buttons a page title's badge offers while diff mode is on: "Revert
- * all" on a changed entity, renaming a renamed id back too, "Rename back"
- * on a renamed one without it, and "Remove" on an added one.
+ * The page header's diff button while diff mode is on: "Revert all" on a
+ * changed entity, renaming a renamed id back too, or "Rename back" on a
+ * renamed one without it. An added entity has none: the page's own delete
+ * takes it back.
  */
-function diffBadgeActions(
+export function diffHeaderActions(
   entity: Pick<DiffEntry, 'kind' | 'renamedFrom'>,
-  actions: BadgeActions
+  actions: HeaderRevert
 ): string {
-  if (!pageDiffOn()) {
+  if (!pageDiffOn() || entity.kind !== 'changed') {
     return '';
   }
-  const button = 'btn btn-ghost btn-xs';
-  if (
-    entity.kind === 'changed' &&
-    entity.renamedFrom !== undefined &&
-    !actions.revert &&
-    actions.renameBack
-  ) {
-    const { table, key, fields } = actions.renameBack;
-    const target = fields
-      ? `data-fields="${escapeHtml(fields.join(','))}"`
-      : 'data-diff-whole';
-    const title = t('diff.renameBack', { id: entity.renamedFrom });
-    return `<button type="button" class="${button}" data-diff-revert ${target} data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}" title="${escapeHtml(title)}">${renderNavIcon('undo', { sizeClass: 'size-3' })}${escapeHtml(t('diff.renameBackShort'))}</button>`;
-  }
-  if (entity.kind === 'changed' && actions.revert) {
+  const icon = renderNavIcon('undo', { sizeClass: 'h-4 w-4' });
+  if (actions.revert) {
     const { table, key } = actions.revert;
-    const title = t('diff.revertAllTitle');
-    return `<button type="button" class="${button}" data-diff-revert data-diff-whole data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}" title="${escapeHtml(title)}">${renderNavIcon('undo', { sizeClass: 'size-3' })}${escapeHtml(t('diff.revertAll'))}</button>`;
+    return headerButton({
+      label: t('diff.revertAll'),
+      icon,
+      data: { 'diff-revert': '', 'diff-whole': '', table, key },
+      title: t('diff.revertAllTitle'),
+    });
   }
-  if (entity.kind === 'added' && actions.remove) {
-    const { table, id } = actions.remove;
-    const title = t('diff.removeTitle');
-    return `<button type="button" class="${button} text-error" data-diff-remove data-table="${escapeHtml(table)}" data-id="${escapeHtml(id)}" title="${escapeHtml(title)}">${escapeHtml(t('diff.remove'))}</button>`;
+  if (entity.renamedFrom !== undefined && actions.renameBack) {
+    const { table, key, fields } = actions.renameBack;
+    return headerButton({
+      label: t('diff.renameBackShort'),
+      icon,
+      data: {
+        'diff-revert': '',
+        ...(fields ? { fields: fields.join(',') } : { 'diff-whole': '' }),
+        table,
+        key,
+      },
+      title: t('diff.renameBack', { id: entity.renamedFrom }),
+    });
   }
   return '';
 }
 
-/**
- * The badge beside a page title saying how the entity differs, followed by
- * the `actions` buttons (`diffBadgeActions`) that apply to it.
- */
+/** The badge beside a page title saying how the entity differs. */
 export function diffBadge(
-  entity: Pick<DiffEntry, 'kind' | 'formatting' | 'renamedFrom'>,
-  actions: BadgeActions = {}
+  entity: Pick<DiffEntry, 'kind' | 'formatting' | 'renamedFrom'>
 ): string {
   let text: string;
   let color: string;
@@ -297,7 +293,7 @@ export function diffBadge(
     text = t('diff.badgeChanged');
     color = 'badge-warning';
   }
-  return `<span class="badge badge-sm ${color}" data-diff-badge="${entity.kind}">${escapeHtml(text)}</span>${diffBadgeActions(entity, actions)}`;
+  return `<span class="badge badge-sm ${color} h-auto min-h-5 max-w-full whitespace-normal [overflow-wrap:anywhere]" data-diff-badge="${entity.kind}">${escapeHtml(text)}</span>`;
 }
 
 /**
@@ -310,13 +306,27 @@ export function restoreButtons(
   key: string,
   children: RevertRef[]
 ): string {
-  const target = `data-diff-revert data-diff-whole data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}"`;
-  const restore = `<button type="button" class="btn btn-xs btn-primary" ${target} title="${escapeHtml(t('diff.restoreTitle'))}">${escapeHtml(t('diff.restore'))}</button>`;
+  const icon = renderNavIcon('undo', { sizeClass: 'h-4 w-4' });
+  const data = { 'diff-revert': '', 'diff-whole': '', table, key };
+  const restore = headerButton({
+    label: t('diff.restore'),
+    icon,
+    data,
+    title: t('diff.restoreTitle'),
+  });
   if (children.length === 0) {
     return restore;
   }
   const files = groupRevertRefs(children)
     .map(({ table: tbl, keys }) => `${diffFileName(tbl)}: ${keys.length}`)
     .join(', ');
-  return `${restore}<button type="button" class="btn btn-xs btn-outline" ${target} data-diff-children title="${escapeHtml(files)}">${escapeHtml(t('diff.restoreWithChildren', { count: children.length }))}</button>`;
+  return (
+    restore +
+    headerButton({
+      label: t('diff.restoreWithChildren', { count: children.length }),
+      icon,
+      data: { ...data, 'diff-children': '' },
+      title: files,
+    })
+  );
 }
