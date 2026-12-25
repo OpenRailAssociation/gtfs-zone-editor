@@ -21,6 +21,7 @@ import type { ScheduleController } from './schedule-controller';
 import type { EditorFeed } from '../feed/editor-feed';
 import type { NavigationEvent } from 'gtfs-zone-web-common/ui/page-state-manager';
 import { PageState, TimetableModalState } from '../types/page-state';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 import { pageDiffOn } from './page-diff';
 import { getPageStateManager } from './page-state-manager';
 import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
@@ -38,7 +39,6 @@ export interface TimetableModalDeps {
 }
 
 /** Room for a wide grid: the modal is the timetable, not a dialog about it. */
-const BOX_CLASS = 'max-w-none w-[98vw] h-[95vh] max-h-none';
 
 /**
  * Point `modal` at the timetable its trip runs in, warning when the trip is
@@ -192,7 +192,7 @@ export async function showTimetableModal(
       body,
       actions: [{ label: t('common.close'), onClick: () => {} }],
       escapeAction: 0,
-      boxClassName: BOX_CLASS,
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       onMount: () => scheduleController.applyTimetableSelection(),
     });
   } finally {

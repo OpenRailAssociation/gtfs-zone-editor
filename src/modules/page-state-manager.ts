@@ -12,10 +12,16 @@ import {
   PageStateManager as SharedPageStateManager,
   homeWithModal,
 } from 'gtfs-zone-web-common/ui/page-state-manager';
-import { PageState, StateValidator, isPageState } from '../types/page-state';
+import {
+  PageState,
+  StateValidator,
+  isPageState,
+  withoutChangedRows,
+} from '../types/page-state';
 import { pageStateCodec } from '../utils/page-state-codec';
 import { BreadcrumbItem } from 'gtfs-zone-web-common/ui/breadcrumb-trail';
 import { flushInlineEdits, hasLiveEditor } from '../utils/inline-edit';
+import { diffInParams } from '../utils/diff-mode';
 import { followRenameInState } from '../utils/follow-rename';
 
 /** A page state as an anchor's `#...` href. */
@@ -52,6 +58,16 @@ export class PageStateManager extends SharedPageStateManager<
   override setStateValidator(fn: StateValidator): void {
     this.validator = fn;
     super.setStateValidator(fn);
+  }
+
+  /**
+   * Read a state out of a hash. Files' "Only changed rows" means nothing
+   * without diff mode, so it is dropped when the hash does not have both.
+   */
+  override urlToPageState(hash: string): PageState {
+    const params = new URLSearchParams(hash);
+    const state = pageStateCodec.fromParams(params);
+    return diffInParams(params) ? state : (withoutChangedRows(state) ?? state);
   }
 
   /**

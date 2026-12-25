@@ -18,6 +18,7 @@ import {
 } from './editable-table';
 import type { EditorFeed } from '../feed/editor-feed';
 import { getEntityDisplay } from '../utils/entity-display';
+import { fileLink } from '../utils/file-link';
 import { specStoreName } from '../utils/spec-field-edit';
 import { validateTransferRow } from '../utils/fares-rules';
 import { GTFS_FIELD_SPECS, GTFS_TABLES } from '../types/gtfs';
@@ -502,9 +503,7 @@ export async function showTransfersModal(
   await showModal({
     title: t('transfers.title'),
     body: `
-      <p class="text-sm opacity-70 mb-3">${escapeHtml(NOTE)}
-        <a href="https://gtfs.org/documentation/schedule/reference/#transferstxt"
-           target="_blank" rel="noopener noreferrer" class="link">${t('fares.reference')}</a>.</p>
+      <p class="text-sm opacity-70 mb-3">${escapeHtml(NOTE)} ${fileLink(GTFS_TABLES.TRANSFERS)}</p>
       <div class="mb-4">
         <h4 class="text-sm font-semibold mb-1">${t('transfers.new')}</h4>
         <div id="transfers-new"></div>

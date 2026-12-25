@@ -20,7 +20,8 @@ import { deleteOp, insertOp } from '../feed/patch-build';
 import { renderInlineEntityFields } from '../utils/inline-editable-field';
 import { showOptionPickerModal } from './option-picker-modal';
 import { t, tHtml } from '../i18n/messages';
-import { diffBadge, diffDot } from '../utils/diff-field';
+import { diffBadge, diffDot, diffHeaderActions } from '../utils/diff-field';
+import { entityHeader } from '../utils/entity-header';
 import { diffRowKey, matchDiffKeys } from '../utils/diff-table';
 import { renderRemovedLinkRow } from '../utils/zone-diff';
 import {
@@ -87,13 +88,16 @@ export class LocationGroupViewController {
 
       return `
         <div class="p-4 space-y-4">
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-lg font-semibold">${escapeHtml(name)}</h2>
-              ${entity ? diffBadge(entity, { revert: { table: GROUPS_STORE, key: location_group_id } }) : ''}
-            </div>
-            <div class="badge badge-sm badge-outline mt-1">${t('view.locationGroup')}</div>
-          </div>
+          ${entityHeader({
+            titleHtml: escapeHtml(name),
+            kind: t('view.locationGroup'),
+            diffBadge: entity ? diffBadge(entity) : '',
+            diffActions: entity
+              ? diffHeaderActions(entity, {
+                  revert: { table: GROUPS_STORE, key: location_group_id },
+                })
+              : '',
+          })}
           <div class="card bg-base-100 shadow-lg">
             <div class="card-body p-4">
               <div class="max-w-md">${fieldsHtml}</div>

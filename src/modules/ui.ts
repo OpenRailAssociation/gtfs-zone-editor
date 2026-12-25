@@ -64,8 +64,8 @@ import {
 import { googleExtension } from 'gtfs-zone-web-common/gtfs/spec/extensions/google';
 import { t, tHtml } from '../i18n/messages';
 import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
-import { fileNameLink } from 'gtfs-zone-web-common/gtfs/field';
 import { onPageDiffChanged, pageDiffSummary } from './page-diff';
+import { diffFileName } from '../utils/diff-changes';
 import { diffDot } from '../utils/diff-field';
 import {
   fileDiffDot,
@@ -805,6 +805,16 @@ export class UIController {
             ?.addEventListener('click', () => {
               void this.navigateFiles();
             });
+          document
+            .getElementById('file-changed-only')
+            ?.addEventListener('change', (event) => {
+              if (this.shownFile) {
+                void this.navigateFiles(
+                  this.shownFile,
+                  (event.target as HTMLInputElement).checked
+                );
+              }
+            });
 
           if (initialFile) {
             void this.showFilesView(initialFile);
@@ -820,9 +830,19 @@ export class UIController {
     }
   }
 
-  /** Point the Files modal at a file, or at the list without one. */
-  private async navigateFiles(fileName?: string): Promise<void> {
-    await openModal({ type: 'files', ...(fileName && { table: fileName }) });
+  /**
+   * Point the Files modal at a file, on its changed rows only with `changed`,
+   * or at the list without one.
+   */
+  private async navigateFiles(
+    fileName?: string,
+    changed = false
+  ): Promise<void> {
+    await openModal({
+      type: 'files',
+      ...(fileName && { table: fileName }),
+      ...(changed && { changed: true }),
+    });
   }
 
   /**
@@ -834,7 +854,7 @@ export class UIController {
       this.showFileList();
       return;
     }
-    if (!(await this.isListedFile(fileName))) {
+    if (!(await this.listedFiles()).has(fileName)) {
       console.warn(
         `[UI] Files: ${fileName} is not in the list, showing the list`
       );
@@ -847,28 +867,34 @@ export class UIController {
       return;
     }
     if (this.shownFile === fileName) {
+      await this.editor!.syncChangedOnly();
       return;
     }
     await this.openFile(fileName);
   }
 
-  /** Whether the Files list shows the file, so a hash may name it. */
-  private async isListedFile(fileName: string): Promise<boolean> {
+  /**
+   * The files the Files list shows, the ones only the diff reference has
+   * included while diff mode is on. A hash or a link may name any of them.
+   */
+  async listedFiles(): Promise<ReadonlySet<string>> {
+    if (!this.feed?.isOpen) {
+      return new Set();
+    }
     const summary = pageDiffSummary();
-    if (summary && fileDiffKey(summary, fileName)) {
-      return true;
-    }
-    const files = await categorizeFiles(this.feed!);
-    if (overlayFileNames().includes(fileName)) {
-      const gen = this.feed!.feedGeneration;
-      const added =
-        this.addedExtensionFiles.gen === gen &&
-        this.addedExtensionFiles.files.has(fileName);
-      return added || files.extensions.includes(fileName);
-    }
-    return [...files.required, ...files.optional, ...files.additional].includes(
-      fileName
-    );
+    const files = await categorizeFiles(this.feed);
+    const added =
+      this.addedExtensionFiles.gen === this.feed.feedGeneration
+        ? this.addedExtensionFiles.files
+        : [];
+    return new Set<string>([
+      ...files.required,
+      ...files.optional,
+      ...files.extensions,
+      ...files.additional,
+      ...added,
+      ...Object.keys(summary ?? {}).map(diffFileName),
+    ]);
   }
 
   async updateFileList(): Promise<void> {
@@ -1182,13 +1208,6 @@ export class UIController {
       listView.classList.add('hidden');
       editorView.classList.remove('hidden');
 
-      // Update file name display
-      const currentFileNameEl = document.getElementById('current-file-name');
-      if (currentFileNameEl) {
-        currentFileNameEl.innerHTML = fileNameLink(fileName);
-      }
-
-      // Open file in editor
       await this.editor!.openFile(fileName);
     }
   }

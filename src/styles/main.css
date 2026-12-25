@@ -21,6 +21,27 @@
   }
 }
 
+/* A phone does not fit the navbar's buttons in one row: they wrap beside the
+   logo instead of running off the left edge. Outside of any layer, to win over
+   daisyUI's half-width navbar ends. */
+@media (max-width: 767px) {
+  .navbar-start {
+    width: auto;
+    flex-shrink: 0;
+  }
+
+  .navbar-end {
+    width: auto;
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  #navbar-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
 @layer components {
   /* CodeMirror overrides */
   .cm-editor {

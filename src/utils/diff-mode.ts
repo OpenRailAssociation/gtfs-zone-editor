@@ -1,5 +1,5 @@
 /**
- * Diff mode's pure pieces: its hash param, the summary totals, why a
+ * Diff mode's pure pieces: its hash params, the summary totals, why a
  * reference did not load, how the banner names and offers the reference, and
  * the order a new reference is built and recorded in. Kept free of the DOM so
  * they can be tested alone.
@@ -8,27 +8,45 @@
 import type { DiffCounts } from '../feed/feed-diff';
 import { MEMORY_MESSAGE, QUOTA_MESSAGE } from '../feed/quota';
 import { t } from '../i18n/messages';
+import { CHANGED_ROWS_PARAM } from './page-state-codec';
 
 /**
  * `diff=1` turns diff mode on. It sits in the feed half of the hash, beside
  * the page params, so every navigation keeps it.
  */
-export const DIFF_PARAM = 'diff';
+const DIFF_PARAM = 'diff';
 
 export function diffInParams(params: URLSearchParams): boolean {
   return params.get(DIFF_PARAM) === '1';
 }
 
-/** The feed params with `diff=1` set or removed, the others kept. */
-export function withDiffParam(
+/** `labels=1` names the changed elements on the map. */
+const LABELS_PARAM = 'labels';
+
+/** Whether the map labels are on: only ever beside `diff=1`. */
+export function labelsInParams(params: URLSearchParams): boolean {
+  return diffInParams(params) && params.get(LABELS_PARAM) === '1';
+}
+
+/**
+ * The params with `diff=1`, and `labels=1` beside it, set or removed, the
+ * others kept. With diff mode off, Files' "Only changed rows" goes too.
+ */
+export function withDiffParams(
   feedParams: Record<string, string>,
-  on: boolean
+  on: boolean,
+  labels: boolean
 ): Record<string, string> {
   const next = { ...feedParams };
+  delete next[DIFF_PARAM];
+  delete next[LABELS_PARAM];
   if (on) {
     next[DIFF_PARAM] = '1';
+    if (labels) {
+      next[LABELS_PARAM] = '1';
+    }
   } else {
-    delete next[DIFF_PARAM];
+    delete next[CHANGED_ROWS_PARAM];
   }
   return next;
 }

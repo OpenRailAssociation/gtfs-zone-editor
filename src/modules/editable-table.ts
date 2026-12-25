@@ -258,6 +258,8 @@ export interface EditableTableConfig {
    * left out without one.
    */
   diffRemovedFilter?: (refRow: Record<string, string>) => boolean;
+  /** In diff mode, whether to list only the rows that differ. */
+  changedOnly?: () => boolean;
 }
 
 interface EditableTableInstance {
@@ -1026,6 +1028,7 @@ export async function renderEditableTable(
     .join('');
 
   const groups = groupRows(config);
+  const changedOnly = pageDiffOn() && (config.changedOnly?.() ?? false);
   // A removed row whose group is still live shows as struck list members, not
   // as a ghost row of its own.
   const lists = listFields(config);
@@ -1087,6 +1090,9 @@ export async function renderEditableTable(
         );
       } else if (membersChanged) {
         rowDot = diffDot('changed', false);
+      }
+      if (changedOnly && rowDot === '') {
+        return '';
       }
       const cells = fields
         .map((field) => {
@@ -1156,9 +1162,11 @@ export async function renderEditableTable(
     .join('');
 
   const emptyHtml =
-    config.rows.length === 0 && config.emptyMessage
-      ? `<tr><td colspan="${fields.length + joinColumns.length + 1}" class="text-base-content/60 py-4">${config.emptyMessage}</td></tr>`
-      : '';
+    changedOnly && bodyHtml === '' && ghostHtml === ''
+      ? `<tr><td colspan="${fields.length + joinColumns.length + 1}" class="text-base-content/60 py-4">${escapeHtml(t('files.noChangedRows'))}</td></tr>`
+      : config.rows.length === 0 && config.emptyMessage
+        ? `<tr><td colspan="${fields.length + joinColumns.length + 1}" class="text-base-content/60 py-4">${config.emptyMessage}</td></tr>`
+        : '';
 
   // The trailing blank row is how rows are added: typing into any of its cells
   // starts a record, and it is written as soon as every required field is set.

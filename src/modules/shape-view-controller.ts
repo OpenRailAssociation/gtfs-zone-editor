@@ -6,10 +6,7 @@ import { gtfsName } from 'gtfs-zone-web-common/gtfs/field';
 import { GTFS_TABLES } from '../types/gtfs';
 import type { Shapes } from '../types/gtfs-entities';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
-import {
-  renderTrashIcon,
-  renderUploadIcon,
-} from 'gtfs-zone-web-common/ui/modal-utils';
+import { renderUploadIcon } from 'gtfs-zone-web-common/ui/modal-utils';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
 import type { EditorFeed } from '../feed/editor-feed';
@@ -52,7 +49,16 @@ import { formatDistance, formatLength, getUnits } from '../utils/units';
 import { getShapeTolerance } from '../utils/shape-tolerance';
 import { t, tHtml } from '../i18n/messages';
 import { entityDiff, loadDiff, pageDiffOn } from './page-diff';
-import { diffBadge, diffOldValueHtml } from '../utils/diff-field';
+import {
+  diffBadge,
+  diffHeaderActions,
+  diffOldValueHtml,
+} from '../utils/diff-field';
+import {
+  deleteButton,
+  entityHeader,
+  headerButton,
+} from '../utils/entity-header';
 import { shapeDiffStats, shapeLength } from '../utils/shape-diff';
 import type { DiffGroupEntity } from '../feed/feed-diff';
 
@@ -267,26 +273,25 @@ export class ShapeViewController {
 
     return `
       <div class="p-4 space-y-4 ${SHAPE_PAGE}" data-shape-id="${escapeHtml(shape_id)}" data-diff-slot>
-        <div class="flex items-start justify-between gap-2">
-          <div>
-            <div class="flex items-center gap-1">
-              <h2 class="text-lg font-semibold">${escapeHtml(shape_id)}</h2>
-              ${rowTitleIssueMarker(GTFS_TABLES.SHAPES, shape_id).marker}
-              ${diff ? diffBadge(diff, { revert: { table: 'shapes', key: shape_id }, remove: { table: 'shapes', id: shape_id } }) : ''}
-            </div>
-            <div class="badge badge-sm badge-outline mt-1">${t('view.shape')}</div>
-          </div>
-          <div class="flex gap-2">
-            <button type="button" class="btn btn-sm btn-outline ${GPX_BTN}">
-              ${renderUploadIcon()}
-              ${t('shapes.replaceGpx')}
-            </button>
-            <button type="button" class="btn btn-sm btn-error btn-outline ${DELETE_BTN}"
-              title="${escapeHtml(t('shapes.deleteShape'))}">
-              ${renderTrashIcon()}
-            </button>
-          </div>
-        </div>
+        ${entityHeader({
+          titleHtml: escapeHtml(shape_id),
+          markerHtml: rowTitleIssueMarker(GTFS_TABLES.SHAPES, shape_id).marker,
+          kind: t('view.shape'),
+          diffBadge: diff ? diffBadge(diff) : '',
+          tools: [
+            headerButton({
+              label: t('shapes.replaceGpx'),
+              icon: renderUploadIcon(),
+              hook: GPX_BTN,
+            }),
+          ],
+          diffActions: diff
+            ? diffHeaderActions(diff, {
+                revert: { table: 'shapes', key: shape_id },
+              })
+            : '',
+          remove: deleteButton(DELETE_BTN),
+        })}
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
             <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">

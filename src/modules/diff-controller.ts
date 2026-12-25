@@ -1,36 +1,35 @@
 /**
  * Diff mode: on or off, and the summary of what changed against the
- * reference feed (ADR 0001). Owns the map's Diff button, `diff=1` in the
+ * reference feed (ADR 0001). Owns the navbar's Diff button, `diff=1` in the
  * hash and the banner at the top of the sidebar. Turning it on opens the
  * reference in the feed worker, turning it off closes it; the map layers and
  * the Changes list follow through `onChange`. The banner's "Compare with..."
  * swaps the reference for another feed, "Back to the import" swaps it back.
- * Its "Labels" toggle names the changed elements on the map.
+ * Its "Labels" toggle (`labels=1`) names the changed elements on the map.
+ * Loading another feed turns diff mode off.
  */
 
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
-import {
-  formatCompactNumber,
-  formatNumber,
-} from 'gtfs-zone-web-common/i18n/fmt';
+import { setNavbarBadge } from 'gtfs-zone-web-common/ui/navbar-actions';
 import { LoadCancelledError } from 'gtfs-zone-web-common/gtfs/feed-download';
 import type { EditorFeed } from '../feed/editor-feed';
 import type { DiffCounts } from '../feed/feed-diff';
 import { buildReference } from '../feed/feed-loader';
 import { t } from '../i18n/messages';
-import { getDiffLabels, setDiffLabels } from '../utils/diff-labels-setting';
 import {
-  DIFF_PARAM,
   diffInParams,
   diffLoadError,
   diffTotals,
+  labelsInParams,
   referenceActions,
   referenceDisplayLabel,
   swapReference,
-  withDiffParam,
+  withDiffParams,
   type DiffTotals,
   type ReferenceChoice,
 } from '../utils/diff-mode';
+import { withoutChangedRows } from '../types/page-state';
+import { CHANGED_ROWS_PARAM } from '../utils/page-state-codec';
 import type { PageStateManager } from './page-state-manager';
 
 /**
@@ -59,11 +58,12 @@ export class DiffController {
   private refreshing = false;
   private refreshAgain = false;
   private listeners = new Set<(view: DiffView) => void>();
-  private showLabels = getDiffLabels();
+  private showLabels: boolean;
+  /** The feed diff mode was last in; null until one opens. */
+  private feedId: string | null = null;
   private labelListeners = new Set<(on: boolean) => void>();
   private button: HTMLButtonElement | null = null;
   private buttonWrap: HTMLElement | null = null;
-  private badge: HTMLElement | null = null;
   private banner: HTMLElement | null = null;
 
   constructor(
@@ -74,11 +74,15 @@ export class DiffController {
   ) {
     // Read before anything rewrites the hash, so a boot URL's `diff=1` is
     // kept through the restore.
-    this.desired = diffInParams(
-      new URLSearchParams(window.location.hash.slice(1))
-    );
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    this.desired = diffInParams(params);
+    this.showLabels = labelsInParams(params);
     this.pageStateManager.setFeedParams(
-      withDiffParam(this.pageStateManager.getFeedParams(), this.desired),
+      withDiffParams(
+        this.pageStateManager.getFeedParams(),
+        this.desired,
+        this.showLabels
+      ),
       false
     );
     if (this.desired) {
@@ -92,7 +96,6 @@ export class DiffController {
       'diff-btn'
     ) as HTMLButtonElement | null;
     this.buttonWrap = document.getElementById('diff-btn-wrap');
-    this.badge = document.getElementById('diff-badge');
     this.button?.addEventListener('click', () => void this.toggle());
 
     this.banner = document.createElement('div');
@@ -112,6 +115,17 @@ export class DiffController {
       this.openGeneration = null;
       this.summary = null;
       this.totals = null;
+      const previous = this.feedId;
+      this.feedId = this.feed.feedId;
+      if (this.desired && previous !== null && previous !== this.feedId) {
+        console.log('[DiffController] another feed loaded, turning diff off');
+        this.desired = false;
+        this.applyLabels(false);
+        this.writeHash();
+        // Nothing to close: the new worker has no reference open.
+        this.setStatus('off');
+        return;
+      }
       if (this.desired) {
         console.log('[DiffController] feed replaced, reopening the reference');
         this.setStatus('loading');
@@ -123,17 +137,21 @@ export class DiffController {
     // A hand-edited address bar; diff mode's own writes replace the entry
     // and fire no hashchange.
     window.addEventListener('hashchange', () => {
-      const wanted = diffInParams(
-        new URLSearchParams(window.location.hash.slice(1))
-      );
+      const params = new URLSearchParams(window.location.hash.slice(1));
+      const wanted = diffInParams(params);
+      const labels = labelsInParams(params);
       if (wanted !== this.desired) {
         console.log(
           `[DiffController] hash asks for diff ${wanted ? 'on' : 'off'}`
         );
-        void this.setEnabled(wanted);
+        void this.setEnabled(wanted, labels);
+      } else {
+        this.setLabels(labels);
+        this.writeHash();
       }
     });
 
+    this.writeHash();
     this.render();
     if (this.desired) {
       this.setStatus('loading');
@@ -178,11 +196,23 @@ export class DiffController {
   }
 
   setLabels(on: boolean): void {
-    if (on === this.showLabels) {
-      return;
+    if (this.applyLabels(on)) {
+      this.writeHash();
     }
+  }
+
+  /** Set the labels and tell the listeners; false when nothing changed. */
+  private applyLabels(on: boolean): boolean {
+    if (on === this.showLabels) {
+      return false;
+    }
+    console.log(`[DiffController] labels ${on ? 'on' : 'off'}`);
     this.showLabels = on;
-    setDiffLabels(on);
+    const toggle =
+      this.banner?.querySelector<HTMLInputElement>('[data-diff-labels]');
+    if (toggle) {
+      toggle.checked = on;
+    }
     for (const listener of this.labelListeners) {
       try {
         listener(on);
@@ -190,6 +220,7 @@ export class DiffController {
         console.error('[DiffController] labels listener threw:', err);
       }
     }
+    return true;
   }
 
   toggle(): Promise<void> {
@@ -198,12 +229,14 @@ export class DiffController {
 
   /**
    * Turn diff mode on or off. Resolves once the reference is open (or failed
-   * to open, with diff mode back off) or closed.
+   * to open, with diff mode back off) or closed. The map labels start as
+   * `labels` says, and are off with diff mode off.
    */
-  setEnabled(on: boolean): Promise<void> {
+  setEnabled(on: boolean, labels = false): Promise<void> {
     if (on !== this.desired) {
       console.log(`[DiffController] turning diff ${on ? 'on' : 'off'}`);
       this.desired = on;
+      this.applyLabels(on && labels);
       this.writeHash();
     }
     return this.reconcile();
@@ -370,6 +403,7 @@ export class DiffController {
   /** Back off after a failed open, saying why unless already said. */
   private fail(message: string | null): void {
     this.desired = false;
+    this.applyLabels(false);
     this.openGeneration = null;
     this.summary = null;
     this.totals = null;
@@ -439,24 +473,32 @@ export class DiffController {
 
   /**
    * Replaces the entry: diff mode is a view setting, not a navigation. Only
-   * the `diff` param is touched, since during boot the page state manager
+   * diff mode's own params are touched, since during boot the page state manager
    * does not yet hold the page the hash names.
    */
   private writeHash(): void {
     this.pageStateManager.setFeedParams(
-      withDiffParam(this.pageStateManager.getFeedParams(), this.desired),
+      withDiffParams(
+        this.pageStateManager.getFeedParams(),
+        this.desired,
+        this.showLabels
+      ),
       false
     );
+    if (!this.desired) {
+      this.pageStateManager.rewrite(withoutChangedRows);
+    }
     const params = new URLSearchParams(window.location.hash.slice(1));
-    if (diffInParams(params) === this.desired) {
+    if (
+      diffInParams(params) === this.desired &&
+      labelsInParams(params) === this.showLabels &&
+      (this.desired || !params.has(CHANGED_ROWS_PARAM))
+    ) {
       return;
     }
-    if (this.desired) {
-      params.set(DIFF_PARAM, '1');
-    } else {
-      params.delete(DIFF_PARAM);
-    }
-    const hash = params.toString();
+    const hash = new URLSearchParams(
+      withDiffParams(Object.fromEntries(params), this.desired, this.showLabels)
+    ).toString();
     window.history.replaceState(
       window.history.state,
       '',
@@ -479,18 +521,15 @@ export class DiffController {
     const on = this.status === 'on';
     this.button.disabled = session || this.status === 'loading';
     this.button.classList.toggle('btn-primary', on);
+    // A ghost button paints no background, primary or not.
+    this.button.classList.toggle('btn-ghost', !on);
     this.button.setAttribute('aria-pressed', String(on));
     if (this.buttonWrap) {
       this.buttonWrap.title = session
         ? t('diff.sessionDisabled')
         : t(on ? 'diff.buttonTitleOn' : 'diff.buttonTitle');
     }
-    if (this.badge) {
-      const count = on ? (this.totals?.total ?? 0) : 0;
-      this.badge.textContent = formatCompactNumber(count);
-      this.badge.title = formatNumber(count);
-      this.badge.classList.toggle('hidden', count === 0);
-    }
+    setNavbarBadge('diff-badge', on ? (this.totals?.total ?? 0) : 0);
   }
 
   private renderBanner(): void {
@@ -556,6 +595,7 @@ export class DiffController {
     const labelsToggle = document.createElement('input');
     labelsToggle.type = 'checkbox';
     labelsToggle.className = 'toggle toggle-xs';
+    labelsToggle.dataset.diffLabels = '';
     labelsToggle.checked = this.showLabels;
     labelsToggle.addEventListener('change', () =>
       this.setLabels(labelsToggle.checked)

@@ -308,7 +308,25 @@ refresh after an edit) and every feed swap clears it and fires
 mode is off. An edit clears it too, without a redraw, so the edit's own
 redraw already reads the updated entities. The HTML of the dot, the struck
 old value and the title badge is in `src/utils/diff-field.ts`.
-`tests/page-diff.test.ts` and `tests/diff-field.test.ts` hold this.
+Every entity page draws its title, badges and buttons through
+`entityHeader` (`src/utils/entity-header.ts`), which fixes their order and
+wraps at any panel width.
+`tests/page-diff.test.ts`, `tests/diff-field.test.ts` and
+`tests/entity-header.test.ts` hold this.
+
+**Changed rows.** Files' "Only changed rows" reads `diffRows(table, cursor,
+limit)` (`src/feed/diff-rows.ts`) instead of the table: the diff's entries
+with both sides, live rows first, then the removed ones. `limit` counts rows,
+so a page can end inside a trip or a shape, and the cursor (part, entry, row)
+holds only until the next edit. A diff change therefore reloads from the
+start, as many rows as were shown. Only rows with a stored live row enter
+the grid's editable `tableData`; removed rows, and a renamed service's
+calendar_dates entry, are drawn after them with no row index
+(`src/utils/changed-rows.ts`). While a cell has the focus the rows stay where
+they are and only their marks follow; they reload when it is gone. Pending
+edits name their row by index, so they are saved before the rows are replaced.
+Overlay files filter in their editable table. `tests/changed-rows.test.ts`
+holds this.
 
 **Cost.** Measured in Node on MBTA (126614 trips, 3.24 M stop_times rows,
 452737 shape points, 2000 frequencies added), on a busy machine, so times
@@ -383,6 +401,15 @@ database, including the next page load's version probe.
 
 The other half of the rule is never to be the blocker: the open connection
 carries a `blocking` handler that closes it when another tab needs an upgrade.
+
+## File name links
+
+A GTFS file name shown on its own (a title, an intro, a removed page) goes
+through `fileLink` in `src/utils/file-link.ts`: the name opens the file in
+Files over the current page, and an icon opens its GTFS reference section. A
+file the Files list does not show keeps the icon only. Names inside a button
+or a whole-row link, in a tooltip, a toast or a form stay plain.
+`tests/file-link.test.ts` holds this.
 
 ## Yielding on long jobs
 
