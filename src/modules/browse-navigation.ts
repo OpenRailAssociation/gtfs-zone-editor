@@ -46,6 +46,8 @@ export class BrowseNavigation {
     hoverTransfer: (
       edge: { from_stop_id: string; to_stop_id: string } | null
     ) => void;
+    startStopMove: (stop_id: string) => Promise<void>;
+    syncStopMove: () => void;
     clearHighlights: () => void;
     highlightRoute: (route_id: string) => void;
     fitToRoutes: (route_ids: string[]) => void;
@@ -85,6 +87,8 @@ export class BrowseNavigation {
       hoverTransfer: (
         edge: { from_stop_id: string; to_stop_id: string } | null
       ) => void;
+      startStopMove: (stop_id: string) => Promise<void>;
+      syncStopMove: () => void;
       clearHighlights: () => void;
       highlightRoute: (route_id: string) => void;
       fitToRoutes: (route_ids: string[]) => void;
@@ -178,6 +182,9 @@ export class BrowseNavigation {
         hoverTransfer: (
           edge: { from_stop_id: string; to_stop_id: string } | null
         ) => this.mapController.hoverTransfer(edge),
+        startStopMove: (stop_id: string) =>
+          this.mapController.startStopMove(stop_id),
+        syncStopMove: () => this.mapController.syncStopMove(),
         clearHighlights: () => this.mapController.clearHighlights(),
         focusOnAgency: (agency_id: string) =>
           this.highlightAgencyOnMap(agency_id),

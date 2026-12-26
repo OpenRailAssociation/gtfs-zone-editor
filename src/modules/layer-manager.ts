@@ -860,6 +860,14 @@ export class LayerManager {
     this._resolverDirty = true;
   }
 
+  /** Where the map draws a stop, its own coordinates or not. */
+  public stopPosition(stop_id: string): [number, number] | null {
+    return this.getCachedResolver(
+      this.rows('stops') as readonly Stops[],
+      this.rows('pathways') as readonly Pathways[]
+    )(stop_id);
+  }
+
   private getCachedResolver(
     stops: readonly Stops[],
     pathways: readonly Pathways[]

@@ -18,6 +18,7 @@ import {
   InteractionHandler,
   InteractionCallbacks,
 } from './interaction-handler';
+import { StopMove } from './stop-move';
 import { PageStateManager } from './page-state-manager';
 import type { EditorFeed, FeedEditEvent } from '../feed/editor-feed';
 import type { RouteRefsIndex } from '../feed/route-refs';
@@ -44,6 +45,7 @@ import {
   type PlacePayload,
 } from 'gtfs-zone-web-common/map/place-search';
 import { t } from '../i18n/messages';
+import { flushInlineEdits } from '../utils/inline-edit';
 import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
 
 // Map interaction modes
@@ -51,6 +53,7 @@ export enum MapMode {
   NAVIGATE = 'navigate',
   ADD_STOP = 'add_stop',
   ADD_PATHWAY = 'add_pathway',
+  MOVE_STOP = 'move_stop',
 }
 
 export type FocusedObject =
@@ -70,6 +73,7 @@ interface MapControllerCallbacks {
   onModeChange?: (mode: MapMode) => void;
   onEmptyClick?: () => void;
   onStationExpandChange?: () => void;
+  onStopMoveStart?: () => void;
 }
 
 /**
@@ -93,6 +97,7 @@ export class MapController {
   private diffLayers: DiffLayers | null = null;
   private interactionHandler: InteractionHandler | null = null;
   private basemapControl: BasemapControl | null = null;
+  private stopMove: StopMove | null = null;
 
   // Dependencies (injected)
   private feed: EditorFeed | null = null;
@@ -203,6 +208,13 @@ export class MapController {
     force: boolean
   ): void {
     const map = this.map!;
+    // While a stop is being moved the camera is its position.
+    if (this.isMovingStop()) {
+      if (!force) {
+        return;
+      }
+      this.stopMove?.end();
+    }
     let camera: ReturnType<MapLibreMap['cameraForBounds']>;
     let error: unknown = null;
     try {
@@ -236,6 +248,9 @@ export class MapController {
   }
 
   private autoFlyTo(options: FlyToOptions): void {
+    if (this.isMovingStop()) {
+      return;
+    }
     this.autoZoom.flyTo(this.map!, options);
   }
 
@@ -288,6 +303,10 @@ export class MapController {
 
   /** Redraw the layers an edit's tables and files feed. */
   private handleChange(e: FeedEditEvent): void {
+    const moving = this.stopMove?.stopId;
+    if (moving) {
+      this.stopMove?.followEdit(this.feed!.byKey('stops', moving));
+    }
     if (!this.routeRenderer || !this.layerManager) {
       return;
     }
@@ -361,6 +380,16 @@ export class MapController {
     this.routeRenderer = new RouteRenderer(this.map, this.feed);
     this.interactionHandler = new InteractionHandler(this.map, this.feed);
     this.basemapControl = new BasemapControl(this.map);
+    this.stopMove = new StopMove(this.map, {
+      onConfirm: (stop_id, coords) => {
+        void this.writeStopMove(stop_id, coords);
+      },
+      onEnd: () => {
+        if (this.getCurrentMode() === MapMode.MOVE_STOP) {
+          this.setMapMode(MapMode.NAVIGATE);
+        }
+      },
+    });
 
     // Let InteractionHandler read the expanded station id for contextual stop creation
     this.interactionHandler.setGetExpandedStationId(() =>
@@ -390,7 +419,6 @@ export class MapController {
       onZoneClick: this.handleZoneClick.bind(this),
       onPathwayCreated: this.handlePathwayCreated.bind(this),
       onModeChange: this.handleModeChange.bind(this),
-      onStopDragComplete: this.handleStopDragComplete.bind(this),
       onStopCreated: this.handleStopCreated.bind(this),
       onEmptyClick: () => {
         void this.handleEmptyClick();
@@ -488,6 +516,11 @@ export class MapController {
 
   public setPageStateManager(pageStateManager: PageStateManager): void {
     this.pageStateManager = pageStateManager;
+    pageStateManager.addNavigationHandler(({ to }) => {
+      if (to.type !== 'stop' || to.stop_id !== this.stopMove?.stopId) {
+        this.stopMove?.end();
+      }
+    });
   }
 
   /**
@@ -521,6 +554,7 @@ export class MapController {
    * starting a competing render.
    */
   public async updateMap(): Promise<void> {
+    this.stopMove?.end();
     const gen = this.feed?.feedGeneration ?? 0;
     if (this.mapUpdateInFlight?.gen === gen) {
       return this.mapUpdateInFlight.promise;
@@ -559,6 +593,7 @@ export class MapController {
     if (!this.map) {
       return;
     }
+    this.stopMove?.end();
     this.focusedObject = { type: 'none' };
     this.focusedShape = null;
     this.shapeSeq++;
@@ -891,6 +926,9 @@ export class MapController {
     obj: FocusedObject,
     keepVisible: string[] = []
   ): void {
+    if (obj.type !== 'stop' || obj.id !== this.stopMove?.stopId) {
+      this.stopMove?.end();
+    }
     const oldStation = this.deriveExpandedStation();
     const leavingShape = this.focusedObject.type === 'shape';
     this.focusedObject = obj;
@@ -1102,7 +1140,6 @@ export class MapController {
    * stops (visible and clickable at any zoom while selected).
    */
   public highlightRoute(route_id: string): void {
-    this.interactionHandler?.setHighlightedStop(null);
     this.layerManager?.clearHighlights();
 
     this.applyFocusedObject({ type: 'route', id: route_id });
@@ -1187,15 +1224,12 @@ export class MapController {
   }
 
   private drawStop(stop_id: string, fly = true): void {
-    this.interactionHandler?.setHighlightedStop(null);
     this.layerManager?.clearHighlights();
 
     // Computed before the filter is applied so the stops admitted by it and the
     // edges drawn below are the same set.
     const counterparts = this.transferCounterparts(stop_id);
     this.applyFocusedObject({ type: 'stop', id: stop_id }, counterparts);
-
-    this.interactionHandler?.setHighlightedStop(stop_id);
 
     // Transfers of this stop only. Cleared by layerManager.clearHighlights(),
     // which every other highlight* call runs first.
@@ -1230,7 +1264,6 @@ export class MapController {
    * rather than an on-map click.
    */
   public highlightPathway(pathway_id: string): void {
-    this.interactionHandler?.setHighlightedStop(null);
     this.layerManager?.clearHighlights();
     this.applySpotlight(null);
 
@@ -1244,7 +1277,6 @@ export class MapController {
    * highlightPathway: used when navigation originates off-map.
    */
   public highlightZone(location_id: string): void {
-    this.interactionHandler?.setHighlightedStop(null);
     this.layerManager?.clearHighlights();
     this.applySpotlight(null);
 
@@ -1259,7 +1291,6 @@ export class MapController {
    * route's color, its trips' stops revealed, and the camera fit to the line.
    */
   public highlightShape(shape_id: string): void {
-    this.interactionHandler?.setHighlightedStop(null);
     this.layerManager?.clearHighlights();
     this.applySpotlight(null);
     this.applyFocusedObject({ type: 'shape', id: shape_id });
@@ -1348,7 +1379,6 @@ export class MapController {
    * them. A group has no geometry of its own, so its stops are the highlight.
    */
   public highlightLocationGroup(location_group_id: string): void {
-    this.interactionHandler?.setHighlightedStop(null);
     this.layerManager?.clearHighlights();
     this.applySpotlight(null);
     this.applyFocusedObject({ type: 'none' });
@@ -1470,7 +1500,6 @@ export class MapController {
   }
 
   public clearHighlights(): void {
-    this.interactionHandler?.setHighlightedStop(null);
     this.layerManager?.clearHighlights();
     this.applySpotlight(null);
     this.applyFocusedObject({ type: 'none' });
@@ -1580,6 +1609,29 @@ export class MapController {
     this.interactionHandler?.toggleAddPathwayMode();
   }
 
+  /** Enter move mode for a stop: the map pans under it until confirmed. */
+  public async startStopMove(stop_id: string): Promise<void> {
+    // An open coordinate field would otherwise commit under the move.
+    await flushInlineEdits();
+    const stop = this.feed?.isOpen ? this.feed.byKey('stops', stop_id) : null;
+    if (!stop || !this.stopMove) {
+      console.warn(`[MapController] cannot move stop ${stop_id}`);
+      return;
+    }
+    this.setMapMode(MapMode.MOVE_STOP);
+    this.callbacks.onStopMoveStart?.();
+    this.stopMove.start(stop, this.layerManager?.stopPosition(stop_id) ?? null);
+  }
+
+  public isMovingStop(): boolean {
+    return !!this.stopMove?.stopId;
+  }
+
+  /** Bring a stop page just rendered in line with the move mode. */
+  public syncStopMove(): void {
+    this.stopMove?.syncPanel();
+  }
+
   // ========================================
   // UI INTEGRATION METHODS
   // ========================================
@@ -1671,6 +1723,9 @@ export class MapController {
    */
   private handleModeChange(mode: MapMode): void {
     console.log('Map mode changed to:', mode);
+    if (mode !== MapMode.MOVE_STOP) {
+      this.stopMove?.end();
+    }
 
     if (this.callbacks.onModeChange) {
       this.callbacks.onModeChange(mode);
@@ -1716,50 +1771,28 @@ export class MapController {
     this.callbacks.onZoneSelect?.(location_id);
   }
 
-  /**
-   * Handle stop drag completion
-   */
-  private async handleStopDragComplete(
+  /** Write a confirmed move as one patch. The edit listener redraws. */
+  private async writeStopMove(
     stop_id: string,
-    lat: number,
-    lng: number
+    coords: { stop_lat: string; stop_lon: string }
   ): Promise<void> {
-    console.log(`Stop ${stop_id} dragged to: ${lat}, ${lng}`);
-
     try {
-      if (isNaN(lat) || isNaN(lng)) {
-        throw new Error(
-          t('coords.invalid', { lat: String(lat), lng: String(lng) })
-        );
-      }
-      if (lat < -90 || lat > 90) {
-        throw new Error(t('coords.lat', { lat: String(lat) }));
-      }
-      if (lng < -180 || lng > 180) {
-        throw new Error(t('coords.lng', { lng: String(lng) }));
-      }
       const stop = this.feed?.byKey('stops', stop_id);
       if (!stop) {
         throw new Error(`Stop ${stop_id} not found`);
       }
-      // The edit listener redraws the stops and pathways.
-      await this.feed!.apply([
-        updateOp('stops', stop, {
-          stop_lat: lat.toString(),
-          stop_lon: lng.toString(),
-        }),
-      ]);
-      console.log(`Updated coordinates for stop ${stop_id}`);
+      await this.feed!.apply([updateOp('stops', stop, coords)]);
+      console.log(
+        `[MapController] stop ${stop_id} moved to ${coords.stop_lat}, ${coords.stop_lon}`
+      );
     } catch (error) {
-      console.error(`Failed to update coordinates for stop ${stop_id}:`, error);
-
-      // Show error notification
-      const errorMessage =
-        error instanceof Error ? error.message : t('db.unknownError');
-      notify.error(t('map.coordsFailed', { message: errorMessage }));
-
-      // Refresh map to revert visual changes
-      await this.updateMap();
+      console.error(`[MapController] moving stop ${stop_id} failed:`, error);
+      notify.error(
+        t('map.coordsFailed', {
+          message:
+            error instanceof Error ? error.message : t('db.unknownError'),
+        })
+      );
     }
   }
 
@@ -1865,6 +1898,7 @@ export class MapController {
     }
 
     // Destroy modules
+    this.stopMove?.end();
     this.routeRenderer?.destroy();
     this.interactionHandler?.destroy();
     this.basemapControl?.destroy();
@@ -1881,6 +1915,7 @@ export class MapController {
     this.layerManager = null;
     this.interactionHandler = null;
     this.basemapControl = null;
+    this.stopMove = null;
     this.feed = null;
     this.pageStateManager = null;
     this.callbacks = {};

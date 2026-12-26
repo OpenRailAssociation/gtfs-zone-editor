@@ -14,7 +14,7 @@ references explicitly.
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Feed       | `src/feed/`: `editor-feed.ts` (main-thread client), `feed-worker-api.ts` (store worker, patch log), `feed-loader.ts`, `patch-build.ts`, `patch-apply.ts`, `route-refs.ts` |
 | Data       | `gtfs-validator.ts`, `zone-store.ts`                                                                                                                                      |
-| Map        | `map-controller.ts`, `route-renderer.ts`, `layer-manager.ts`, `interaction-handler.ts`                                                                                    |
+| Map        | `map-controller.ts`, `route-renderer.ts`, `layer-manager.ts`, `interaction-handler.ts`, `stop-move.ts`                                                                    |
 | Editor     | `editor.ts` (Files table viewer, Clusterize grid), `ui.ts` (file list / editor / preview state machine), `history-controller.ts` (Changes panel UI)                       |
 | Navigation | `page-state-manager.ts`, `breadcrumbs.ts`, `objects-navigation.ts`, `page-content-renderer.ts`                                                                            |
 | Views      | `schedule-controller.ts`, `service-days-controller.ts`, `stop-view-controller.ts`, `timetable-*.ts`                                                                       |

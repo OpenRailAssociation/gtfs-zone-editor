@@ -529,6 +529,10 @@ async function pickFromModal(options: InlineMenuOptions): Promise<void> {
   }
 }
 
+export function hasInlineMenu(): boolean {
+  return document.querySelector(`.${MENU_CLASS}`) !== null;
+}
+
 /**
  * Open a small menu of fixed options anchored under a span.
  *

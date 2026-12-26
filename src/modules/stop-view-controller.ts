@@ -29,6 +29,7 @@ import {
   renderStopReference,
   STOP_REF_ROW,
 } from '../utils/entity-references';
+import { hasValidCoords } from 'gtfs-zone-web-common/gtfs/stop-coords';
 import { collectDescendantStops } from '../utils/stop-hierarchy';
 import type { ListBoxSlots } from './list-box-slots';
 import { renderStopAreasField } from '../utils/stop-areas-field';
@@ -73,6 +74,11 @@ const TRANSFERS_INSTANCE = 'stop-transfers';
 /** Trip-to-trip transfer types: they name trips, not stops. */
 const LINKED_TRIP_TYPES = new Set([4, 5]);
 
+/** Four arrows from a centre, for moving a stop on the map. */
+function renderMoveIcon(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" /></svg>`;
+}
+
 function locationTypeOf(stop: { location_type?: string | number }): number {
   return parseInt(String(stop.location_type ?? '0'), 10) || 0;
 }
@@ -105,6 +111,10 @@ export interface StopViewDependencies {
   ) => void;
   onPathwayClick?: (pathway_id: string) => void;
   onDeleteStop: (stop_id: string) => Promise<void>;
+  /** Enter the map's move mode for a stop. */
+  onMoveStop: (stop_id: string) => Promise<void>;
+  /** Show a move in progress on the page just rendered. */
+  syncStopMove: () => void;
   /** A transfer was added or removed: re-render the page. */
   onTransfersChanged?: () => void;
   listBoxes: ListBoxSlots;
@@ -250,7 +260,10 @@ export class StopViewController {
     const fieldsHtml = await renderInlineEntityFields(
       GTFS_TABLES.STOPS,
       stop as Record<string, string | number | undefined>,
-      this.currentStopId ?? ''
+      this.currentStopId ?? '',
+      [],
+      undefined,
+      { stop_lon: this.renderMoveControl(stop) }
     );
     // Area membership lives in stop_areas.txt, not on the stop, and a platform
     // may inherit it from its station, so it is not an ordinary property row.
@@ -287,6 +300,16 @@ export class StopViewController {
         </div>
       </div>
     `;
+  }
+
+  /** The move button, with the live position beside it during a move. */
+  private renderMoveControl(stop: Stops): string {
+    const label = hasValidCoords(stop) ? t('map.moveStop') : t('map.placeStop');
+    return `
+      <div class="flex flex-wrap items-center gap-2">
+        <span title="${t('map.moveHint')}"><button type="button" class="btn btn-sm btn-outline" data-move-stop>${renderMoveIcon()}${label}</button></span>
+        <span class="text-xs tabular-nums opacity-70" data-move-readout></span>
+      </div>`;
   }
 
   private renderTimetablesSection(
@@ -833,6 +856,7 @@ export class StopViewController {
   }
 
   addEventListeners(container: HTMLElement): void {
+    this.dependencies.syncStopMove();
     // Delete stop button, use event delegation so clicks on the SVG child
     // element are caught correctly. Use an AbortController to prevent the
     // listener from accumulating across re-renders of the same container.
@@ -850,6 +874,13 @@ export class StopViewController {
           console.log('[StopViewController] stop_id from button:', stop_id);
           if (stop_id) {
             await this.dependencies.onDeleteStop(stop_id);
+          }
+          return;
+        }
+
+        if ((e.target as Element).closest('[data-move-stop]')) {
+          if (this.currentStopId) {
+            await this.dependencies.onMoveStop(this.currentStopId);
           }
           return;
         }

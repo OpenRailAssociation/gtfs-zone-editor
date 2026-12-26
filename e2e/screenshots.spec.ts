@@ -30,7 +30,7 @@ const RED_TIMETABLE = `route=Red&modal=timetable&modal_route=Red&modal_service=$
 // Route 10 of the synthetic feed: a trip every 10 minutes
 const LINE_TIMETABLE =
   'route=10&modal=timetable&modal_route=10&modal_service=weekday&modal_direction=0';
-// A route 1 stop on Mass Ave, clear of other stops for the drag step.
+// A route 1 stop on Mass Ave, clear of other stops for the move step.
 const BUS_STOP = { id: '72', lngLat: [-71.103074, 42.364915] as [number, number] };
 
 /** The visible modal box. */
@@ -118,11 +118,14 @@ test.describe('demo feed', () => {
     await page.keyboard.press('Escape');
     await go(page, `stop=${BUS_STOP.id}`);
     await jumpTo(page, BUS_STOP.lngLat, 17.5);
+    await page.locator('[data-move-stop]').click();
+    await page.waitForTimeout(800);
     const from = await projectToPage(page, BUS_STOP.lngLat);
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    await page.mouse.move(from.x + 30, from.y + 20, { steps: 8 });
+    await page.mouse.move(from.x - 30, from.y - 20, { steps: 8 });
     await page.mouse.up();
+    await page.locator('[data-move="confirm"]').click();
     await page.waitForTimeout(800);
     await clearToasts(page);
     await page.click('#history-btn');

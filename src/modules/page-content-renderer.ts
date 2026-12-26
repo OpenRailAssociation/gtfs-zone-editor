@@ -192,6 +192,8 @@ export interface ContentRendererDependencies {
     hoverTransfer: (
       edge: { from_stop_id: string; to_stop_id: string } | null
     ) => void;
+    startStopMove: (stop_id: string) => Promise<void>;
+    syncStopMove: () => void;
     clearHighlights: () => void;
     focusOnAgency: (agency_id: string) => void;
     refreshStops: () => void;
@@ -247,6 +249,9 @@ export class PageContentRenderer {
       onTransferHover: (edge) => dependencies.mapController.hoverTransfer(edge),
       onPathwayClick: dependencies.onPathwayClick,
       onDeleteStop: (stop_id) => this.handleDeleteStop(stop_id),
+      onMoveStop: (stop_id) =>
+        dependencies.mapController.startStopMove(stop_id),
+      syncStopMove: () => dependencies.mapController.syncStopMove(),
       onTransfersChanged: () => dependencies.onEntityCreated?.(),
       listBoxes: this.listBoxes,
     };
