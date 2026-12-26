@@ -33,6 +33,7 @@ import {
   mountLazyList,
   type LazyList,
 } from 'gtfs-zone-web-common/ui/lazy-list';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 export type TransfersModalDeps = EditableTableDeps;
 
@@ -514,7 +515,7 @@ export async function showTransfersModal(
         <span id="transfers-total" class="text-sm opacity-60"></span>
       </div>
       <div class="scroll-rows"><div id="transfers-groups">${renderModalLoading()}</div></div>`,
-    boxClassName: 'max-w-6xl',
+    boxClassName: FULL_SCREEN_MODAL_BOX,
     escapeAction: 0,
     actions: [{ label: t('common.close'), onClick: () => {} }],
     onMount,

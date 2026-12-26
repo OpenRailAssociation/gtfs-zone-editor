@@ -13,6 +13,7 @@ import { getStopDisplay, renderOptionLabel } from '../utils/entity-display';
 import { specStoreName } from '../utils/spec-field-edit';
 import { GTFS_TABLES } from '../types/gtfs';
 import { t, tHtml } from '../i18n/messages';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 const INSTANCE_ID = 'levels';
 const STOPS_STORE = specStoreName(GTFS_TABLES.STOPS);
@@ -131,6 +132,7 @@ export class LevelsController {
     await showModal({
       title: t('levels.title'),
       body: `<div id="levels-panel"></div>`,
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       escapeAction: 0,
       actions: [{ label: t('common.close'), onClick: () => {} }],
       onMount: () => void refresh(),

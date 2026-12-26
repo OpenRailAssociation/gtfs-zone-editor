@@ -48,16 +48,6 @@ export const NAVBAR_ACTIONS: NavbarAction[] = [
     icon: renderStorageIcon(),
   },
   {
-    // `DiffController` sets its state, tooltip and badge.
-    kind: 'icon',
-    id: 'diff-btn',
-    label: t('diff.button'),
-    icon: renderDiffIcon(),
-    badgeId: 'diff-badge',
-    badgeClass: 'badge-warning',
-    tooltipId: 'diff-btn-wrap',
-  },
-  {
     kind: 'icon',
     id: 'timetable-btn',
     label: t('nav.timetables'),
@@ -135,6 +125,16 @@ export const NAVBAR_ACTIONS: NavbarAction[] = [
     label: t('nav.files'),
     icon: renderNavIcon('files'),
     desktopOnly: true,
+  },
+  {
+    // `DiffController` sets its state, tooltip and badge.
+    kind: 'icon',
+    id: 'diff-btn',
+    label: t('diff.button'),
+    icon: renderDiffIcon(),
+    badgeId: 'diff-badge',
+    badgeClass: 'badge-warning',
+    tooltipId: 'diff-btn-wrap',
   },
   {
     kind: 'toggle',
