@@ -58,6 +58,7 @@ import {
   removedFeatures,
 } from './page-diff';
 import { getPageStateManager } from './page-state-manager';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 export interface OnDemandModalDeps extends EditableTableDeps {
   /** Opens a zone's browse page. The modal closes first. */
@@ -443,6 +444,7 @@ export async function showOnDemandModal(
   try {
     await showSidebarModal({
       title: t('flex.title'),
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       intro: intro(),
       groupOrder: GROUP_ORDER,
       groupLabel: (group) => t(`flex.group.${group as OnDemandGroup}`),

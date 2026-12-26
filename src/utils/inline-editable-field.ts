@@ -657,6 +657,7 @@ function openPlainEditor(
     sizeClass: 'input-sm',
     className: 'w-full',
     placeholder: span.dataset.placeholder,
+    submitsDialog: span.dataset.draft !== undefined,
     onCommit: (value) => {
       const stored = type ? convertValueToGTFS(value, type) : value;
       return commit(span, spec, stored);

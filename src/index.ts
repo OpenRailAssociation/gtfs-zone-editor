@@ -125,6 +125,7 @@ import { batch, deleteOp, insertOp, updateOp } from './feed/patch-build';
 import { checkStoredFormat, resetFeedStorage } from './feed/feed-boot';
 import { RouteRefsIndex } from './feed/route-refs';
 import { deleteDatabaseWithTimeout } from './utils/idb-request';
+import { FULL_SCREEN_MODAL_BOX } from './utils/modal-box';
 
 // Reference anchors resolve against the schedule reference, and the three
 // diagrams it embeds are bundled here.
@@ -555,9 +556,13 @@ export class GTFSEditor {
         version: __APP_VERSION__,
         shortcuts: describeShortcuts(this.shortcutCommands),
       });
-      document
-        .getElementById('help-btn')
-        ?.addEventListener('click', () => void showHelpModal());
+      document.getElementById('help-btn')?.addEventListener(
+        'click',
+        () =>
+          void showHelpModal(undefined, {
+            boxClassName: FULL_SCREEN_MODAL_BOX,
+          })
+      );
 
       this.themeController.onThemeChange(() =>
         this.mapController.refreshAccentColor()
@@ -571,7 +576,7 @@ export class GTFSEditor {
           body: '<div id="changes-panel"></div>',
           actions: [{ label: t('common.close'), onClick: () => {} }],
           escapeAction: 0,
-          boxClassName: 'max-w-2xl w-11/12 h-[80vh]',
+          boxClassName: FULL_SCREEN_MODAL_BOX,
           onMount: () => {
             this.historyController
               .render()

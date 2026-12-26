@@ -16,6 +16,7 @@ import { fileLink } from '../utils/file-link';
 import { specStoreName } from '../utils/spec-field-edit';
 import { GTFS_TABLES } from '../types/gtfs';
 import { t, tHtml } from '../i18n/messages';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 export type AttributionsModalDeps = EditableTableDeps;
 
@@ -99,7 +100,7 @@ export async function showAttributionsModal(
     body: `
       <p class="text-sm opacity-70 mb-3">${NOTE} ${fileLink(GTFS_TABLES.ATTRIBUTIONS)}</p>
       <div id="attributions-panel"></div>`,
-    boxClassName: 'max-w-6xl',
+    boxClassName: FULL_SCREEN_MODAL_BOX,
     escapeAction: 0,
     actions: [{ label: t('common.close'), onClick: () => {} }],
     onMount: () => void refresh(),

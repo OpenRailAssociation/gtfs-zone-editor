@@ -37,6 +37,7 @@ import {
   mountLazyList,
   type LazyList,
 } from 'gtfs-zone-web-common/ui/lazy-list';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 export interface TimetableBrowserDeps {
   feed: EditorFeed;
@@ -430,7 +431,7 @@ export async function showTimetableBrowserModal(
     body: `<div id="timetable-browser" class="space-y-6">${renderModalLoading()}</div>`,
     actions: [{ label: t('common.close'), onClick: () => {} }],
     escapeAction: 0,
-    boxClassName: 'max-w-6xl',
+    boxClassName: FULL_SCREEN_MODAL_BOX,
     onMount: () => {
       const root = document.getElementById('timetable-browser');
       if (!root) {

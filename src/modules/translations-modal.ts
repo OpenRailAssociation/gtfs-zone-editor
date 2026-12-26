@@ -71,6 +71,7 @@ import {
 } from './page-diff';
 import { translationRecordFields } from '../utils/translation-targets';
 import { t, tHtml } from '../i18n/messages';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 export type TranslationsModalDeps = EditableTableDeps;
 
@@ -850,7 +851,7 @@ export async function showTranslationsModal(
       refreshRef,
       onSelect: tabs.onSelect,
       selectRef: tabs.selectRef,
-      boxClassName: 'max-w-7xl w-11/12',
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       entries: [
         ...entries.map((entry) => ({
           id: entry.id,

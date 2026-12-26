@@ -74,6 +74,7 @@ import {
 } from '../utils/files-diff';
 import { isDiffFile } from '../feed/diff-files';
 import { urlHost, type ReferenceChoice } from '../utils/diff-mode';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 /** Row count of a table file, or line count of a non-spec entry. */
 interface FileCounts {
@@ -504,6 +505,7 @@ export class UIController {
     const result = await showLoadModal(
       initialUrl ? null : this.currentSelection,
       {
+        boxClassName: FULL_SCREEN_MODAL_BOX,
         realtime: false,
         library: await this.feedLibrary((id) => {
           openDeleted ||= id === openId;
@@ -560,7 +562,11 @@ export class UIController {
               sourceModified: s.sourceModified ?? undefined,
             })),
           };
-    const result = await showLoadModal(null, { realtime: false, library });
+    const result = await showLoadModal(null, {
+      boxClassName: FULL_SCREEN_MODAL_BOX,
+      realtime: false,
+      library,
+    });
 
     if (!result) {
       return null;
@@ -648,6 +654,7 @@ export class UIController {
     const deleted = new Set<string>();
     let emptyChosen = false;
     const result = await showLoadModal(null, {
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       realtime: false,
       library: await this.feedLibrary((id) => deleted.add(id)),
       linkedWith: linkedUrl ? UIController.linkedOffer(linkedUrl) : undefined,

@@ -58,6 +58,7 @@ import type { DiffEntry } from '../feed/feed-diff';
 import { diffDot } from '../utils/diff-field';
 import { diffEntries, onPageDiffChanged } from './page-diff';
 import { getPageStateManager, pageStateHref } from './page-state-manager';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 /** "Within 1 m of the original line." for a slider stop. */
 function toleranceSentence(toleranceMetres: number): string {
@@ -1077,7 +1078,7 @@ export class ShapesManager {
       title: t('shapes.title'),
       body: `<div id="shapes-panel">${renderModalLoading()}</div>`,
       escapeAction: 0,
-      boxClassName: 'max-w-7xl w-11/12',
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       actions: [{ label: t('common.close'), onClick: () => {} }],
       onMount: (close) => {
         const panel = document.getElementById('shapes-panel');

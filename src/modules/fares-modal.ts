@@ -55,6 +55,7 @@ import {
   type JoinRowDiff,
   type MemberDiff,
 } from '../utils/diff-members';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 export type FaresModalDeps = EditableTableDeps;
 
@@ -654,6 +655,7 @@ export async function showFaresModal(
   try {
     await showSidebarModal({
       title: t('fares.title'),
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       intro: intro(),
       groupOrder: GROUP_ORDER,
       groupLabel: (group) => t(`fares.group.${group as FaresGroup}`),
