@@ -433,16 +433,13 @@ export async function renderInlineEditableField(
  * `routes.network_id`, which is written from the canonical networks tables.
  *
  * `draftId` renders every field in draft mode, committing into that draft.
- *
- * `after` is HTML to put below a field, by field name.
  */
 export async function renderInlineEntityFields(
   tableName: string,
   record: Record<string, string | number | undefined>,
   recordId: string,
   exclude: string[] = [],
-  draftId?: string,
-  after: Readonly<Record<string, string>> = {}
+  draftId?: string
 ): Promise<string> {
   const schema = GTFSSchemas[tableName as keyof typeof GTFSSchemas] as
     z.ZodObject<z.ZodRawShape> | undefined;
@@ -464,9 +461,7 @@ export async function renderInlineEntityFields(
 
   const fieldsHtml: string[] = [];
   for (const config of configs) {
-    fieldsHtml.push(
-      (await renderInlineEditableField(config)) + (after[config.field] ?? '')
-    );
+    fieldsHtml.push(await renderInlineEditableField(config));
   }
 
   // Columns this record carries that the spec does not describe. They edit as
