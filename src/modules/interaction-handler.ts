@@ -22,7 +22,17 @@ import { GTFS_TABLES } from '../types/gtfs';
 import { fieldLabel, gtfsField } from 'gtfs-zone-web-common/gtfs/field';
 import { t, tHtml } from '../i18n/messages';
 import type { DiffFeatureProps } from '../feed/diff-geometry';
-import { DIFF_CLICK_LAYERS, readDiffProps } from '../utils/diff-map-style';
+import {
+  DIFF_CLICK_LAYERS,
+  DIFF_LINES_CLICK_LAYER,
+  readDiffProps,
+} from '../utils/diff-map-style';
+import {
+  chooseTarget,
+  clickTargetsAt,
+  type ClickTarget,
+} from './map-click-chooser';
+import { STATION_STACKS_LAYER } from 'gtfs-zone-web-common/map/station-internals';
 
 /** The marker shown while the New stop modal is open. */
 const PENDING_STOP_SOURCE = 'pending-stop';
@@ -181,6 +191,7 @@ export class InteractionHandler {
     for (const layer of [
       'routes-clickarea',
       'routes-label',
+      STATION_STACKS_LAYER,
       ...DIFF_CLICK_LAYERS,
     ]) {
       this.map.on('mouseenter', layer, () => {
@@ -262,45 +273,14 @@ export class InteractionHandler {
    * Handle navigation mode clicks (stops, pathways, and routes)
    */
   private handleNavigationClick(e: MapMouseEvent): void {
-    for (const layer of DIFF_CLICK_LAYERS) {
-      const hit = this.queryFeaturesOnLayers(e.point, [layer])[0];
-      const props = readDiffProps(hit?.properties);
-      if (props && this.callbacks.onDiffFeatureClick) {
-        this.callbacks.onDiffFeatureClick(props);
-        return;
-      }
+    // Stops come first and then pathways, but a changed line drawn over both
+    // is on top of them.
+    const targets = clickTargetsAt(this.map, e.point);
+    if (targets.length > 0) {
+      void this.chooseAndOpen(targets);
+      return;
     }
-
-    // Query features at click point, prioritizing stops over pathways over routes
-    const stopFeatures = this.queryFeaturesOnLayers(e.point, [
-      'stops-clickarea',
-    ]);
-
-    if (stopFeatures.length > 0) {
-      // Handle stop click - this takes priority over everything
-      const stopFeature = stopFeatures[0];
-      const stop_id = stopFeature.properties?.stop_id;
-
-      if (stop_id && this.callbacks.onStopClick) {
-        console.log('clicked on stop', stop_id);
-        this.callbacks.onStopClick(stop_id);
-      }
-      return; // Exit early to prevent route clicks
-    }
-
-    // Check for pathway features (drawn zoomed into a station, or expanded)
-    // The clickarea is 16px wide and fully covers the drawn lines, so it is
-    // the sole hit-test layer for pathways.
-    const pathwayFeatures = this.queryFeaturesOnLayers(e.point, [
-      'pathways-clickarea',
-    ]);
-
-    if (pathwayFeatures.length > 0) {
-      const pathway_id = pathwayFeatures[0].properties?.pathway_id;
-      if (pathway_id && this.callbacks.onPathwayClick) {
-        console.log('clicked on pathway', pathway_id);
-        this.callbacks.onPathwayClick(pathway_id);
-      }
+    if (this.openDiffFeatureAt(e.point, DIFF_LINES_CLICK_LAYER)) {
       return;
     }
 
@@ -342,6 +322,31 @@ export class InteractionHandler {
 
     // No features found at click point
     this.callbacks.onEmptyClick?.();
+  }
+
+  private openDiffFeatureAt(point: Point, layer: string): boolean {
+    const [hit] = this.queryFeaturesOnLayers(point, [layer]);
+    const props = readDiffProps(hit?.properties);
+    if (!props || !this.callbacks.onDiffFeatureClick) {
+      return false;
+    }
+    this.callbacks.onDiffFeatureClick(props);
+    return true;
+  }
+
+  /** Do what a click on one of `targets` does; the user picks from several. */
+  private async chooseAndOpen(targets: ClickTarget[]): Promise<void> {
+    const target = await chooseTarget(this.map, this.feed, targets);
+    if (!target) {
+      return;
+    }
+    if (target.removed) {
+      this.callbacks.onDiffFeatureClick?.(target.removed);
+    } else if (target.table === 'stops') {
+      this.callbacks.onStopClick?.(target.key);
+    } else {
+      this.callbacks.onPathwayClick?.(target.key);
+    }
   }
 
   /**
@@ -442,16 +447,18 @@ export class InteractionHandler {
    * Handle add pathway mode clicks (two-click: from_stop -> to_stop -> modal)
    */
   private async handleAddPathwayClick(e: MapMouseEvent): Promise<void> {
-    const stopFeatures = this.queryFeaturesOnLayers(e.point, [
-      'stops-clickarea',
-    ]);
-
-    if (stopFeatures.length === 0) {
-      return;
-    }
-
-    const stop_id = stopFeatures[0].properties?.stop_id as string;
-    if (!stop_id) {
+    const endpoints = clickTargetsAt(this.map, e.point).filter(
+      ({ table, key, removed }) =>
+        table === 'stops' &&
+        !removed &&
+        this.feed.byKey('stops', key)?.location_type !== '1'
+    );
+    const stop_id =
+      endpoints.length > 0
+        ? (await chooseTarget(this.map, this.feed, endpoints))?.key
+        : (this.queryFeaturesOnLayers(e.point, ['stops-clickarea'])[0]
+            ?.properties?.stop_id as string | undefined);
+    if (!stop_id || this.currentMode !== MapMode.ADD_PATHWAY) {
       return;
     }
 
@@ -493,7 +500,7 @@ export class InteractionHandler {
     }
 
     const pathways = this.feed.table('pathways');
-    const endpoints = `
+    const intro = `
       <div>
         <div class="label">${fieldLabel(gtfsField(GTFS_TABLES.PATHWAYS, 'from_stop_id'), { label: t('map.fromStop') })}</div>
         <div class="font-mono text-sm bg-base-200 px-3 py-2 rounded">${fromStopId}</div>
@@ -507,7 +514,7 @@ export class InteractionHandler {
     void promptNewEntity({
       title: t('map.newPathway'),
       createLabel: t('map.createPathway'),
-      intro: endpoints,
+      intro,
       id: {
         table: 'pathways',
         suggested: firstFreeId(

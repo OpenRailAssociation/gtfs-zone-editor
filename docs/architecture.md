@@ -469,6 +469,16 @@ to `trips` or `stop_times` that changes which routes stop where
 (`RouteRefsIndex.onServiceChange`). A retimed trip indexes nothing.
 `tests/map-stops.test.ts` holds this.
 
+## Clicks on the map
+
+A click opens one object, unless several share its spot: a station's number
+badge (its stops and the pathways inside it), a merged pathway line (its
+rows), or stops drawn within 2 px of each other at the present zoom.
+`src/modules/map-click-chooser.ts` then opens the option picker over them, and
+a pick takes the same path as a click on that object. In add-pathway mode the
+list has the stops that can be an endpoint. `tests/map-click-chooser.test.ts`
+holds this.
+
 ## Units
 
 Metric is the default; the navbar `units-toggle` switches to imperial and
