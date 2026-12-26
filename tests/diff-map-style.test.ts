@@ -1,6 +1,7 @@
 /**
- * Diff map layers: each state paints in its own colour and a formatting-only
- * change is fainter than a real one; every feature lands in exactly one of
+ * Diff map layers: each state paints in its own colour, in a casing that stands
+ * out from every basemap, and has its own sign; a stop is its own mark; a
+ * formatting-only change is thin and hollow; every feature lands in exactly one of
  * the old, current and move layers, with a changed element's reference
  * geometry in the old one and a removed element's in the current one; a
  * click opens the live page of an added or changed stop, shape, trip, pathway or zone from
@@ -19,33 +20,48 @@ import {
   type DiffFeatureProps,
   type DiffGeometry,
 } from '../src/feed/diff-geometry';
+import { STOP_KIND } from 'gtfs-zone-web-common/gtfs/stop-markers';
+import {
+  contrastRatio,
+  MARK_CONTRAST,
+} from 'gtfs-zone-web-common/marks/contrast';
+import {
+  FADED,
+  GROUNDS,
+  PAPER,
+  type MapGround,
+} from 'gtfs-zone-web-common/marks/tokens';
 import type { PageLocation } from '../src/types/page-state';
 import {
   CURRENT_GEOMETRY_FILTER,
-  FORMATTING_OPACITY,
-  UNFOCUSED_OPACITY,
+  DIFF_CASING_WIDTH,
+  DIFF_LINE_WIDTH,
   MOVE_FILTER,
   LABEL_FILTER,
   LABEL_IMAGE_EXPRESSION,
   LABEL_SORT_KEY,
   OLD_GEOMETRY_FILTER,
+  diffCasingExpression,
   diffClickTarget,
   diffColorExpression,
   diffFocus,
   diffLabelImageId,
   diffLabelImages,
   diffLines,
+  diffMarkImage,
+  diffOldMarkImage,
   diffOpacityExpression,
+  diffSignImage,
   readDiffProps,
 } from '../src/utils/diff-map-style';
 
 /** Evaluates the expression operators the diff layers use. */
-function evaluate(expr: unknown, props: DiffFeatureProps): unknown {
+function evaluate(expr: unknown, props: DiffFeatureProps, zoom = 0): unknown {
   if (!Array.isArray(expr)) {
     return expr;
   }
   const [op, ...args] = expr as [string, ...unknown[]];
-  const at = (i: number): unknown => evaluate(args[i], props);
+  const at = (i: number): unknown => evaluate(args[i], props, zoom);
   switch (op) {
     case 'get':
       return (props as unknown as Record<string, unknown>)[args[0] as string];
@@ -87,6 +103,13 @@ function evaluate(expr: unknown, props: DiffFeatureProps): unknown {
       }
       return at(args.length - 1);
     }
+    case 'step': {
+      let value = at(1);
+      for (let i = 2; i + 1 < args.length; i += 2) {
+        value = zoom >= (args[i] as number) ? at(i + 1) : value;
+      }
+      return value;
+    }
     default:
       throw new Error(`unsupported operator ${op}`);
   }
@@ -113,7 +136,10 @@ function props(over: Partial<DiffFeatureProps> = {}): DiffFeatureProps {
   };
 }
 
-const COLORS = { added: '#0a0', changed: '#fa0', removed: '#a00' };
+/** The light theme's, as hex. */
+const COLORS = { added: '#00d390', changed: '#fcb700', removed: '#ff627d' };
+const STATES = ['added', 'changed', 'removed'] as const;
+const GROUND_IDS = Object.keys(GROUNDS) as MapGround[];
 
 describe('diff colours', () => {
   it('paints each state in its own colour', () => {
@@ -123,12 +149,66 @@ describe('diff colours', () => {
     }
   });
 
-  it('fades a formatting-only change', () => {
-    const expr = diffOpacityExpression(0.8);
-    expect(evaluate(expr, props())).toBe(0.8);
-    expect(evaluate(expr, props({ formatting: true }))).toBeCloseTo(
-      0.8 * FORMATTING_OPACITY
+  it('draws a formatting-only change thinner, at full strength', () => {
+    const width = (formatting: boolean) =>
+      evaluate(DIFF_LINE_WIDTH, props({ formatting })) as number;
+    expect(width(true)).toBeLessThan(width(false));
+    expect(
+      evaluate(diffOpacityExpression(1), props({ formatting: true }))
+    ).toBe(1);
+  });
+
+  it.each(GROUND_IDS)('puts every line in a casing that holds on %s', (on) => {
+    const { ref } = GROUNDS[on];
+    for (const state of STATES) {
+      const core = COLORS[state];
+      const casing = evaluate(
+        diffCasingExpression(COLORS, on),
+        props({ state })
+      ) as string;
+      expect(
+        Math.max(contrastRatio(core, ref), contrastRatio(casing, ref))
+      ).toBeGreaterThanOrEqual(MARK_CONTRAST);
+    }
+    expect(evaluate(DIFF_CASING_WIDTH, props())).toBeGreaterThan(
+      evaluate(DIFF_LINE_WIDTH, props()) as number
     );
+  });
+});
+
+describe('diff marks', () => {
+  const image = (over: Partial<DiffFeatureProps>, zoom = 18) =>
+    evaluate(diffMarkImage(COLORS, 'light'), props(over), zoom) as string;
+
+  it.each([
+    [STOP_KIND.stop, 'stop'],
+    [STOP_KIND.station, 'station'],
+    [STOP_KIND.platform, 'stop'],
+    [STOP_KIND.entrance, 'entrance'],
+    [STOP_KIND.node, 'node'],
+    [STOP_KIND.boardingArea, 'boarding'],
+  ] as const)('draws a stop of kind %s as its own mark, %s', (kind, role) => {
+    for (const state of STATES) {
+      const id = image({ kind, state });
+      expect(id).toContain(`|${role}|`);
+      expect(id).toContain(COLORS[state]);
+    }
+  });
+
+  it('leaves the inside of a formatting-only change paper', () => {
+    const id = image({ kind: STOP_KIND.stop, formatting: true });
+    expect(id).toContain(PAPER);
+    expect(id).not.toContain(COLORS.changed);
+  });
+
+  it('gives each state a sign of its own, and the old place none', () => {
+    const signs = STATES.map((state) =>
+      evaluate(diffSignImage('dark'), props({ state }))
+    );
+    expect(new Set(signs).size).toBe(STATES.length);
+    expect(
+      evaluate(diffOldMarkImage(COLORS, 'dark'), props({ side: 'reference' }))
+    ).toContain('|unlocated|');
   });
 });
 
@@ -140,23 +220,19 @@ describe('diff focus', () => {
   it('keeps the marks of the open object and fades the others', () => {
     const page = { type: 'stop', stop_id: 'S1' } as const;
     expect(opacity(page, { key: 'S1' })).toBe(1);
-    expect(opacity(page, { key: 'S11' })).toBe(UNFOCUSED_OPACITY);
-    expect(opacity(page, { table: 'shapes', key: 'S1' })).toBe(
-      UNFOCUSED_OPACITY
-    );
+    expect(opacity(page, { key: 'S11' })).toBe(FADED);
+    expect(opacity(page, { table: 'shapes', key: 'S1' })).toBe(FADED);
   });
 
   it('keeps what is part of the open object', () => {
     expect(opacity({ type: 'stop', stop_id: 'ST"1' }, { owners })).toBe(1);
-    expect(opacity({ type: 'stop', stop_id: '1' }, { owners })).toBe(
-      UNFOCUSED_OPACITY
-    );
+    expect(opacity({ type: 'stop', stop_id: '1' }, { owners })).toBe(FADED);
   });
 
   it('follows a removed page, and fades nothing without an object', () => {
     const removed = { type: 'removed', table: 'stops', key: 'S1' } as const;
     expect(opacity(removed, {})).toBe(1);
-    expect(opacity(removed, { key: 'S2' })).toBe(UNFOCUSED_OPACITY);
+    expect(opacity(removed, { key: 'S2' })).toBe(FADED);
     for (const page of [
       { type: 'home' },
       { type: 'agency', agency_id: 'S2' },

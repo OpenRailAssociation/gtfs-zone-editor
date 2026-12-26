@@ -1,29 +1,31 @@
 /**
  * The pieces every element shows its diff with (ADR 0001): a dot in the
- * state's colour, the old value struck under the new one, and a badge for a
- * page title. Pure HTML; what goes in them comes from `modules/page-diff`.
+ * state's colour with its sign, the old value struck under the new one, and a
+ * badge for a page title. Pure HTML; what goes in them comes from `modules/page-diff`.
  */
 
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { tooltipContentAttr } from 'gtfs-zone-web-common/ui/field-label';
+import { SIGN } from 'gtfs-zone-web-common/marks/glyphs';
+import { GRID, INK, PAPER } from 'gtfs-zone-web-common/marks/tokens';
 import { renderNavIcon } from 'gtfs-zone-web-common/ui/nav-icons';
 import type { RevertRef, RevertRow } from '../feed/diff-revert';
 import type { DiffEntry, DiffKind } from '../feed/feed-diff';
 import { t } from '../i18n/messages';
 import { diffFileName } from './diff-changes';
+import { DIFF_STATE_TOKENS } from './diff-state-tokens';
 import { headerButton } from './entity-header';
 import { pageDiffOn } from '../modules/page-diff';
 
 /** A row's state, or a column with values on one side only. */
 export type DiffDotState = DiffKind | 'columnAdded' | 'columnRemoved';
 
-// Whole class names, so Tailwind finds them in the source.
-const DOT_CLASS: Record<DiffDotState, { solid: string; hollow: string }> = {
-  added: { solid: 'status-success', hollow: 'border-success' },
-  columnAdded: { solid: 'status-success', hollow: 'border-success' },
-  changed: { solid: 'status-warning', hollow: 'border-warning' },
-  removed: { solid: 'status-error', hollow: 'border-error' },
-  columnRemoved: { solid: 'status-error', hollow: 'border-error' },
+const DOT_KIND: Record<DiffDotState, DiffKind> = {
+  added: 'added',
+  columnAdded: 'added',
+  changed: 'changed',
+  removed: 'removed',
+  columnRemoved: 'removed',
 };
 
 function dotTitle(state: DiffDotState, formatting: boolean): string {
@@ -45,9 +47,9 @@ function dotTitle(state: DiffDotState, formatting: boolean): string {
 }
 
 /**
- * A dot in the state's colour, with its meaning as tooltip. A formatting-only
- * change is hollow, so it reads apart from a real one at a glance. `detail`
- * is HTML added to the tooltip under the meaning.
+ * A dot in the state's colour with its sign, as on the map, and its meaning as
+ * tooltip. A formatting-only change is paper inside, so it reads apart from a
+ * real one at a glance. `detail` is HTML added to the tooltip under the meaning.
  */
 export function diffDot(
   state: DiffDotState,
@@ -55,10 +57,17 @@ export function diffDot(
   detail = ''
 ): string {
   const title = dotTitle(state, formatting);
-  const shape = formatting
-    ? `inline-block size-2 shrink-0 rounded-full border ${DOT_CLASS[state].hollow}`
-    : `status ${DOT_CLASS[state].solid} shrink-0`;
-  return `<span class="${shape} field-tooltip-trigger" role="img" data-diff-dot="${state}" aria-label="${escapeHtml(title)}" ${tooltipContentAttr(escapeHtml(title) + detail)}></span>`;
+  const kind = DOT_KIND[state];
+  const inside = formatting ? PAPER : `var(${DIFF_STATE_TOKENS[kind].token})`;
+  const middle = GRID / 2;
+  return `<span class="inline-flex size-3 shrink-0 align-middle field-tooltip-trigger" role="img" data-diff-dot="${state}"${formatting ? ' data-diff-formatting' : ''} aria-label="${escapeHtml(title)}" ${tooltipContentAttr(escapeHtml(title) + detail)}><svg class="size-full" viewBox="0 0 ${GRID} ${GRID}" aria-hidden="true"><circle cx="${middle}" cy="${middle}" r="${middle}" fill="${INK}"/><circle cx="${middle}" cy="${middle}" r="${middle - 2}" style="fill:${inside}"/><path d="${SIGN[kind]}" transform="translate(${middle} ${middle}) scale(1.4) translate(${-middle} ${-middle})" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/></svg></span>`;
+}
+
+/** The same as a CSS `background`, for the swatch of web-common's lists. */
+export function diffSwatch(kind: DiffKind, formatting: boolean): string {
+  const sign = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="5 5 14 14"><path d="${SIGN[kind]}" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+  const inside = formatting ? PAPER : `var(${DIFF_STATE_TOKENS[kind].token})`;
+  return `url("data:image/svg+xml,${encodeURIComponent(sign)}") center / contain no-repeat, ${inside}`;
 }
 
 /** The field of one diff entry a revert button takes back. */

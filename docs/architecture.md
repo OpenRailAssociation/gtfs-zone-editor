@@ -283,19 +283,22 @@ shape whose stop list differs gives a line through its stops on each side,
 once per distinct line. A zone gives its polygon, and its old outline when it
 was redrawn. Pathways are marked along the merged lines and number badges the
 map draws in a station (`src/feed/diff-station-marks.ts`): one is marked when
-any row in it differs, a removed row marks what is still drawn at its place,
-and is drawn where the reference has it when nothing is. It is built on demand
+any row in it differs, so of two bowed lines each has its own mark. A removed
+row marks what is still drawn along its path, and is drawn where the reference
+has it when nothing is. It is built on demand
 from the current entries and both stores, so it follows every update; only the
 reference's own lines and badges are kept.
 `tests/diff-geometry.test.ts` and `tests/diff-station-marks.test.ts` hold this.
 
 **Map.** `DiffLayers` (`src/modules/diff-layers.ts`) draws it while diff
 mode is on, refetching after every summary refresh and dropping a result
-that lands after a newer request. A veil in the base colour dims the
-basemap and the normal layers; above it each state takes its theme colour
-(success, warning, error), the old point or line of a changed element sits
-under the new one hollow or dashed, and a formatting-only change is drawn
-faint. With a route, stop, station, pathway, shape or zone open, its marks and
+that lands after a newer request. A veil in the ground colour of the basemap
+dims it and the normal layers. Above it each state takes its theme colour
+(success, warning, error) and a sign (`+`, `~`, `-`), so that no state rests on
+colour. A stop is its own mark with its inside in that colour (`kind` of the
+feature), a line has a casing that stands out from the basemap. The old point
+or line of a changed element sits under the new one, dashed and without a sign;
+a formatting-only change has a paper inside or a thin line. With a route, stop, station, pathway, shape or zone open, its marks and
 those of what is part of it (`owners`: a shape's routes, a stop's station, a
 pathway line's rows and ends) stay at full strength and the others fade
 (`diffFocus`). The layers are kept on top of any added later. A click opens the
@@ -477,15 +480,36 @@ to `trips` or `stop_times` that changes which routes stop where
 (`RouteRefsIndex.onServiceChange`). A retimed trip indexes nothing.
 `tests/map-stops.test.ts` holds this.
 
+## Marks
+
+How a stop, a pathway, a line or a diff state looks is defined once, in
+web-common's `src/marks/` (tokens, glyphs, contrast), for the map, the lists,
+the search and the map key. The editor draws with it: `stopRowIcon` and
+`routeRowIcon` (`src/utils/entity-icons.ts`) in every list and picker,
+`pathwayIcon` and `objectIcon` for the rest, `src/utils/stop-marks.ts` for the
+kind and size of the marks it puts on the map itself (diff, move mode).
+Colours on the map follow the ground of the basemap (`mapGround`), never the
+page's theme, and a theme colour passes through `mapAccent`, `onGround` or
+`casingFor` first. What is out of focus is at `FADED`, and a hit area is at least
+`HIT_PX` wide. `tests/marks.test.ts` and `tests/diff-map-style.test.ts` hold
+this.
+
 ## Clicks on the map
 
 A click opens one object, unless several share its spot: a station's number
-badge (its stops and the pathways inside it), a merged pathway line (its
-rows), or stops drawn within 2 px of each other at the present zoom.
+badge (its stops and the pathways inside it), a line that three or more pathways
+share (its rows), two bowed pathways less than 10 px apart, pathways at the point
+where they cross, or stops drawn within 2 px of each other at the present zoom.
 `src/modules/map-click-chooser.ts` then opens the option picker over them, and
-a pick takes the same path as a click on that object. In add-pathway mode the
-list has the stops that can be an endpoint. `tests/map-click-chooser.test.ts`
-holds this.
+a pick takes the same path as a click on that object. Otherwise the nearest
+pathway counts, and a stop comes before a pathway only where its marker is hit.
+
+A pathway published as one row per direction is one line and one entry in the
+picker (web-common's `gtfs/pathway-connections.ts`; opposite escalators and
+moving sidewalks are two). A click on the line opens the row that leaves from
+the nearer end, or in diff mode the one that differs, and the pathway's page
+links to the opposite one. In add-pathway mode the list has the stops that can
+be an endpoint. `tests/map-click-chooser.test.ts` holds this.
 
 ## Units
 

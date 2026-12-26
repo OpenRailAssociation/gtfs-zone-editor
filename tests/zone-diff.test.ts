@@ -94,7 +94,7 @@ describe('featureFieldDiff', () => {
 
   it('marks a changed column with its old value, escaped', () => {
     const diff = featureFieldDiff(entity, 'stop_name');
-    expect(diff?.dot).toContain('status-warning');
+    expect(diff?.dot).toContain('--color-warning');
     expect(diff?.old).toContain('Old &lt;b&gt;');
     expect(diff?.old).not.toContain('New');
     expect(featureFieldDiff(entity, 'stop_name', true)?.old).toContain('New');

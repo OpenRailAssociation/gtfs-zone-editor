@@ -124,7 +124,7 @@ describe('renderRemovedTrips', () => {
     expect(html).toContain('T&lt;1&gt;');
     expect(html).toContain('North &amp; South');
     expect(html.match(/data-removed-trip=/g)).toHaveLength(2);
-    expect(html).toContain('status-error');
+    expect(html).toContain('--color-error');
   });
 
   it('links each trip to its removed page', () => {
@@ -211,7 +211,7 @@ describe('renderRemovedPeriodCell', () => {
     expect(html).toContain('data-diff-removed-period="T1:07:00:00"');
     expect(html).toContain('&lt;600&gt;');
     expect(html.match(/line-through text-error/g)).toHaveLength(4);
-    expect(html).toContain('status-error');
+    expect(html).toContain('--color-error');
     expect(html).not.toMatch(/freq-span|freq-delete|freq-add/);
   });
 });

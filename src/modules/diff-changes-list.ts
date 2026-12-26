@@ -36,7 +36,7 @@ import {
   diffFileRows,
   type DiffFileRow,
 } from '../utils/diff-changes';
-import { diffRowRevertButton } from '../utils/diff-field';
+import { diffDot, diffRowRevertButton, diffSwatch } from '../utils/diff-field';
 import { fileLink } from '../utils/file-link';
 import type { DiffController, DiffView } from './diff-controller';
 import { pageStateCodec } from '../utils/page-state-codec';
@@ -48,19 +48,6 @@ import { pageStateHref, type PageStateManager } from './page-state-manager';
 const ENTRY_PAGE_SIZE = 500;
 
 type ListedEntry = DiffEntry & { key: string };
-
-/** The map's colours of the three states (ADR 0001), as row swatches. */
-const KIND_SWATCH: Record<DiffEntry['kind'], string> = {
-  added: 'var(--color-success)',
-  changed: 'var(--color-warning)',
-  removed: 'var(--color-error)',
-};
-
-const KIND_TEXT: Record<DiffEntry['kind'], string> = {
-  added: 'text-success',
-  changed: 'text-warning',
-  removed: 'text-error',
-};
 
 export class DiffChangesList {
   private root: HTMLElement | null = null;
@@ -338,7 +325,7 @@ export class DiffChangesList {
     return {
       id: entry.key,
       ...diffEntryLabel(table, entry.key),
-      swatch: KIND_SWATCH[entry.kind],
+      swatch: diffSwatch(entry.kind, entry.formatting),
       detail: [...entryDetail(entry), ...entryRevert(table, entry)],
       ...(page && { href: pageStateHref(page) }),
     };
@@ -401,14 +388,14 @@ export class DiffChangesList {
   }
 }
 
-/** A file's counts by state, tinted like the map, and its column changes. */
+/** A file's counts by state, marked like the map, and its column changes. */
 function fileCountsHtml(row: DiffFileRow): string {
   const { counts } = row;
   const parts: string[] = [];
   for (const kind of ['added', 'changed', 'removed'] as const) {
     if (counts[kind] > 0) {
       parts.push(
-        `<span class="${KIND_TEXT[kind]}">${escapeHtml(t(`diff.${kind}`, { count: counts[kind] }))}</span>`
+        `<span class="whitespace-nowrap">${diffDot(kind, false)} ${escapeHtml(t(`diff.${kind}`, { count: counts[kind] }))}</span>`
       );
     }
   }

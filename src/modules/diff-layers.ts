@@ -1,15 +1,19 @@
 /**
  * The diff on the map (ADR 0001): while diff mode is on, a veil dims the
  * basemap and the normal feed layers, and the stops, shapes, stop lists,
- * pathways, station badges and zones that differ from the reference are drawn above it in their state's colour.
- * The old point or line of a changed element sits under the new one,
- * hollow or dashed; a formatting-only change is drawn faint. With labels on,
- * each live or removed element carries a pill with its name.
+ * pathways, station badges and zones that differ from the reference are drawn
+ * above it in their state's colour, with a sign that says the state without it.
+ * The old point or line of a changed element sits under the new one, dashed; a
+ * formatting-only change is thin and hollow. With labels on, each live or
+ * removed element carries a pill with its name. The colours follow the ground
+ * of the basemap and stand out from it, whatever the theme of the page is.
  */
 
 import type {
   ExpressionSpecification,
+  FilterSpecification,
   GeoJSONSource,
+  LineLayerSpecification,
   Map as MapLibreMap,
 } from 'maplibre-gl';
 import { STACK_IMAGE_PREFIX } from 'gtfs-zone-web-common/map/icons';
@@ -26,36 +30,55 @@ import {
   clearThemeColorCache,
   resolveThemeColor,
 } from 'gtfs-zone-web-common/util/theme-color';
+import { mapGround } from 'gtfs-zone-web-common/map/basemap-control';
+import { CASING_PX, GROUNDS, HIT_PX } from 'gtfs-zone-web-common/marks/tokens';
 import { MAP_MAX_ZOOM } from 'gtfs-zone-web-common/map/basemap-styles';
 import type { DiffGeometry, DiffFeatureProps } from '../feed/diff-geometry';
 import type { EditorFeed } from '../feed/editor-feed';
 import type { DiffKind } from '../feed/feed-diff';
 import {
   CURRENT_GEOMETRY_FILTER,
+  DIFF_CASING_WIDTH,
   DIFF_LINES_CLICK_LAYER,
+  DIFF_LINE_SIGN_PX,
+  DIFF_LINE_WIDTH,
+  DIFF_MARK_HIT,
+  DIFF_MARK_SIZE,
+  DIFF_OLD_MARK_SIZE,
   DIFF_PATHWAYS_CLICK_LAYER,
   DIFF_PATHWAY_ICONS_LAYER,
   DIFF_STACKS_LAYER,
-  DIFF_STATE_TOKENS,
   DIFF_STOPS_CLICK_LAYER,
+  DIFF_STACK_SIGN_OFFSET,
+  DIFF_STOP_LABEL_OFFSET,
+  DIFF_STOP_SIGN_OFFSET,
+  DIFF_STOP_SIGN_PX,
   DIFF_ZONES_LAYER,
   LABEL_FILTER,
   LABEL_IMAGE_EXPRESSION,
   LABEL_SORT_KEY,
   LINE_CLICK_FILTER,
+  LINE_SIGN_FILTER,
   MOVE_FILTER,
   OLD_GEOMETRY_FILTER,
   PATHWAY_CLICK_FILTER,
-  PATHWAY_ICON_FILTER,
+  PATHWAY_MARK_FILTER,
   ZONE_FILL_FILTER,
+  diffCasingExpression,
   diffClickTarget,
   diffColorExpression,
   diffFocus,
   diffLabelImages,
+  diffPathwaySignOffset,
   diffLines,
+  diffMarkImage,
+  diffOldMarkImage,
   diffOpacityExpression,
+  diffSignImage,
   emptyDiffCollection,
+  signSize,
 } from '../utils/diff-map-style';
+import { DIFF_STATE_TOKENS } from '../utils/diff-state-tokens';
 import { diffLabelImage } from '../utils/diff-label-image';
 import type { DiffController, DiffView } from './diff-controller';
 import { openTimetable } from './navigation-actions';
@@ -68,12 +91,18 @@ const STACKS_SOURCE = 'diff-stacks';
 const SOURCES = [STOPS_SOURCE, LINES_SOURCE, STACKS_SOURCE];
 
 const VEIL_LAYER = 'diff-veil';
+const LINES_OLD_CASING_LAYER = 'diff-lines-old-casing';
 const LINES_OLD_LAYER = 'diff-lines-old';
 const LINES_CASING_LAYER = 'diff-lines-casing';
 const LINES_LAYER = 'diff-lines';
+const LINES_SIGN_LAYER = 'diff-lines-sign';
+const PATHWAYS_SIGN_LAYER = 'diff-pathways-sign';
+const MOVE_CASING_LAYER = 'diff-stops-move-casing';
 const MOVE_LAYER = 'diff-stops-move';
 const STOPS_OLD_LAYER = 'diff-stops-old';
 const STOPS_LAYER = 'diff-stops';
+const STOPS_SIGN_LAYER = 'diff-stops-sign';
+const STACKS_SIGN_LAYER = 'diff-stacks-sign';
 const LINES_LABEL_LAYER = 'diff-lines-label';
 const STOPS_LABEL_LAYER = 'diff-stops-label';
 const LABEL_LAYERS = [LINES_LABEL_LAYER, STOPS_LABEL_LAYER];
@@ -82,46 +111,58 @@ const LABEL_LAYERS = [LINES_LABEL_LAYER, STOPS_LABEL_LAYER];
 const LAYER_ORDER = [
   VEIL_LAYER,
   DIFF_ZONES_LAYER,
+  LINES_OLD_CASING_LAYER,
   LINES_OLD_LAYER,
   LINES_CASING_LAYER,
   LINES_LAYER,
   DIFF_PATHWAY_ICONS_LAYER,
+  LINES_SIGN_LAYER,
+  PATHWAYS_SIGN_LAYER,
   LINES_LABEL_LAYER,
   DIFF_LINES_CLICK_LAYER,
   DIFF_PATHWAYS_CLICK_LAYER,
+  MOVE_CASING_LAYER,
   MOVE_LAYER,
   STOPS_OLD_LAYER,
   STOPS_LAYER,
   STOPS_LABEL_LAYER,
+  STOPS_SIGN_LAYER,
   DIFF_STOPS_CLICK_LAYER,
   DIFF_STACKS_LAYER,
+  STACKS_SIGN_LAYER,
 ];
 
 const VEIL_OPACITY = 0.55;
 
-type OpacityProperty =
-  | 'fill-opacity'
-  | 'line-opacity'
-  | 'icon-opacity'
-  | 'circle-opacity'
-  | 'circle-stroke-opacity';
+type OpacityProperty = 'fill-opacity' | 'line-opacity' | 'icon-opacity';
 
 /** What fades with the open object, and its opacity at full strength. */
 const OPACITIES: [layer: string, property: OpacityProperty, full: number][] = [
   [DIFF_ZONES_LAYER, 'fill-opacity', 0.2],
-  [LINES_OLD_LAYER, 'line-opacity', 0.7],
-  [LINES_CASING_LAYER, 'line-opacity', 0.9],
+  [LINES_OLD_CASING_LAYER, 'line-opacity', 1],
+  [LINES_OLD_LAYER, 'line-opacity', 1],
+  [LINES_CASING_LAYER, 'line-opacity', 1],
   [LINES_LAYER, 'line-opacity', 1],
   [DIFF_PATHWAY_ICONS_LAYER, 'icon-opacity', 1],
   [LINES_LABEL_LAYER, 'icon-opacity', 1],
-  [MOVE_LAYER, 'line-opacity', 0.9],
-  [STOPS_OLD_LAYER, 'circle-opacity', 1],
-  [STOPS_OLD_LAYER, 'circle-stroke-opacity', 0.8],
-  [STOPS_LAYER, 'circle-opacity', 1],
-  [STOPS_LAYER, 'circle-stroke-opacity', 1],
+  [LINES_SIGN_LAYER, 'icon-opacity', 1],
+  [PATHWAYS_SIGN_LAYER, 'icon-opacity', 1],
+  [MOVE_CASING_LAYER, 'line-opacity', 1],
+  [MOVE_LAYER, 'line-opacity', 1],
+  [STOPS_OLD_LAYER, 'icon-opacity', 1],
+  [STOPS_LAYER, 'icon-opacity', 1],
   [STOPS_LABEL_LAYER, 'icon-opacity', 1],
+  [STOPS_SIGN_LAYER, 'icon-opacity', 1],
   [DIFF_STACKS_LAYER, 'icon-opacity', 1],
+  [STACKS_SIGN_LAYER, 'icon-opacity', 1],
 ];
+
+/** A mark that is always drawn, over whatever is there. */
+const ALWAYS = {
+  'icon-allow-overlap': true,
+  'icon-ignore-placement': true,
+  'icon-padding': 0,
+} as const;
 
 export class DiffLayers {
   private geometry: DiffGeometry | null = null;
@@ -177,7 +218,7 @@ export class DiffLayers {
     }
     const t0 = performance.now();
     const colors = this.colors();
-    const edge = this.base();
+    const { edge } = GROUNDS[mapGround(this.map)];
     let added = 0;
     for (const [id, { state, text }] of diffLabelImages(this.geometry)) {
       if (this.map.hasImage(id)) {
@@ -186,7 +227,7 @@ export class DiffLayers {
       const fill = colors[state];
       this.map.addImage(
         id,
-        diffLabelImage(text, fill, contrastTextColor(fill), edge),
+        diffLabelImage(state, text, fill, contrastTextColor(fill), edge),
         { pixelRatio: 2 }
       );
       this.labelImages.add(id);
@@ -261,10 +302,6 @@ export class DiffLayers {
     return out;
   }
 
-  private base(): string {
-    return resolveThemeColor('--color-base-100', '#ffffff');
-  }
-
   private draw(): void {
     // The icons and badges look as the station's own do, and those come back
     // some time after a basemap swap; the next idle draws again.
@@ -313,11 +350,13 @@ export class DiffLayers {
     }
     // As the station's own badges, which an open station shows at any zoom.
     const inStation = focus?.table === 'stops' || focus?.table === 'pathways';
-    this.map.setLayerZoomRange(
-      DIFF_STACKS_LAYER,
-      inStation ? 0 : STATION_INTERNALS_ZOOM_MIN,
-      MAP_MAX_ZOOM
-    );
+    for (const layer of [DIFF_STACKS_LAYER, STACKS_SIGN_LAYER]) {
+      this.map.setLayerZoomRange(
+        layer,
+        inStation ? 0 : STATION_INTERNALS_ZOOM_MIN,
+        MAP_MAX_ZOOM
+      );
+    }
   }
 
   private ensureLayers(): void {
@@ -330,13 +369,37 @@ export class DiffLayers {
     if (map.getLayer(VEIL_LAYER)) {
       return;
     }
-    const color = diffColorExpression(this.colors());
-    const base = this.base();
+    const ground = mapGround(map);
+    const colors = this.colors();
+    const color = diffColorExpression(colors);
+    const casing = diffCasingExpression(colors, ground);
+    const sign = diffSignImage(ground);
+    const isPoint: ExpressionSpecification = ['==', ['geometry-type'], 'Point'];
+    const line = (
+      id: string,
+      source: string,
+      filter: ExpressionSpecification,
+      paint: NonNullable<LineLayerSpecification['paint']>
+    ) =>
+      map.addLayer({
+        id,
+        type: 'line',
+        source,
+        filter,
+        layout: {
+          'line-cap': 'line-dasharray' in paint ? 'butt' : 'round',
+          'line-join': 'round',
+        },
+        paint,
+      });
 
     map.addLayer({
       id: VEIL_LAYER,
       type: 'background',
-      paint: { 'background-color': base, 'background-opacity': VEIL_OPACITY },
+      paint: {
+        'background-color': GROUNDS[ground].halo,
+        'background-opacity': VEIL_OPACITY,
+      },
     });
     map.addLayer({
       id: DIFF_ZONES_LAYER,
@@ -345,46 +408,29 @@ export class DiffLayers {
       filter: ZONE_FILL_FILTER,
       paint: { 'fill-color': color },
     });
-    map.addLayer({
-      id: LINES_OLD_LAYER,
-      type: 'line',
-      source: LINES_SOURCE,
-      filter: OLD_GEOMETRY_FILTER,
-      layout: { 'line-cap': 'butt', 'line-join': 'round' },
-      paint: {
-        'line-color': color,
-        'line-width': 3,
-        'line-dasharray': [2, 2],
-      },
+    line(LINES_OLD_CASING_LAYER, LINES_SOURCE, OLD_GEOMETRY_FILTER, {
+      'line-color': casing,
+      'line-width': 3 + CASING_PX,
     });
-    map.addLayer({
-      id: LINES_CASING_LAYER,
-      type: 'line',
-      source: LINES_SOURCE,
-      filter: CURRENT_GEOMETRY_FILTER,
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': base,
-        'line-width': 7,
-      },
+    line(LINES_OLD_LAYER, LINES_SOURCE, OLD_GEOMETRY_FILTER, {
+      'line-color': color,
+      'line-width': 3,
+      'line-dasharray': [2, 2],
     });
-    map.addLayer({
-      id: LINES_LAYER,
-      type: 'line',
-      source: LINES_SOURCE,
-      filter: CURRENT_GEOMETRY_FILTER,
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': color,
-        'line-width': 4,
-      },
+    line(LINES_CASING_LAYER, LINES_SOURCE, CURRENT_GEOMETRY_FILTER, {
+      'line-color': casing,
+      'line-width': DIFF_CASING_WIDTH,
+    });
+    line(LINES_LAYER, LINES_SOURCE, CURRENT_GEOMETRY_FILTER, {
+      'line-color': color,
+      'line-width': DIFF_LINE_WIDTH,
     });
     map.addLayer({
       id: DIFF_PATHWAY_ICONS_LAYER,
       type: 'symbol',
       source: LINES_SOURCE,
       minzoom: STATION_INTERNALS_ZOOM_MAX,
-      filter: PATHWAY_ICON_FILTER,
+      filter: PATHWAY_MARK_FILTER,
       layout: {
         'symbol-placement': 'line-center',
         'icon-image': map.getLayoutProperty(PATHWAYS_ICONS_LAYER, 'icon-image'),
@@ -393,6 +439,36 @@ export class DiffLayers {
         'icon-padding': 0,
       },
     });
+    map.addLayer({
+      id: LINES_SIGN_LAYER,
+      type: 'symbol',
+      source: LINES_SOURCE,
+      filter: LINE_SIGN_FILTER,
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': 160,
+        'icon-image': sign,
+        'icon-size': signSize(DIFF_LINE_SIGN_PX),
+        'icon-rotation-alignment': 'viewport',
+        'icon-padding': 0,
+      },
+    });
+    map.addLayer({
+      id: PATHWAYS_SIGN_LAYER,
+      type: 'symbol',
+      source: LINES_SOURCE,
+      minzoom: STATION_INTERNALS_ZOOM_MIN,
+      filter: PATHWAY_MARK_FILTER,
+      layout: {
+        'symbol-placement': 'line-center',
+        'icon-image': sign,
+        'icon-size': signSize(DIFF_LINE_SIGN_PX),
+        'icon-offset': diffPathwaySignOffset(STATION_INTERNALS_ZOOM_MAX),
+        'icon-rotation-alignment': 'viewport',
+        ...ALWAYS,
+      },
+    });
+    // Placed before the signs below it, one of which it has itself.
     const visibility = this.labels ? 'visible' : 'none';
     map.addLayer({
       id: LINES_LABEL_LAYER,
@@ -419,46 +495,43 @@ export class DiffLayers {
         type: 'line',
         source: LINES_SOURCE,
         filter,
-        paint: { 'line-color': '#000000', 'line-width': 14, 'line-opacity': 0 },
+        paint: { 'line-width': HIT_PX, 'line-opacity': 0 },
       });
     }
-    map.addLayer({
-      id: MOVE_LAYER,
-      type: 'line',
-      source: STOPS_SOURCE,
-      filter: MOVE_FILTER,
-      paint: {
-        'line-color': color,
-        'line-width': 2,
-        'line-dasharray': [1, 1.5],
-      },
+    line(MOVE_CASING_LAYER, STOPS_SOURCE, MOVE_FILTER, {
+      'line-color': casing,
+      'line-width': 2 + CASING_PX,
+    });
+    line(MOVE_LAYER, STOPS_SOURCE, MOVE_FILTER, {
+      'line-color': color,
+      'line-width': 2,
+      'line-dasharray': [2, 2],
     });
     map.addLayer({
       id: STOPS_OLD_LAYER,
-      type: 'circle',
+      type: 'symbol',
       source: STOPS_SOURCE,
-      filter: ['all', ['==', ['geometry-type'], 'Point'], OLD_GEOMETRY_FILTER],
-      paint: {
-        'circle-radius': 5,
-        'circle-color': base,
-        'circle-stroke-color': color,
-        'circle-stroke-width': 2,
+      filter: ['all', isPoint, OLD_GEOMETRY_FILTER],
+      layout: {
+        'icon-image': diffOldMarkImage(colors, ground),
+        'icon-size': DIFF_OLD_MARK_SIZE,
+        ...ALWAYS,
       },
     });
+    const current: FilterSpecification = [
+      'all',
+      isPoint,
+      CURRENT_GEOMETRY_FILTER,
+    ];
     map.addLayer({
       id: STOPS_LAYER,
-      type: 'circle',
+      type: 'symbol',
       source: STOPS_SOURCE,
-      filter: [
-        'all',
-        ['==', ['geometry-type'], 'Point'],
-        CURRENT_GEOMETRY_FILTER,
-      ],
-      paint: {
-        'circle-radius': 6,
-        'circle-color': color,
-        'circle-stroke-color': base,
-        'circle-stroke-width': 1.5,
+      filter: current,
+      layout: {
+        'icon-image': diffMarkImage(colors, ground),
+        'icon-size': DIFF_MARK_SIZE,
+        ...ALWAYS,
       },
     });
     map.addLayer({
@@ -466,30 +539,49 @@ export class DiffLayers {
       type: 'symbol',
       source: STOPS_SOURCE,
       minzoom: 13,
-      filter: ['all', ['==', ['geometry-type'], 'Point'], LABEL_FILTER],
+      filter: ['all', isPoint, LABEL_FILTER],
       layout: {
         visibility,
         'symbol-sort-key': LABEL_SORT_KEY,
         'icon-image': LABEL_IMAGE_EXPRESSION,
         'icon-anchor': 'left',
-        'icon-offset': [9, 0],
+        'icon-offset': DIFF_STOP_LABEL_OFFSET,
         'icon-allow-overlap': false,
         'icon-padding': 4,
+      },
+    });
+    // Where stops crowd, some signs give way until the zoom has room for them.
+    map.addLayer({
+      id: STOPS_SIGN_LAYER,
+      type: 'symbol',
+      source: STOPS_SOURCE,
+      filter: current,
+      layout: {
+        'icon-image': sign,
+        'icon-size': signSize(DIFF_STOP_SIGN_PX),
+        'icon-offset': DIFF_STOP_SIGN_OFFSET,
+        'icon-padding': 0,
       },
     });
     map.addLayer({
       id: DIFF_STOPS_CLICK_LAYER,
       type: 'circle',
       source: STOPS_SOURCE,
-      filter: ['==', ['geometry-type'], 'Point'],
-      paint: { 'circle-radius': 10, 'circle-opacity': 0 },
+      filter: isPoint,
+      paint: { 'circle-radius': DIFF_MARK_HIT, 'circle-opacity': 0 },
     });
     map.addLayer({
       id: DIFF_STACKS_LAYER,
       type: 'symbol',
       source: STACKS_SOURCE,
       layout: {
-        'icon-image': this.stackImage(),
+        'icon-image': [
+          'concat',
+          STACK_IMAGE_PREFIX,
+          color,
+          '|',
+          ['get', 'count'],
+        ],
         'icon-offset': map.getLayoutProperty(
           STATION_STACKS_LAYER,
           'icon-offset'
@@ -497,18 +589,18 @@ export class DiffLayers {
         'icon-padding': 0,
       },
     });
+    map.addLayer({
+      id: STACKS_SIGN_LAYER,
+      type: 'symbol',
+      source: STACKS_SOURCE,
+      layout: {
+        'icon-image': sign,
+        'icon-size': signSize(DIFF_STOP_SIGN_PX),
+        'icon-offset': DIFF_STACK_SIGN_OFFSET,
+        ...ALWAYS,
+      },
+    });
     console.log('[DiffLayers] layers added');
-  }
-
-  /** A station's number badge in the state's colour. */
-  private stackImage(): ExpressionSpecification {
-    return [
-      'concat',
-      STACK_IMAGE_PREFIX,
-      diffColorExpression(this.colors()),
-      '|',
-      ['get', 'count'],
-    ];
   }
 
   /** Keep the diff layers above everything else, re-adding them if gone. */
@@ -544,33 +636,12 @@ export class DiffLayers {
     this.removeLabelImages();
   }
 
-  /** Repaint with the new theme's colours. */
+  /** Draw again in the new theme's colours. */
   refreshColors(): void {
     clearThemeColorCache();
-    if (!this.map.getLayer(VEIL_LAYER)) {
-      return;
-    }
-    const color = diffColorExpression(this.colors());
-    const base = this.base();
-    this.map.setPaintProperty(VEIL_LAYER, 'background-color', base);
-    for (const id of [LINES_OLD_LAYER, LINES_LAYER, MOVE_LAYER]) {
-      this.map.setPaintProperty(id, 'line-color', color);
-    }
-    this.map.setPaintProperty(DIFF_ZONES_LAYER, 'fill-color', color);
-    this.map.setLayoutProperty(
-      DIFF_STACKS_LAYER,
-      'icon-image',
-      this.stackImage()
-    );
-    this.map.setPaintProperty(LINES_CASING_LAYER, 'line-color', base);
-    this.map.setPaintProperty(STOPS_OLD_LAYER, 'circle-color', base);
-    this.map.setPaintProperty(STOPS_OLD_LAYER, 'circle-stroke-color', color);
-    this.map.setPaintProperty(STOPS_LAYER, 'circle-color', color);
-    this.map.setPaintProperty(STOPS_LAYER, 'circle-stroke-color', base);
-    // The label colours are baked into their images.
-    this.removeLabelImages();
-    if (this.labels) {
-      this.addLabelImages();
+    if (this.map.getLayer(VEIL_LAYER)) {
+      this.remove();
+      this.draw();
     }
   }
 

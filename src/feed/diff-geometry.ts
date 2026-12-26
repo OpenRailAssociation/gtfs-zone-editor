@@ -26,6 +26,7 @@
 
 import { usableShape } from 'gtfs-zone-web-common/gtfs/store/feed-queries';
 import type { Row } from 'gtfs-zone-web-common/gtfs/store/feed-store';
+import type { StopKind } from 'gtfs-zone-web-common/gtfs/stop-markers';
 import type {
   Feature,
   FeatureCollection,
@@ -36,6 +37,7 @@ import type {
   Position,
 } from 'geojson';
 import { GTFS_TABLES } from '../types/gtfs';
+import { stopKind } from '../utils/stop-marks';
 import type { DiffFileFeature } from './diff-files';
 import type { GroupIds } from './diff-groups';
 import { stationMarks, type DiffMergedProps } from './diff-station-marks';
@@ -71,6 +73,8 @@ export interface DiffFeatureProps {
    * turns array properties into strings.
    */
   owners?: string;
+  /** Of a stop's points, which say the mark they are drawn as. */
+  kind?: StopKind;
 }
 
 /** An object as `owners` lists it. */
@@ -264,11 +268,11 @@ function stopFeatures(
   ownersOf: OwnersOf
 ): Feature<Point | LineString, DiffFeatureProps>[] {
   const out: Feature<Point | LineString, DiffFeatureProps>[] = [];
-  const point = (at: Position, p: DiffFeatureProps): void => {
+  const point = (at: Position, row: Row | null, p: DiffFeatureProps): void => {
     out.push({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: at },
-      properties: p,
+      properties: { ...p, kind: stopKind(row ?? {}) },
     });
   };
   for (const { key, entry, reference, live } of input) {
@@ -278,6 +282,7 @@ function stopFeatures(
       if (from) {
         point(
           from,
+          reference,
           props(
             'stops',
             key,
@@ -296,6 +301,7 @@ function stopFeatures(
     const owners = ownersOf(key, 'live');
     point(
       to,
+      live,
       props(
         'stops',
         key,
@@ -310,7 +316,7 @@ function stopFeatures(
       from &&
       (from[0] !== to[0] || from[1] !== to[1])
     ) {
-      point(from, props('stops', key, entry, 'reference', owners));
+      point(from, reference, props('stops', key, entry, 'reference', owners));
       out.push(line([from, to], props('stops', key, entry, 'move', owners)));
     }
   }

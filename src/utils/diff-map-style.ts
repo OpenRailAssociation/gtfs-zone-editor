@@ -1,11 +1,28 @@
 /**
  * Pure styling and click rules for the diff map layers (ADR 0001): one
- * colour per state, the old geometry of a changed element under its new
- * one, formatting-only changes drawn faint, and what a click on a feature
- * opens.
+ * colour and one sign per state, the old geometry of a changed element under
+ * its new one, formatting-only changes drawn thin and hollow, and what a click
+ * on a feature opens. The marks are those of web-common's `marks/`.
  */
 
 import type { ExpressionSpecification } from 'maplibre-gl';
+import {
+  signImageId,
+  stopImageId,
+} from 'gtfs-zone-web-common/map/stop-marker-style';
+import {
+  STOP_KIND,
+  type StopKind,
+} from 'gtfs-zone-web-common/gtfs/stop-markers';
+import { casingFor } from 'gtfs-zone-web-common/marks/contrast';
+import {
+  CASING_PX,
+  FADED,
+  GRID,
+  HIT_PX,
+  PAPER,
+  type MapGround,
+} from 'gtfs-zone-web-common/marks/tokens';
 import type { FeatureCollection } from 'geojson';
 import {
   diffOwner,
@@ -17,36 +34,159 @@ import type { DiffKind } from '../feed/feed-diff';
 import type { PageLocation, PageState } from '../types/page-state';
 import { GTFS_TABLES } from '../types/gtfs';
 import { removedPageTarget } from './removed-page';
+import { stopMarkPx, stopRole } from './stop-marks';
 
-/** DaisyUI tokens per state, and what to paint when one does not resolve. */
-export const DIFF_STATE_TOKENS: Readonly<
-  Record<DiffKind, { token: string; fallback: string }>
-> = {
-  added: { token: '--color-success', fallback: '#16a34a' },
-  changed: { token: '--color-warning', fallback: '#d97706' },
-  removed: { token: '--color-error', fallback: '#dc2626' },
-};
+export type DiffColors = Readonly<Record<DiffKind, string>>;
 
-/** Opacity of a formatting-only change, relative to a real one. */
-export const FORMATTING_OPACITY = 0.4;
+const STATES: readonly DiffKind[] = ['added', 'changed', 'removed'];
+
+const expr = (parts: unknown[]): ExpressionSpecification =>
+  parts as unknown as ExpressionSpecification;
+
+/** A value per state of a feature. */
+const byState = (value: (state: DiffKind) => unknown): unknown[] => [
+  'match',
+  ['get', 'state'],
+  ...STATES.filter((state) => state !== 'changed').flatMap((state) => [
+    state,
+    value(state),
+  ]),
+  value('changed'),
+];
+
+const IS_PATHWAY: ExpressionSpecification = [
+  '==',
+  ['get', 'table'],
+  'pathways',
+];
+const IS_FORMATTING = ['==', ['get', 'formatting'], true];
 
 /** Paint colour of a feature by its `state`. */
-export function diffColorExpression(
-  colors: Readonly<Record<DiffKind, string>>
+export const diffColorExpression = (
+  colors: DiffColors
+): ExpressionSpecification => expr(byState((state) => colors[state]));
+
+/** The colour of the casing around it. */
+export const diffCasingExpression = (
+  colors: DiffColors,
+  ground: MapGround
+): ExpressionSpecification =>
+  expr(byState((state) => casingFor(colors[state], ground)));
+
+/** Width of a line and, with `extra`, of its casing: a real change is wide. */
+const lineWidth = (extra: number): ExpressionSpecification =>
+  expr(['case', IS_FORMATTING, 2 + extra, 4 + extra]);
+export const DIFF_LINE_WIDTH = lineWidth(0);
+export const DIFF_CASING_WIDTH = lineWidth(CASING_PX);
+
+const KIND = ['get', 'kind'];
+const KINDS = Object.values(STOP_KIND);
+const MARK_ZOOMS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19];
+
+/** A value per kind of stop. */
+const byKind = (value: (kind: StopKind) => unknown): unknown[] => [
+  'match',
+  KIND,
+  ...KINDS.filter((kind) => kind !== STOP_KIND.stop).flatMap((kind) => [
+    kind,
+    value(kind),
+  ]),
+  value(STOP_KIND.stop),
+];
+
+/** A value of a mark's diameter in px, by kind and zoom. */
+const bySize = (value: (px: number) => unknown): ExpressionSpecification =>
+  expr([
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    ...MARK_ZOOMS.flatMap((zoom) => [
+      zoom,
+      byKind((kind) => value(stopMarkPx(kind, zoom))),
+    ]),
+  ]);
+
+/** The `icon-size` of a stop's mark. */
+export const DIFF_MARK_SIZE = bySize((px) => px / GRID);
+
+/** Radius of its click area. */
+export const DIFF_MARK_HIT = bySize((px) => Math.max(px, HIT_PX) / 2);
+
+/**
+ * A stop's own mark with its inside in the state's colour, or in paper where
+ * only the formatting differs.
+ */
+export function diffMarkImage(
+  colors: DiffColors,
+  ground: MapGround
 ): ExpressionSpecification {
-  return [
-    'match',
-    ['get', 'state'],
-    'added',
-    colors.added,
-    'removed',
-    colors.removed,
-    colors.changed,
-  ];
+  const image = (kind: StopKind, zoom: number) => {
+    const role = stopRole(kind);
+    const size = zoom >= (role === 'station' ? 13 : 17) ? 'large' : 'small';
+    const id = (fill: string) => stopImageId(ground, role, size, { fill });
+    return ['case', IS_FORMATTING, id(PAPER), byState((s) => id(colors[s]))];
+  };
+  const at = (zoom: number) => byKind((kind) => image(kind, zoom));
+  return expr(['step', ['zoom'], at(0), 13, at(13), 17, at(17)]);
 }
 
-/** Opacity of the marks of other objects while one is open. */
-export const UNFOCUSED_OPACITY = 0.2;
+/** The place a changed stop was at: dashed, in the same colour. */
+export const diffOldMarkImage = (
+  colors: DiffColors,
+  ground: MapGround
+): ExpressionSpecification =>
+  expr(
+    byState((state) =>
+      stopImageId(ground, 'unlocated', 'large', { fill: colors[state] })
+    )
+  );
+export const DIFF_OLD_MARK_SIZE = 14 / GRID;
+
+/** The sign that says the state without the colour. */
+export const diffSignImage = (ground: MapGround): ExpressionSpecification =>
+  expr(byState((state) => signImageId(ground, state)));
+
+/** The `icon-size` of a sign of `px`. */
+export const signSize = (px: number): number => px / GRID;
+
+export const DIFF_LINE_SIGN_PX = 13;
+export const DIFF_STOP_SIGN_PX = 12;
+
+/** An `icon-offset` in px on the screen for a sign of `px`. */
+export const signOffset = (x: number, y: number, px: number): unknown[] => [
+  'literal',
+  [x / signSize(px), y / signSize(px)],
+];
+
+/** At the upper right of a stop's mark. */
+export const DIFF_STOP_SIGN_OFFSET = bySize((px) =>
+  signOffset(px * 0.35 + 2, -px * 0.35 - 2, DIFF_STOP_SIGN_PX)
+);
+/** A label is right of the mark and its sign. */
+export const DIFF_STOP_LABEL_OFFSET = bySize((px) => [
+  'literal',
+  [px * 0.35 + 14, 0],
+]);
+
+/** At the upper right of a station's number badge, which has an offset itself. */
+export const DIFF_STACK_SIGN_OFFSET = expr([
+  'case',
+  ['in', ['concat', '"', ['get', 'station_id'], '"'], ['get', 'stop_ids']],
+  signOffset(27, -25, DIFF_STOP_SIGN_PX),
+  signOffset(22, -20, DIFF_STOP_SIGN_PX),
+]);
+
+/** On a pathway, or beside its icon from the zoom that draws one. */
+export const diffPathwaySignOffset = (
+  iconZoom: number
+): ExpressionSpecification =>
+  expr([
+    'step',
+    ['zoom'],
+    ['literal', [0, 0]],
+    iconZoom,
+    signOffset(9, -9, DIFF_LINE_SIGN_PX),
+  ]);
 
 /** The open object, as a store table and its diff entry key. */
 export interface DiffFocus {
@@ -71,22 +211,13 @@ export function diffFocus(page: PageLocation): DiffFocus | null {
     : null;
 }
 
-/**
- * `full` for a real change, faded for a formatting-only one, and faded again
- * for a mark that is not part of `focus`.
- */
+/** `full`, faded for a mark that is not part of `focus`. */
 export function diffOpacityExpression(
   full: number,
   focus: DiffFocus | null = null
-): ExpressionSpecification {
-  const opacity: ExpressionSpecification = [
-    'case',
-    ['==', ['get', 'formatting'], true],
-    full * FORMATTING_OPACITY,
-    full,
-  ];
+): ExpressionSpecification | number {
   if (!focus) {
-    return opacity;
+    return full;
   }
   const { table, key } = focus;
   return [
@@ -100,13 +231,13 @@ export function diffOpacityExpression(
         ['coalesce', ['get', 'owners'], ''],
       ],
     ],
-    opacity,
-    ['*', UNFOCUSED_OPACITY, opacity],
+    full,
+    full * FADED,
   ];
 }
 
 /**
- * The old geometry of a changed element, drawn dashed or hollow under the
+ * The old geometry of a changed element, drawn dashed under the
  * new one. A removed element's reference geometry is its only geometry, so
  * it is drawn like any current one.
  */
@@ -191,11 +322,6 @@ export function diffLines(
   };
 }
 
-const IS_PATHWAY: ExpressionSpecification = [
-  '==',
-  ['get', 'table'],
-  'pathways',
-];
 const IS_ZONE: ExpressionSpecification = [
   '==',
   ['get', 'table'],
@@ -204,9 +330,14 @@ const IS_ZONE: ExpressionSpecification = [
 
 /** What each click layer over the lines holds; a zone counts all over. */
 export const PATHWAY_CLICK_FILTER = IS_PATHWAY;
-export const PATHWAY_ICON_FILTER: ExpressionSpecification = [
+export const PATHWAY_MARK_FILTER: ExpressionSpecification = [
   'all',
   IS_PATHWAY,
+  CURRENT_GEOMETRY_FILTER,
+];
+export const LINE_SIGN_FILTER: ExpressionSpecification = [
+  'all',
+  ['!', IS_PATHWAY],
   CURRENT_GEOMETRY_FILTER,
 ];
 export const ZONE_FILL_FILTER: ExpressionSpecification = [

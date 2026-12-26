@@ -15,6 +15,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SIGN } from 'gtfs-zone-web-common/marks/glyphs';
+import { PAPER } from 'gtfs-zone-web-common/marks/tokens';
 import { t } from '../src/i18n/messages';
 import {
   diffBadge,
@@ -35,17 +37,21 @@ vi.mock('../src/modules/page-diff', () => ({
 }));
 
 describe('diffDot', () => {
-  it('colours each state with its theme colour', () => {
-    expect(diffDot('added', false)).toContain('status-success');
-    expect(diffDot('columnAdded', false)).toContain('status-success');
-    expect(diffDot('changed', false)).toContain('status-warning');
-    expect(diffDot('removed', false)).toContain('status-error');
+  it('has the colour and the sign of each state', () => {
+    expect(diffDot('added', false)).toContain('--color-success');
+    expect(diffDot('columnAdded', false)).toContain('--color-success');
+    expect(diffDot('changed', false)).toContain('--color-warning');
+    expect(diffDot('removed', false)).toContain('--color-error');
+    for (const kind of ['added', 'changed', 'removed'] as const) {
+      expect(diffDot(kind, false)).toContain(SIGN[kind]);
+      expect(diffDot(kind, true)).toContain(SIGN[kind]);
+    }
   });
 
-  it('draws a formatting-only change hollow, with its own tooltip', () => {
+  it('draws a formatting-only change with paper inside, with its own tooltip', () => {
     const dot = diffDot('changed', true);
-    expect(dot).not.toContain('status-warning');
-    expect(dot).toContain('border-warning');
+    expect(dot).not.toContain('--color-warning');
+    expect(dot).toContain(PAPER);
     expect(dot).toContain(t('diff.fieldFormatting'));
   });
 

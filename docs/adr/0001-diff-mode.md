@@ -83,15 +83,17 @@ works the same for the import and for any other feed, and needs no history.
 ### Display rules
 
 - **Dots**: a field, row or header that differs gets a dot in its state's
-  colour: success for added, warning for changed, error for removed. A
-  formatting-only change has a hollow dot and an outlined badge. The dot's
+  colour with its sign: success and `+` for added, warning and `~` for
+  changed, error and `-` for removed, so that no state rests on colour. A
+  formatting-only change has a paper dot and an outlined badge. The dot's
   tooltip names the state.
 - **Old values**: a changed field shows its reference value struck under
   the live one. A formatting-only change shows both raw values; a rename
   says "renamed from".
 - **Map**: a veil dims the basemap and the unchanged feed. Differing stops,
-  shapes, stop lists, pathways and zones draw above it in their colour, the
-  old geometry under the new. Formatting-only changes draw faint. A merged
+  shapes, stop lists, pathways and zones draw above it as their own
+  mark in the state's colour with its sign, the old geometry dashed under the
+  new. Formatting-only changes draw thin, with a paper inside. A merged
   pathway line or number badge of a station is marked when anything in it
   differs. While a route, stop, station, pathway, shape or zone is open, its
   own marks stay at full strength and the others fade.

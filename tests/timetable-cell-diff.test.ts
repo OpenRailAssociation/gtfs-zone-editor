@@ -56,13 +56,13 @@ describe('stopTimeCellOutlineClass', () => {
 describe('stopTimeCellMarker', () => {
   it('lists the reference value of every changed field, stop_sequence included', () => {
     const marker = stopTimeCellMarker(changed);
-    expect(marker).toContain('status-warning');
+    expect(marker).toContain('--color-warning');
     expect(marker).toContain('stop_sequence:');
     expect(marker).toContain('arrival_time:');
     expect(marker).toContain('08:00:00');
   });
 
-  it('draws a formatting-only change hollow, with the live value after the old', () => {
+  it('draws a formatting-only change apart, with the live value after the old', () => {
     const html = changedFieldsHtml(
       {
         kind: 'changed',
@@ -75,7 +75,7 @@ describe('stopTimeCellMarker', () => {
     expect(html).toContain('8:00:00');
     expect(html).toContain('&rarr; 08:00:00');
     expect(stopTimeCellMarker({ ...changed, formatting: true })).toContain(
-      'border-warning'
+      'data-diff-formatting'
     );
   });
 
