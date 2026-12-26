@@ -1399,7 +1399,7 @@ export class LayerManager {
   }
 
   /**
-   * Update stop feature state (for dragging, selection, etc.)
+   * Update stop feature state (selection, etc.)
    */
   public setStopFeatureState(
     stop_id: string,
@@ -1417,6 +1417,14 @@ export class LayerManager {
 
   public invalidateCoordResolver(): void {
     this._resolverDirty = true;
+  }
+
+  /** Where the map draws a stop, its own coordinates or not. */
+  public stopPosition(stop_id: string): [number, number] | null {
+    return this.getCachedResolver(
+      this.rows('stops') as readonly Stops[],
+      this.rows('pathways') as readonly Pathways[]
+    )(stop_id);
   }
 
   private getCachedResolver(

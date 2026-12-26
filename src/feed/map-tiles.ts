@@ -32,6 +32,8 @@ export interface MapRoutesBuilt {
 
 const EXTENT = 4096;
 
+const NO_FEATURE = { type: 'Feature', geometry: null, properties: null };
+
 /**
  * An array-like that makes feature `i` only when geojson-vt asks for it, so
  * the whole collection never exists at once.
@@ -46,7 +48,8 @@ function lazyFeatures(
         return length;
       }
       if (typeof prop === 'string' && /^\d+$/.test(prop)) {
-        return make(Number(prop));
+        // geojson-vt skips a feature without a geometry, but throws on null.
+        return make(Number(prop)) ?? NO_FEATURE;
       }
       return Reflect.get(target, prop, receiver);
     },
