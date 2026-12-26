@@ -215,7 +215,7 @@ export class InteractionHandler {
     // is on top of them.
     const targets = clickTargetsAt(this.map, e.point);
     if (targets.length > 0) {
-      void this.chooseAndOpen(targets);
+      void this.openTargets(targets);
       return;
     }
     if (this.openDiffFeatureAt(e.point, DIFF_LINES_CLICK_LAYER)) {
@@ -276,7 +276,7 @@ export class InteractionHandler {
   }
 
   /** Do what a click on one of `targets` does; the user picks from several. */
-  private async chooseAndOpen(targets: ClickTarget[]): Promise<void> {
+  public async openTargets(targets: ClickTarget[]): Promise<void> {
     const target = await chooseTarget(this.feed, targets);
     if (!target) {
       return;

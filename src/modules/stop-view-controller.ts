@@ -52,7 +52,11 @@ import {
 } from './page-diff';
 import { getPageStateManager } from './page-state-manager';
 import { diffBadge, diffDot, diffHeaderActions } from '../utils/diff-field';
-import { deleteButton, entityHeader } from '../utils/entity-header';
+import {
+  deleteButton,
+  entityHeader,
+  headerButton,
+} from '../utils/entity-header';
 import {
   movedChildStops,
   removedChildStops,
@@ -260,10 +264,7 @@ export class StopViewController {
     const fieldsHtml = await renderInlineEntityFields(
       GTFS_TABLES.STOPS,
       stop as Record<string, string | number | undefined>,
-      this.currentStopId ?? '',
-      [],
-      undefined,
-      { stop_lon: this.renderMoveControl(stop) }
+      this.currentStopId ?? ''
     );
     // Area membership lives in stop_areas.txt, not on the stop, and a platform
     // may inherit it from its station, so it is not an ordinary property row.
@@ -281,6 +282,16 @@ export class StopViewController {
             getStopDisplay(stop as unknown as Record<string, string>)
           ),
           diffBadge: entity ? diffBadge(entity) : '',
+          tools: [
+            headerButton({
+              label: hasValidCoords(stop)
+                ? t('map.moveStop')
+                : t('map.placeStop'),
+              icon: renderMoveIcon(),
+              data: { 'move-stop': '' },
+              title: t('map.moveHint'),
+            }),
+          ],
           diffActions: entity
             ? diffHeaderActions(entity, {
                 revert: { table: 'stops', key: String(stop.stop_id) },
@@ -300,16 +311,6 @@ export class StopViewController {
         </div>
       </div>
     `;
-  }
-
-  /** The move button, with the live position beside it during a move. */
-  private renderMoveControl(stop: Stops): string {
-    const label = hasValidCoords(stop) ? t('map.moveStop') : t('map.placeStop');
-    return `
-      <div class="flex flex-wrap items-center gap-2">
-        <span title="${t('map.moveHint')}"><button type="button" class="btn btn-sm btn-outline" data-move-stop>${renderMoveIcon()}${label}</button></span>
-        <span class="text-xs tabular-nums opacity-70" data-move-readout></span>
-      </div>`;
   }
 
   private renderTimetablesSection(

@@ -79,6 +79,8 @@ test.describe('demo feed', () => {
   const HASH_SHOTS: [string, string][] = [
     ['10-stop-station', `stop=${CHARLES_MGH}`],
     ['15-pathway', `pathway=${STAIRS_PATHWAY}`],
+    ['16-station-layers', `view=layers&stop=${CHARLES_MGH}`],
+    ['17-station-graph', `view=graph&stop=${CHARLES_MGH}`],
     ['26-service-page', `service=${RED_WEEKDAY}`],
     ['27-fares', 'modal=fares'],
   ];

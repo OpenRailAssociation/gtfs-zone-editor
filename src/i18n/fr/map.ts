@@ -34,6 +34,8 @@ export const map: Translation<typeof en> = {
   'map.servedBy': '{serves} voyages sur {total}',
   'map.servedByTitle': 'Desservi par {serves} voyages sur {total}',
   'map.routeDiagram': 'Schéma de ligne',
+  'stationView.label': 'Vue de la station',
+  'stationView.map': 'Carte',
   'mapChoice.title': 'À cet endroit ({count})',
   'mapChoice.platform': 'Quai',
   'geo.noId': '(sans id)',

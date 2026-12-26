@@ -182,12 +182,15 @@ export interface ContentRendererDependencies {
 
   // Map controller for visualization updates
   mapController: {
-    highlightRoute: (route_id: string) => void;
-    highlightStop: (stop_id: string) => void;
-    highlightPathway: (pathway_id: string) => void;
-    highlightZone: (location_id: string) => void;
-    highlightLocationGroup: (location_group_id: string) => void;
-    highlightShape: (shape_id: string) => void;
+    highlightRoute: (route_id: string, moveCamera: boolean) => void;
+    highlightStop: (stop_id: string, moveCamera: boolean) => void;
+    highlightPathway: (pathway_id: string, moveCamera: boolean) => void;
+    highlightZone: (location_id: string, moveCamera: boolean) => void;
+    highlightLocationGroup: (
+      location_group_id: string,
+      moveCamera: boolean
+    ) => void;
+    highlightShape: (shape_id: string, moveCamera: boolean) => void;
     hoverStop: (stop_id: string | null) => void;
     hoverTransfer: (
       edge: { from_stop_id: string; to_stop_id: string } | null
@@ -195,10 +198,10 @@ export interface ContentRendererDependencies {
     startStopMove: (stop_id: string) => Promise<void>;
     syncStopMove: () => void;
     clearHighlights: () => void;
-    focusOnAgency: (agency_id: string) => void;
+    focusOnAgency: (agency_id: string, moveCamera: boolean) => void;
     refreshStops: () => void;
     refreshZones: () => void;
-    focusFeed: () => void;
+    focusFeed: (moveCamera: boolean) => void;
   };
 
   // Navigation callbacks
@@ -348,8 +351,11 @@ export class PageContentRenderer {
    * could resolve after the user had already navigated elsewhere and drag the
    * map back to the old object. Skipped outright when page state has moved on
    * since this render was requested.
+   *
+   * `moveCamera` is false for a page that was already open, so an edit, an
+   * undo or a redo redraws the highlight and leaves the camera alone.
    */
-  focusMap(pageState: PageState): void {
+  focusMap(pageState: PageState, moveCamera: boolean): void {
     if (!this.dependencies.feed.isOpen) {
       return;
     }
@@ -363,32 +369,32 @@ export class PageContentRenderer {
     const map = this.dependencies.mapController;
     switch (pageState.type) {
       case 'agency':
-        map.focusOnAgency(pageState.agency_id);
+        map.focusOnAgency(pageState.agency_id, moveCamera);
         break;
       case 'route':
-        map.highlightRoute(pageState.route_id);
+        map.highlightRoute(pageState.route_id, moveCamera);
         break;
       case 'stop':
-        map.highlightStop(pageState.stop_id);
+        map.highlightStop(pageState.stop_id, moveCamera);
         break;
       case 'pathway':
-        map.highlightPathway(pageState.pathway_id);
+        map.highlightPathway(pageState.pathway_id, moveCamera);
         break;
       case 'zone':
-        map.highlightZone(pageState.location_id);
+        map.highlightZone(pageState.location_id, moveCamera);
         break;
       case 'location_group':
-        map.highlightLocationGroup(pageState.location_group_id);
+        map.highlightLocationGroup(pageState.location_group_id, moveCamera);
         break;
       case 'shape':
-        map.highlightShape(pageState.shape_id);
+        map.highlightShape(pageState.shape_id, moveCamera);
         break;
       case 'removed':
         // Not in live: keep the camera where the click that opened it was.
         break;
       default:
         // home and service: no single object to focus, frame the whole feed
-        map.focusFeed();
+        map.focusFeed(moveCamera);
         break;
     }
   }
@@ -396,13 +402,14 @@ export class PageContentRenderer {
   /**
    * Main rendering method - renders content based on page state
    * @param pageState - Current page state to render
+   * @param moveCamera - Whether the map goes to the page's object
    * @returns HTML string for the content
    */
-  async renderPage(pageState: PageState): Promise<string> {
+  async renderPage(pageState: PageState, moveCamera: boolean): Promise<string> {
     const focusStart = performance.now();
     // A camera error must not take the sidebar render down with it.
     try {
-      this.focusMap(pageState);
+      this.focusMap(pageState, moveCamera);
     } catch (error) {
       console.error(
         `[PageContentRenderer] map focus failed for ${pageState.type}:`,

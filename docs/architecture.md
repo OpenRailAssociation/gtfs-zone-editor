@@ -14,7 +14,7 @@ references explicitly.
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Feed       | `src/feed/`: `editor-feed.ts` (main-thread client), `feed-worker-api.ts` (store worker, patch log), `feed-loader.ts`, `patch-build.ts`, `patch-apply.ts`, `route-refs.ts` |
 | Data       | `gtfs-validator.ts`, `zone-store.ts`                                                                                                                                      |
-| Map        | `map-controller.ts`, `route-renderer.ts`, `layer-manager.ts`, `interaction-handler.ts`, `stop-move.ts`                                                                    |
+| Map        | `map-controller.ts`, `route-renderer.ts`, `layer-manager.ts`, `interaction-handler.ts`, `station-view.ts`, `stop-move.ts`                                                 |
 | Editor     | `editor.ts` (Files table viewer, Clusterize grid), `ui.ts` (file list / editor / preview state machine), `history-controller.ts` (Changes panel UI)                       |
 | Navigation | `page-state-manager.ts`, `breadcrumbs.ts`, `objects-navigation.ts`, `page-content-renderer.ts`                                                                            |
 | Views      | `schedule-controller.ts`, `service-days-controller.ts`, `stop-view-controller.ts`, `timetable-*.ts`                                                                       |
@@ -351,6 +351,42 @@ edit that changes a rename map a full re-diff. Against the re-keyed copy, every 
 trip step takes over 2.5 s, and a calendar_dates edit that re-pairs a
 service a full re-diff.
 
+## Station views
+
+While a station, or a stop or pathway in one, is open, a switch over the map
+shows it as Map, Layers or Graph ([ADR 0002](adr/0002-station-views.md)).
+Layers and Graph are web-common's `DiagramView`; `StationView`
+(`src/modules/station-view.ts`) hosts it over the map, which keeps its size
+while it is covered.
+
+**One open object.** The page is what is open, in every view. A drawing lights
+the page's stop or pathway (`focusOfPage`), and a click in one becomes the
+click targets the map would have (`targetsOfFocus`) and goes through the
+map's own handling: the same page, straight away also for a connection with a
+row for each direction. A click on empty space, or on a level's plate, goes up as on the map: to the
+parent stop, or home from the station. It waits for a second click first,
+which zooms. When the map is uncovered it highlights the open object again,
+and moves to it if it is out of sight and auto-zoom is on, or if it is the
+stop that was just moved.
+
+**Which station.** `stationIdOfStop` (`src/utils/station-rows.ts`) climbs
+`parent_station` to the nearest row with `location_type` 1, so a boarding
+area is in its platform's station; the map's expanded station uses the same.
+`stationRows` copies the rows the drawing needs, once per edit of stops,
+pathways or levels: `DiagramView` compares them by identity, and keeps its
+rotation and zoom while its `key` stays, which it does through edits, undo
+and a rename of the station.
+
+**URL.** `view=layers` or `view=graph` sits in the feed half of the hash, as
+`diff=1` does; the map has none. The switch pushes an entry, moving within
+the station keeps the param, and a page outside it drops it, one in another
+station included. Moving a stop is only done on the map: the move starts with
+`showMap()` and ends, saved or not, with `restoreView()`, neither of which is
+a step in the history.
+`tests/station-rows.test.ts`, `tests/station-view.test.ts` and
+`tests/station-view-restore.test.ts` hold this, the first over
+`fixtures/station`.
+
 ## Spec overlays
 
 `baseGtfsSpec` in web-common's `gtfs/spec/gtfs-spec.ts` is the MobilityData spec, verbatim.
@@ -492,6 +528,16 @@ Colours on the map follow the ground of the basemap (`mapGround`), never the
 page's theme, and a theme colour passes through `mapAccent`, `onGround` or
 `casingFor` first. What is out of focus is at `FADED`, and a hit area is at least
 `HIT_PX` wide. `tests/marks.test.ts` and `tests/diff-map-style.test.ts` hold
+this.
+
+## Map camera
+
+The camera follows navigation, not edits. A page render moves it only when the
+page is not the one the map was last pointed at (`lastFocusedPageState` in
+`BrowseNavigation`), so an edit, an undo or a redo redraws the highlight and
+leaves the view alone, also when the open page's row is gone. History moves
+draw the whole map again with `MapController.redrawMap`; only `updateMap`, for
+a feed just loaded, frames the feed. `tests/camera-on-edit.test.ts` holds
 this.
 
 ## Clicks on the map
