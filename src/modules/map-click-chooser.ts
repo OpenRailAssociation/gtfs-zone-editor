@@ -8,6 +8,7 @@
 import type { Map as MapLibreMap, MapGeoJSONFeature, Point } from 'maplibre-gl';
 import type { Row } from 'gtfs-zone-web-common/gtfs/store/feed-store';
 import {
+  PATHWAYS_ARROWS_LAYER,
   PATHWAYS_CLICKAREA_LAYER,
   PATHWAYS_ICONS_LAYER,
   STATION_STACKS_LAYER,
@@ -177,11 +178,12 @@ function closeTwin(
     : [];
 }
 
-/** The pathways that a click means, from the nearest line or the icon hit. */
+/** The pathways that a click means: of the icon or arrow hit, else the nearest. */
 function pathwaysAt(map: MapLibreMap, point: Point): ClickTarget[] {
   const [icon] = [
     ...hits(map, point, DIFF_PATHWAY_ICONS_LAYER),
     ...hits(map, point, PATHWAYS_ICONS_LAYER),
+    ...hits(map, point, PATHWAYS_ARROWS_LAYER),
   ];
   const lines = icon
     ? [{ feature: icon, distance: 0 }]

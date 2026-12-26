@@ -95,6 +95,17 @@ describe('what a click means', () => {
     expect(keys(lines(line(['P'], 3)))).toEqual(['pathways:P']);
   });
 
+  it.each(['pathways-icons', 'pathways-arrows'])(
+    'is the pathway of a mark, whatever line is nearer: %s',
+    (layer) => {
+      const map = mapWith({
+        [layer]: [line(['P'], 6)],
+        'pathways-clickarea': [line(['NEARER'], 1), line(['P'], 6)],
+      });
+      expect(keys(map)).toEqual(['pathways:P']);
+    }
+  );
+
   it('is the direction that leaves from the nearer end', () => {
     const map = lines(line(['THERE', 'BACK'], 0));
     const at = (x: number) =>
