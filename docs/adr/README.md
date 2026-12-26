@@ -11,3 +11,4 @@ with the change it describes, and add it below.
 | ADR | Title | Status |
 | --- | --- | --- |
 | [0001](0001-diff-mode.md) | Diff mode: compare the live feed with a reference feed in the editor | accepted |
+| [0002](0002-station-views.md) | Station views: an open station as map, layers or graph | accepted |
