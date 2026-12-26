@@ -247,7 +247,7 @@ export class GTFSEditor {
       } else if (e.tables.includes('routes') && this.refreshRouteColors()) {
         // The surgical map update only redraws the edited route.
         this.mapController
-          .updateMap()
+          .redrawMap()
           .catch((err: unknown) =>
             console.error('[GTFSEditor] route color redraw failed:', err)
           );
@@ -586,7 +586,7 @@ export class GTFSEditor {
           body: '<div id="changes-panel"></div>',
           actions: [{ label: t('common.close'), onClick: () => {} }],
           escapeAction: 0,
-          boxClassName: FULL_SCREEN_MODAL_BOX,
+          boxClassName: 'max-w-xl',
           onMount: () => {
             this.historyController
               .render()
