@@ -46,6 +46,7 @@ import {
 } from 'gtfs-zone-web-common/map/place-search';
 import { t } from '../i18n/messages';
 import { flushInlineEdits } from '../utils/inline-edit';
+import { stationIdOfPathway, stationIdOfStop } from '../utils/station-rows';
 import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
 
 // Map interaction modes
@@ -815,48 +816,24 @@ export class MapController {
     if (!feed?.isOpen) {
       return null;
     }
-
-    if (obj.type === 'stop') {
-      const stop = feed.byKey('stops', obj.id);
-      if (!stop) {
+    switch (obj.type) {
+      case 'stop':
+        return stationIdOfStop(feed, obj.id);
+      case 'pathway':
+        return stationIdOfPathway(feed, obj.id);
+      default:
         return null;
-      }
-      const locationType = parseInt(stop.location_type ?? '0', 10) || 0;
-      if (locationType === 1) {
-        return stop.stop_id;
-      }
-      return stop.parent_station || null;
     }
-
-    if (obj.type === 'pathway') {
-      const pathway = feed.byKey('pathways', obj.id);
-      const fromStop = pathway
-        ? feed.byKey('stops', pathway.from_stop_id ?? '')
-        : null;
-      if (!fromStop) {
-        return null;
-      }
-      if (fromStop.parent_station) {
-        return fromStop.parent_station;
-      }
-      const lt = parseInt(fromStop.location_type ?? '0', 10) || 0;
-      return lt === 1 ? fromStop.stop_id : null;
-    }
-
-    return null;
   }
 
   /**
-   * Fly to the bounding box of a station and its children.
+   * Fly to the bounding box of a station and everything in it.
    */
   private flyToStation(stationId: string): void {
+    const members = new Set(this.stationMembers(stationId));
     const stops = this.feed!.table('stops');
     const coords: [number, number][] = stops
-      .filter(
-        (s) =>
-          (s.stop_id === stationId || s.parent_station === stationId) &&
-          hasValidCoords(s)
-      )
+      .filter((s) => members.has(s.stop_id) && hasValidCoords(s))
       .map((s) => [Number(s.stop_lon), Number(s.stop_lat)]);
 
     if (coords.length === 0) {
