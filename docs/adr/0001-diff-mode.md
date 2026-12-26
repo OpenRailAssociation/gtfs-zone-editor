@@ -46,7 +46,10 @@ works the same for the import and for any other feed, and needs no history.
   one-to-one renames: a removed id and an added id whose entities match on
   content, as in diff.gtfs.zone's `renames.ts`. Ambiguous matches stay
   removed + added, with no suggestions. No merge or split heuristics.
-  stop_times pair by trip_id (or its rename) + stop_sequence; shapes compare
+  stop_times pair by trip_id (or its rename), then by stop order: rows at the
+  same stop pair in order, as many as possible, and the rows left between
+  them pair on stop_sequence. A trip numbered differently, or with a stop
+  added or taken out, so compares each stop with itself. shapes compare
   per shape_id as a whole line; files without a primary key compare as
   multisets of whole rows.
 - **States**: added (success colour), changed (warning), removed (error).
@@ -57,7 +60,8 @@ works the same for the import and for any other feed, and needs no history.
   can be told apart from real changes and filtered out. For that flag,
   numbers compare as numbers (`1.0` = `1`), times as seconds (`8:00:00` =
   `08:00:00`), colours case-insensitively (`ff0000` = `FF0000`), and an
-  absent column equals `""`. Ids and text never normalize (as in
+  absent column equals `""`. A `stop_times` row whose only difference is its
+  `stop_sequence` is formatting only too: its stop keeps its place. Ids and text never normalize (as in
   diff.gtfs.zone's `normalize.ts`).
 - **Columns**: a column with values on one side only is reported once per
   table, as an added or removed column, with a dot on its header. A column
@@ -93,8 +97,8 @@ works the same for the import and for any other feed, and needs no history.
   An added row gets a success outline. A formatting-only change gets the
   hollow dot and no outline. A removed row shows its old time struck, in
   the error colour, under the live cell, which stays editable to add the
-  stop back. A removed and an added row at the same stop show as one
-  changed row. A stop gone from every shown trip has no row, so its
+  stop back. A removed and an added row sharing a cell (another platform of
+  the same station) show as one changed row. A stop gone from every shown trip has no row, so its
   removed times are not drawn.
 - **Frequency periods**: an added period gets a success outline. A
   changed field gets a dot, with its old value in the tooltip. A removed
@@ -114,8 +118,11 @@ works the same for the import and for any other feed, and needs no history.
   - table and Files grid rows: revert a changed row, restore a ghost row or
     a struck group member, remove an added row;
   - the timetable: revert, restore or remove one stop time from its cell,
-    revert a trip's stop times from its header, restore a removed trip
-    under the grid and a removed frequency period from its slot;
+    where it stays between its neighbours and takes its old `stop_sequence`
+    only if that fits there; revert a trip's stop times from its header,
+    numbers included (a row that only has another number reverts there, not
+    alone); restore a removed trip under the grid and a removed frequency
+    period from its slot;
   - the Changes list: one icon per entry, which reverts a changed entry
     whole (renaming it back), restores a removed one or removes an added
     one. Non-table files (passthrough files and `locations.geojson`) have

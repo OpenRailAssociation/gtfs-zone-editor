@@ -3,16 +3,48 @@
  * the reverse (routes at a stop), held on the main thread for synchronous
  * readers such as the map's spotlight.
  *
- * Built in the worker once per feed and again after any edit to trips,
- * stop_times or routes. Until a build lands, readers see the previous build
+ * Built in the worker once per feed and again after an edit to trips,
+ * stop_times or routes that can change it (`changesRouteRefs`). Until a build lands, readers see the previous build
  * (or nothing on a fresh feed); `onChange` fires when one lands.
  */
 
-import type { EditorFeed } from './editor-feed';
+import type { EditorFeed, FeedEditEvent } from './editor-feed';
 import type { RouteRefs } from './feed-worker-api';
 
 const EMPTY: RouteRefs = { stops: [], zones: [], groups: [] };
 const SOURCE_TABLES = ['trips', 'stop_times', 'routes'];
+/** The columns the build reads: an update of others leaves it as it was. */
+const SOURCE_COLUMNS: Record<string, string[]> = {
+  trips: ['trip_id', 'route_id'],
+  stop_times: ['trip_id', 'stop_id', 'location_id', 'location_group_id'],
+};
+
+/**
+ * Whether an edit or history move can change the index. One without a patch
+ * (a jump) counts by its tables alone.
+ */
+export function changesRouteRefs(
+  e: Pick<FeedEditEvent, 'tables' | 'patch'>
+): boolean {
+  if (!e.tables.some((t) => SOURCE_TABLES.includes(t))) {
+    return false;
+  }
+  if (!e.patch || e.patch.op === 'file') {
+    return true;
+  }
+  const ops = e.patch.op === 'batch' ? e.patch.ops : [e.patch];
+  return ops.some((op) => {
+    const { table } = op.source;
+    if (op.op !== 'update' || !('changes' in op.forward)) {
+      return SOURCE_TABLES.includes(table);
+    }
+    const { changes } = op.forward;
+    return (
+      SOURCE_COLUMNS[table]?.some((col) => col in changes) ??
+      SOURCE_TABLES.includes(table)
+    );
+  });
+}
 
 export class RouteRefsIndex {
   private byRoute: Record<string, RouteRefs> = {};
@@ -24,7 +56,7 @@ export class RouteRefsIndex {
   constructor(private readonly feed: EditorFeed) {
     feed.onFeedReplaced(() => this.rebuild());
     feed.onEdit((e) => {
-      if (e.tables.some((t) => SOURCE_TABLES.includes(t))) {
+      if (changesRouteRefs(e)) {
         this.rebuild();
       }
     });

@@ -443,7 +443,8 @@ export function groupFieldDiff<T extends string>(
     field,
     pair.reference?.[field] ?? '',
     pair.live?.[field] ?? '',
-    pair.formatting,
+    // Pairs keep the row order, so another number is no real change.
+    pair.formatting || GROUP_COLUMNS[table]?.seq === field,
     false
   );
 }

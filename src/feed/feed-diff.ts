@@ -32,7 +32,8 @@
  * Tables matched other than by unique key are re-diffed whole, as are
  * tables whose key reads a non-empty rename map. A patch touching a table
  * a rename step reads runs that step and every later one again (later
- * signatures read earlier maps); changed maps re-diff all. A patch touching
+ * signatures read earlier maps), unless it only tells unpaired ids apart and
+ * there are none (a stop_times edit, usually); changed maps re-diff all. A patch touching
  * calendar or calendar_dates finds the calendar_dates-only renames again.
  *
  * Non-table files (`diff-files.ts`) sit in the summary and lists under
@@ -45,6 +46,7 @@ import type { IdRow, Row } from 'gtfs-zone-web-common/gtfs/store/feed-store';
 import { CellComparer, canonFor, entityOf, presentColumns } from './diff-cells';
 import {
   findRenames,
+  firstStaleStep,
   noRenames,
   RENAME_STEPS,
   type RenameMaps,
@@ -615,6 +617,7 @@ export class FeedDiff {
   private renames: Renames = {
     maps: noRenames(),
     before: RENAME_STEPS.map(() => 0),
+    open: RENAME_STEPS.map(() => true),
   };
   /** Live id to reference id, for the group ids' rename maps. */
   private back: Record<'trip_id' | 'shape_id', Map<string, string>> = {
@@ -741,9 +744,7 @@ export class FeedDiff {
     const written = [...files];
     written.forEach((name) => this.files.update(live, name));
     this.touchPresence(live, touched);
-    const step = RENAME_STEPS.findIndex((s) =>
-      s.tables.some((t) => touched.has(t))
-    );
+    const step = firstStaleStep(touched, this.renames);
     if (step >= 0) {
       console.log(
         `[FeedDiff] finding renames again from step ${step} (${RENAME_STEPS[step].kind})`
@@ -1083,6 +1084,7 @@ export class FeedDiff {
     const mappers = new Map<string, TableDiff>();
     return {
       live,
+      reference: this.ref,
       entity: (table, key) => this.entity(live, table, key),
       mapRow: (table, row) => {
         let d = mappers.get(table);

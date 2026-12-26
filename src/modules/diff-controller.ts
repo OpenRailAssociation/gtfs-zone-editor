@@ -160,8 +160,8 @@ export class DiffController {
   }
 
   /**
-   * Called on every status change and after each summary refresh (an edit,
-   * undo or redo while on). No unsubscribe: listeners are long-lived modules.
+   * Called on every status change and after each summary refresh, a failed one
+   * included (an edit, undo or redo while on). No unsubscribe: listeners are long-lived modules.
    */
   onChange(listener: (view: DiffView) => void): void {
     this.listeners.add(listener);
@@ -403,6 +403,10 @@ export class DiffController {
       } while (this.refreshAgain && this.status === 'on');
     } catch (err) {
       console.error('[DiffController] summary refresh failed', err);
+      // Views that wait for the refresh to show an edit still have to.
+      if (this.status === 'on') {
+        this.emit();
+      }
     } finally {
       this.refreshing = false;
     }

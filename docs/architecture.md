@@ -40,6 +40,39 @@ other way. Non-table entries (passthrough files, `locations.geojson`) are
 patched whole with `EditorFeed.editFile`, or as `files` on `apply` to batch
 them with row ops.
 
+## Stop sequence numbers
+
+A `stop_sequence` is an identity: stop_times are keyed on it and translations
+name a row by it, so an edit changes as few as it can
+(`src/utils/stop-sequence.ts`). Time edits, clears and deletes keep every
+number. An added stop takes a free number between its neighbours, or after the
+last goes on with the trip's step; with none free, the rows after it shift up
+to the next gap. Sort and reverse deal the trip's own numbers out again in the
+new order. Only a trip whose numbers are not ascending non-negative integers
+(a duplicate, a negative, text) is numbered again from 0, on any edit.
+
+`tripRewriteOps` (`src/feed/stop-time-ops.ts`) turns a trip's rows before and
+after into one patch. The translations naming a row by `record_sub_id` move
+with it in the same patch, and are deleted with a row that is deleted; ones
+matched by `field_value` name no row and stay. `tests/stop-sequence.test.ts` and
+`tests/stop-time-edits.test.ts` hold this.
+
+## Cost of an edit
+
+The open timetable is drawn once per edit. With diff mode on that is after the
+summary refresh, by `onPageDiffChanged`, so the marks are never the ones from
+before the edit; a refresh that fails still fires it. A refresh overtaken by a
+newer one draws nothing.
+
+A redraw replaces only the trip cells whose markup changed when everything
+around them is the same (`src/utils/timetable-markup.ts`); a cell whose DOM an
+editor changed is always replaced. Cells render without their tooltips and
+without the "more" button, which `ScheduleController.dressTimeCell` adds to the
+cell under the pointer or holding focus.
+
+`RouteRefsIndex` is built again only for edits writing a column it reads.
+`tests/timetable-markup.test.ts` and `tests/route-refs.test.ts` hold this.
+
 ## Frozen rows
 
 Mirror rows (`EditorFeed.table`, `byKey`) are frozen when they reach the
@@ -131,10 +164,17 @@ entries keep their live row. Single-row tables pair by position.
 **Groups.** stop_times are diffed per trip and shapes per shape
 (`diff-stop-times.ts`, `diff-shapes.ts`, shared pairing in
 `diff-groups.ts`): one entry per trip_id or shape_id, with counts of rows
-added, removed and changed. Rows pair on their sequence compared as a
-number; a renumbered sequence is removed + added, and a repeated one pairs
-only its first row. A trip unedited on both sides with the same pattern and
-times is unchanged without reading a row; every shape is read.
+added, removed and changed. Shape points pair on their sequence compared as
+a number; a repeated one pairs only its first row. stop_times pair by stop
+order (`diff-stop-pairs.ts`): rows at the same stop pair first, through the
+stop rename map, in order and as many as possible (a longest common
+subsequence, where equal times and then an equal number choose between the
+visits of a loop). The rows left between two such pairs pair on their number,
+and the rest are removed or added, so a pair never crosses another. A pair
+whose sequence differs keeps its place, so that alone is formatting only. A
+trip unedited on both sides with the same pattern and times is unchanged
+without reading a row; every shape is read. `tests/diff-stop-pairs.test.ts`
+holds the pairing.
 
 **Cells.** Each cell is equal, renamed, formatting only or changed
 (`CellComparer` in `diff-cells.ts`). Numbers (enums and coordinates
@@ -170,7 +210,9 @@ side, found again whenever a patch touches calendar or calendar_dates.
 `src/feed/patch-build.ts`): for stop_times and shapes, the trip_ids and
 shape_ids. The rename steps run again from the earliest one that reads a
 touched table; each map found again is first cut back to its size before
-that step (`Renames.before`), the earlier steps keep theirs. If any map
+that step (`Renames.before`), the earlier steps keep theirs. The trip step
+reads stop_times only to tell unpaired trip_ids apart, so a stop_times edit
+runs it only when both sides had some (`Renames.open`). If any map
 changed, everything is re-diffed (logged). Otherwise a table paired by
 unique raw key re-diffs only the touched keys; a table paired any other way,
 or whose key reads a non-empty rename map, re-diffs whole. Every touched
@@ -199,16 +241,21 @@ frequencies, a service's calendar_dates, a route's route_networks) and,
 recursively, every removed row it points at that live lacks (`parents`,
 from the spec's foreign keys); removed rows pointing at it are listed as
 `children` and restored only when asked. An added row is deleted with the
-added rows it owns. stop_times revert per row on stop_sequence, deletes
-before inserts; shapes revert whole. A row's own renamed id is not
+added rows it owns. Shapes revert whole. A trip's stop_times revert whole, to
+the reference's rows and numbers, or per row, named by its stop_sequence on
+each side: a row reverted alone stays between its neighbours and takes its
+reference number only where that fits, a restored one else a free number as
+an added stop does ([Stop sequence numbers](#stop-sequence-numbers)). Either
+way translations follow the rows whose number changes, go with a removed row
+and come back from the reference with a restored one. A row's own renamed id is not
 written: the result names the `rename` to take back, refused when live
 already holds the old id. The revert button plans it with its cascade
 (`renamePlan`, which takes a service in calendar_dates only) and sends
 `renameOps` after the revert's ops in the same batch, the rename seeing the
 reverted values, so one undo takes both back. A shape has no natural key to
 plan on, so the worker writes its rename itself (`renameInOps`): points
-under the reference id, trips re-pointed. `tests/diff-revert.test.ts` and
-`tests/diff-revert-rename.test.ts` hold that after the ops the entry is
+under the reference id, trips re-pointed. `tests/diff-revert.test.ts`,
+`tests/stop-times-revert.test.ts` and `tests/diff-revert-rename.test.ts` hold that after the ops the entry is
 gone or narrowed and the diff equals a fresh full diff.
 
 **Files.** Non-table archive entries are diffed in `src/feed/diff-files.ts`
@@ -268,9 +315,9 @@ old value and the title badge is in `src/utils/diff-field.ts`.
 vary up to twice between runs. The full diff against its own import takes
 2.7 to 4.9 s with a 140 MB heap peak; against a copy with half of every id
 re-keyed, 17 to 31 s with a 380 MB peak. Per edit against its own import: a
-stop_times, shapes, stop, calendar_dates or agency edit 130 to 280 ms, most
-of it the trip rename step, a frequencies edit under 30 ms, the first
-stop_times edit 400 ms more (it builds the trips' live columns), and an
+shapes, stop, calendar_dates or agency edit 130 to 280 ms, most of it the
+trip rename step, a stop_times edit (which skips it) or a frequencies edit
+under 30 ms, the first stop_times edit 400 ms more (it builds the trips' live columns), and an
 edit that changes a rename map a full re-diff. Against the re-keyed copy, every edit that reaches the
 trip step takes over 2.5 s, and a calendar_dates edit that re-pairs a
 service a full re-diff.

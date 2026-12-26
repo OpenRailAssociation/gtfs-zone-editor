@@ -97,6 +97,11 @@ import {
 import { RouteSequence } from 'gtfs-zone-web-common/gtfs/route-sequence';
 import { RouteGraph } from 'gtfs-zone-web-common/gtfs/route-graph';
 import type { StopTimeRef } from 'gtfs-zone-web-common/gtfs/types';
+import {
+  markCell,
+  splitMarkup,
+  type TimetableMarkup,
+} from '../utils/timetable-markup';
 import { t, tHtml } from '../i18n/messages';
 import { fillHtml } from '../utils/html-text';
 import { buildBrouterUrl } from '../utils/brouter';
@@ -172,9 +177,27 @@ export class TimetableRenderer {
     ReadonlyMap<number, StopTimeCellDiff>
   > = new Map();
 
+  /** The last render's cells: each stop row's params for a trip. */
+  private rowParams: ((trip: AlignedTrip) => StopTimeCellParams)[] = [];
+  private tripsById: ReadonlyMap<string, AlignedTrip> = new Map();
+
   constructor() {
     this.cellRenderer = new TimetableCellRenderer();
   }
+
+  /** The tooltip of an element of a rendered cell (`cellTooltip`). */
+  public cellTooltip(
+    trip_id: string,
+    stopIndex: number,
+    element: Element
+  ): string | null {
+    const trip = this.tripsById.get(trip_id);
+    const paramsOf = this.rowParams[stopIndex];
+    return trip && paramsOf
+      ? this.cellRenderer.cellTooltip(paramsOf(trip), element)
+      : null;
+  }
+
   /**
    * Render complete timetable HTML structure
    *
@@ -183,7 +206,7 @@ export class TimetableRenderer {
    *
    * @param data - Complete timetable data including route, service, stops, and trips
    * @param pendingRef - Optional ref of the pending row being added (for styling)
-   * @returns HTML string for the complete timetable view
+   * @returns The complete timetable view's markup, by cell
    */
   public renderTimetableHTML(
     data: TimetableData,
@@ -199,7 +222,7 @@ export class TimetableRenderer {
       string,
       ReadonlyMap<number, StopTimeCellDiff>
     > = new Map()
-  ): string {
+  ): TimetableMarkup {
     this.mode = mode;
     this.removedFrequencies = removedFrequencies;
     this.stopTimeCells = stopTimeCells;
@@ -228,7 +251,7 @@ export class TimetableRenderer {
 
     // Every cell renders exactly this many spans, whatever its row references.
     // resolveNeighbour reads this to step between cells.
-    return `
+    return splitMarkup(`
       <div
         id="schedule-view"
         class="h-full flex flex-col"
@@ -240,7 +263,7 @@ export class TimetableRenderer {
         ${this.renderTimetableContent(data, ctx, pendingRef)}
         ${renderRemovedTrips(removedTrips)}
       </div>
-    `;
+    `);
   }
 
   /** The compact popover's rows for one stop_time. */
@@ -1063,8 +1086,8 @@ export class TimetableRenderer {
         const copyTip =
           `<div>${t('tt.copyTripTitle', { trip: `<code>${escapeHtml(trip.trip_id)}</code>` })}</div>` +
           `<div class="opacity-70">${tHtml('tt.copyTripText')}</div>`;
-        return `
-          <td class="trip-header text-center p-2 text-xs ${tripColumnTint(entityDiff('trips', trip.trip_id))}" style="${columnStyle}">
+        return markCell(`
+          <td class="trip-actions-cell trip-header text-center p-2 text-xs ${tripColumnTint(entityDiff('trips', trip.trip_id))}" style="${columnStyle}">
             <div class="flex items-center justify-center gap-1">
               <button class="btn btn-xs btn-error btn-outline delete-trip-btn field-tooltip-trigger" data-trip-id="${escapeHtml(trip.trip_id)}" ${tooltipContentAttr(deleteTip)}>${renderTrashIcon('h-3 w-3')}</button>
               <button class="btn btn-xs btn-outline copy-trip-btn field-tooltip-trigger" data-trip-id="${escapeHtml(trip.trip_id)}" ${tooltipContentAttr(copyTip)}>${renderCopyIcon('h-3 w-3')}</button>
@@ -1081,7 +1104,7 @@ export class TimetableRenderer {
               }
             </div>
           </td>
-        `;
+        `);
       })
       .join('');
 
@@ -1415,6 +1438,8 @@ export class TimetableRenderer {
       `[TimetableRenderer] ${orderWarningCount} out-of-order time(s) across ${data.trips.length} trips`
     );
 
+    this.rowParams = [];
+    this.tripsById = new Map(data.trips.map((trip) => [trip.trip_id, trip]));
     const rows = data.stops
       .map((stop, stopIndex) => {
         const isPendingStop =
@@ -1444,33 +1469,37 @@ export class TimetableRenderer {
           ? `data-stop-id="${escapeHtml(stop.stop_id)}"`
           : `data-flex-kind="${escapeHtml(rowRef.kind)}" data-flex-id="${escapeHtml(rowRef.id)}"`;
 
+        const paramsOf = (trip: AlignedTrip): StopTimeCellParams => {
+          // Use stopIndex as the key for all time lookups
+          // stopIndex = position in the supersequence (same as position in data.stops array)
+          // This handles duplicate stops correctly (e.g., circular routes)
+          const editableStopTime = trip.editableStopTimes?.get(stopIndex);
+          const stopSequence = editableStopTime?.stop_sequence ?? '';
+          return {
+            trip_id: trip.trip_id,
+            stop_id: stop.stop_id,
+            stopIndex,
+            fields: ctx.fields,
+            editableStopTime,
+            isFirstStop:
+              stopSequence !== '' && stopSequence === trip.firstStopSequence,
+            isLastStop:
+              stopSequence !== '' && stopSequence === trip.lastStopSequence,
+            isPendingRow: isPendingStop,
+            isPendingFlex,
+            rowRef,
+            frequencyOrigin:
+              trip.frequencies.length > 0 ? trip.firstDepartureTime : null,
+            orderWarnings: orderWarningsByTrip.get(trip.trip_id)!,
+            mode: ctx.mode,
+            diff: this.stopTimeCells.get(trip.trip_id)?.get(stopIndex),
+          };
+        };
+        this.rowParams.push(paramsOf);
         const timeCells = data.trips
-          .map((trip) => {
-            // Use stopIndex as the key for all time lookups
-            // stopIndex = position in the supersequence (same as position in data.stops array)
-            // This handles duplicate stops correctly (e.g., circular routes)
-            const editableStopTime = trip.editableStopTimes?.get(stopIndex);
-            const stopSequence = editableStopTime?.stop_sequence ?? '';
-            return this.cellRenderer.renderStopTimeCell({
-              trip_id: trip.trip_id,
-              stop_id: stop.stop_id,
-              stopIndex,
-              fields: ctx.fields,
-              editableStopTime,
-              isFirstStop:
-                stopSequence !== '' && stopSequence === trip.firstStopSequence,
-              isLastStop:
-                stopSequence !== '' && stopSequence === trip.lastStopSequence,
-              isPendingRow: isPendingStop,
-              isPendingFlex,
-              rowRef,
-              frequencyOrigin:
-                trip.frequencies.length > 0 ? trip.firstDepartureTime : null,
-              orderWarnings: orderWarningsByTrip.get(trip.trip_id)!,
-              mode: ctx.mode,
-              diff: this.stopTimeCells.get(trip.trip_id)?.get(stopIndex),
-            });
-          })
+          .map((trip) =>
+            markCell(this.cellRenderer.renderStopTimeCell(paramsOf(trip)))
+          )
           .join('');
 
         // Add empty cell for new trip column

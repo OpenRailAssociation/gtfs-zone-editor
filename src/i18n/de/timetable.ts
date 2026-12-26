@@ -46,7 +46,7 @@ export const timetable: Translation<typeof en> = {
     'Fragt nach einem Zeitversatz und ob die Reihenfolge der Haltestellen umgekehrt werden soll, und legt dann die Kopie mit einer generierten Fahrt-ID an. Kopiert auch die `stop_times` und frequencies.',
   'tt.reverseTripTitle': 'Fahrt {trip} umkehren',
   'tt.reverseTripText':
-    'Kehrt die `stop_times` um und nummeriert sie neu; die Zeiten werden gespiegelt, sodass die Fahrt weiterhin vorwärts läuft. Entfernt den Linienverlauf. `direction_id` bleibt unverändert, Sie sollten es also danach bei der Fahrt anpassen. Lässt sich im Verlauf rückgängig machen.',
+    'Kehrt die `stop_times` um; die Zeiten werden gespiegelt, sodass die Fahrt weiterhin vorwärts läuft. Entfernt den Linienverlauf. `direction_id` bleibt unverändert, Sie sollten es also danach bei der Fahrt anpassen. Lässt sich im Verlauf rückgängig machen.',
   'tt.shiftTripTitle': 'Fahrt {trip} verschieben',
   'tt.shiftTripText':
     'Addiert einen Versatz mit Vorzeichen zu jeder Zeit dieser Fahrt. Die Reihenfolge der Haltestellen bleibt gleich. Lässt sich im Verlauf rückgängig machen.',
@@ -113,6 +113,7 @@ export const timetable: Translation<typeof en> = {
   'tt.noStopTimeYet': 'noch keine stop_time bei dieser Fahrt',
   'tt.moreFields':
     'Die übrigen Felder aus `stop_times.txt` für diese Haltestelle bearbeiten',
+  'tt.moreFieldsLabel': 'Weitere Felder',
   'tt.moreFieldsSet':
     'Hier sind weitere Felder aus `stop_times.txt` gesetzt: Klicken Sie, um sie anzuzeigen und zu bearbeiten',
   'tt.viewCompact': 'Kompakt',
