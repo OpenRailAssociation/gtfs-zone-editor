@@ -90,8 +90,11 @@ works the same for the import and for any other feed, and needs no history.
   the live one. A formatting-only change shows both raw values; a rename
   says "renamed from".
 - **Map**: a veil dims the basemap and the unchanged feed. Differing stops,
-  shapes and stop lists draw above it in their colour, the old geometry
-  under the new. Formatting-only changes draw faint.
+  shapes, stop lists, pathways and zones draw above it in their colour, the
+  old geometry under the new. Formatting-only changes draw faint. A merged
+  pathway line or number badge of a station is marked when anything in it
+  differs. While a route, stop, station, pathway, shape or zone is open, its
+  own marks stay at full strength and the others fade.
 - **Removed rows in tables**: shown as ghost rows, struck and read-only,
   after the live rows, with a removed dot. A removed row whose group is
   still live shows as struck members of that group instead.

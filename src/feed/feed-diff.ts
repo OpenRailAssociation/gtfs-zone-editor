@@ -80,6 +80,7 @@ import {
   tripColumns,
   tripsOf,
 } from './diff-stop-times';
+import { GTFS_TABLES } from '../types/gtfs';
 import { diffGeometry, type DiffGeometry } from './diff-geometry';
 import { FileDiff, isDiffFile, type DiffFileEntity } from './diff-files';
 import { diffRowPage, type DiffRowCursor, type DiffRowPage } from './diff-rows';
@@ -1151,7 +1152,7 @@ export class FeedDiff {
     };
   }
 
-  /** Map geometry of the stops, shapes and stop lists that differ. */
+  /** Map geometry of everything drawn on the map that differs. */
   geometry(live: ReferenceStore): DiffGeometry {
     const group = (table: 'shapes' | 'stop_times') => {
       const kind = GROUP_DIFFS[table].idKind;
@@ -1171,7 +1172,16 @@ export class FeedDiff {
       stops,
       shapes: group('shapes'),
       trips: group('stop_times'),
+      pathways: this.entriesOf('pathways').map(([key, entry]) => ({
+        key,
+        entry,
+      })),
+      zones: this.entriesOf(GTFS_TABLES.LOCATIONS_GEOJSON).flatMap(([key]) => {
+        const e = this.files.entity(live, GTFS_TABLES.LOCATIONS_GEOJSON, key);
+        return e?.part === 'feature' ? [e] : [];
+      }),
       stopRenames: this.maps.stop_id,
+      routeRenames: this.maps.route_id,
     });
   }
 }

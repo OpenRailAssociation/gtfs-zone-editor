@@ -26,6 +26,8 @@ export const map = {
   'map.servedBy': '{serves} of {total} trips',
   'map.servedByTitle': 'Served by {serves} of {total} trips',
   'map.routeDiagram': 'Route diagram',
+  'mapChoice.title': 'At this place ({count})',
+  'mapChoice.platform': 'Platform',
   'geo.noId': '(no id)',
   'geo.nothing': 'nothing',
   'geo.noPolygon': 'No polygon for zone "{id}" in the GeoJSON. Found: {found}.',
