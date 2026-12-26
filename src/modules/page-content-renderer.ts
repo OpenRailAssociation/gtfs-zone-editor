@@ -111,6 +111,7 @@ import {
   AGENCY_REF_ROW,
   SHAPE_REF_ROW,
   PATHWAY_REF_ROW,
+  PATHWAY_SWITCH_ATTR,
   ENTITY_REF_BTN,
   TIMETABLE_REF_ROW,
   VIEW_ROUTE_BTN,
@@ -1472,7 +1473,9 @@ export class PageContentRenderer {
     });
 
     // Pathway reference row clicks go to pathway page
-    const pathwayRefRows = container.querySelectorAll(`.${PATHWAY_REF_ROW}`);
+    const pathwayRefRows = container.querySelectorAll(
+      `.${PATHWAY_REF_ROW}, [${PATHWAY_SWITCH_ATTR}]`
+    );
     pathwayRefRows.forEach((row) => {
       row.addEventListener('click', () => {
         const pathway_id = row.getAttribute('data-pathway-id');

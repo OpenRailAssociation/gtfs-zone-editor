@@ -27,6 +27,8 @@ export const STOP_REF_ROW = 'stop-ref-row';
 export const AGENCY_REF_ROW = 'agency-card';
 export const SHAPE_REF_ROW = 'shape-ref-row';
 export const PATHWAY_REF_ROW = 'pathway-ref-row';
+/** On the switch between the two rows of a pathway, whose classes are shared. */
+export const PATHWAY_SWITCH_ATTR = 'data-pathway-switch';
 export const ENTITY_REF_BTN = 'entity-ref-btn';
 export const TIMETABLE_REF_ROW = 'timetable-ref-row';
 
