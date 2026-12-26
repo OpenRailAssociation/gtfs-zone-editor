@@ -15,12 +15,16 @@ import { PATHWAY_MODE_STYLES } from 'gtfs-zone-web-common/map/pathway-style';
 import { stopTypeLabel } from 'gtfs-zone-web-common/ui/breadcrumb-trail';
 import { stopMarker } from 'gtfs-zone-web-common/ui/search-controller';
 import type { DiffFeatureProps } from '../feed/diff-geometry';
+import type { MergedRow } from '../feed/diff-station-marks';
 import type { EditorFeed } from '../feed/editor-feed';
 import type { DiffEntry } from '../feed/feed-diff';
 import { t } from '../i18n/messages';
 import { diffDot } from '../utils/diff-field';
 import {
   DIFF_LINES_CLICK_LAYER,
+  DIFF_PATHWAYS_CLICK_LAYER,
+  DIFF_PATHWAY_ICONS_LAYER,
+  DIFF_STACKS_LAYER,
   DIFF_STOPS_CLICK_LAYER,
   readDiffProps,
 } from '../utils/diff-map-style';
@@ -62,7 +66,7 @@ function hits(
     : [];
 }
 
-/** Every row in a badge or a line. */
+/** Every row in a badge or a line, from the station's layers or the diff's. */
 function rowsIn({ properties }: MapGeoJSONFeature): ClickTarget[] {
   const list = <T>(name: string): T[] =>
     JSON.parse(String(properties[name] ?? '[]')) as T[];
@@ -74,6 +78,17 @@ function rowsIn({ properties }: MapGeoJSONFeature): ClickTarget[] {
     ...list<string>('pathway_ids').map((key) => ({
       table: 'pathways' as const,
       key,
+    })),
+    ...list<MergedRow>('removed').map(({ table, key }) => ({
+      table,
+      key,
+      removed: {
+        table,
+        key,
+        state: 'removed' as const,
+        side: 'reference' as const,
+        formatting: false,
+      },
     })),
   ];
 }
@@ -114,7 +129,10 @@ function stopsOnSpot(
  * where neither is on top.
  */
 export function clickTargetsAt(map: MapLibreMap, point: Point): ClickTarget[] {
-  const [stack] = hits(map, point, STATION_STACKS_LAYER);
+  const [stack] = [
+    ...hits(map, point, DIFF_STACKS_LAYER),
+    ...hits(map, point, STATION_STACKS_LAYER),
+  ];
   if (stack) {
     return rowsIn(stack);
   }
@@ -126,7 +144,10 @@ export function clickTargetsAt(map: MapLibreMap, point: Point): ClickTarget[] {
     return [];
   }
   const stops = [...diffStops, ...hits(map, point, 'stops-clickarea')];
-  const icons = hits(map, point, PATHWAYS_ICONS_LAYER);
+  const icons = [
+    ...hits(map, point, DIFF_PATHWAY_ICONS_LAYER),
+    ...hits(map, point, PATHWAYS_ICONS_LAYER),
+  ];
   if (
     stops.length > 0 &&
     (icons.length === 0 ||
@@ -134,7 +155,11 @@ export function clickTargetsAt(map: MapLibreMap, point: Point): ClickTarget[] {
   ) {
     return stopsOnSpot(map, stops);
   }
-  const [line] = [...icons, ...hits(map, point, PATHWAYS_CLICKAREA_LAYER)];
+  const [line] = [
+    ...icons,
+    ...hits(map, point, DIFF_PATHWAYS_CLICK_LAYER),
+    ...hits(map, point, PATHWAYS_CLICKAREA_LAYER),
+  ];
   return line ? rowsIn(line) : [];
 }
 

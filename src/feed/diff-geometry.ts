@@ -13,6 +13,9 @@
  * - stopLists: trips whose stop list differs and that have no usable shape
  *   on that side, as a line through their stops (live, and the reference as
  *   the old line). Trips sharing a line give one feature, keyed by the first.
+ * - pathways, stacks: see `diff-station-marks.ts`.
+ * - zones: added and changed polygons of locations.geojson as they are live,
+ *   removed ones and the old outline of a redrawn one from the reference.
  *
  * Live and removed features carry a `label` naming the element; the old
  * geometry of a changed one and a stop's move line carry none.
@@ -27,16 +30,21 @@ import type {
   Feature,
   FeatureCollection,
   LineString,
+  MultiPolygon,
   Point,
+  Polygon,
   Position,
 } from 'geojson';
+import { GTFS_TABLES } from '../types/gtfs';
+import type { DiffFileFeature } from './diff-files';
 import type { GroupIds } from './diff-groups';
+import { stationMarks, type DiffMergedProps } from './diff-station-marks';
 import type { DiffEntry, DiffKind } from './feed-diff';
 import type { ReferenceStore } from './feed-reference';
 
 export interface DiffFeatureProps {
-  /** Store table of the entity: `stops`, `shapes`, or `trips` for stop lists. */
-  table: 'stops' | 'shapes' | 'trips';
+  /** Store table or file of the entity; `trips` for stop lists. */
+  table: 'stops' | 'shapes' | 'trips' | 'pathways' | 'locations.geojson';
   /** Entity key as `diffList` gives it: stop key, shape_id or trip_id. */
   key: string;
   state: DiffKind;
@@ -52,7 +60,8 @@ export interface DiffFeatureProps {
   renamedFrom?: string;
   /**
    * Name shown on the map: a stop's stop_name (`old -> new` when it
-   * changed), a shape_id, or a trip's route name and trip_id. Absent on a
+   * changed), a shape_id, a pathway_id, a zone's name, or a trip's route name
+   * and trip_id. Absent on a
    * changed entity's reference geometry and on move lines.
    */
   label?: string;
@@ -69,12 +78,21 @@ export function diffOwner(table: string, key: string): string {
   return `${table}:${key}`;
 }
 
-export type DiffFeature = Feature<Point | LineString, DiffFeatureProps>;
+export type ZoneGeometry = Polygon | MultiPolygon;
+
+export type DiffFeature = Feature<
+  Point | LineString | ZoneGeometry,
+  DiffFeatureProps
+>;
 
 export interface DiffGeometry {
   stops: FeatureCollection<Point | LineString, DiffFeatureProps>;
   shapes: FeatureCollection<LineString, DiffFeatureProps>;
   stopLists: FeatureCollection<LineString, DiffFeatureProps>;
+  pathways: FeatureCollection<LineString, DiffMergedProps>;
+  /** The number badges of stations. */
+  stacks: FeatureCollection<Point, DiffMergedProps>;
+  zones: FeatureCollection<ZoneGeometry, DiffFeatureProps>;
 }
 
 /** What `diffGeometry` reads from the diff. */
@@ -87,15 +105,17 @@ export interface DiffGeometryInput {
   }[];
   shapes: { key: string; entry: DiffEntry; ids: GroupIds }[];
   trips: { key: string; entry: DiffEntry; ids: GroupIds }[];
+  pathways: { key: string; entry: DiffEntry }[];
+  zones: DiffFileFeature[];
   /** Reference stop_id to live stop_id, for comparing stop lists. */
   stopRenames: Map<string, string>;
   /** Reference route_id to live route_id. */
   routeRenames: Map<string, string>;
 }
 
-function collection<G extends Point | LineString>(
-  features: Feature<G, DiffFeatureProps>[]
-): FeatureCollection<G, DiffFeatureProps> {
+function collection<G extends DiffFeature['geometry'], P>(
+  features: Feature<G, P>[]
+): FeatureCollection<G, P> {
   return { type: 'FeatureCollection', features };
 }
 
@@ -242,8 +262,8 @@ function shapeLine(s: ReferenceStore, id: string): Position[] {
 function stopFeatures(
   input: DiffGeometryInput['stops'],
   ownersOf: OwnersOf
-): DiffFeature[] {
-  const out: DiffFeature[] = [];
+): Feature<Point | LineString, DiffFeatureProps>[] {
+  const out: Feature<Point | LineString, DiffFeatureProps>[] = [];
   const point = (at: Position, p: DiffFeatureProps): void => {
     out.push({
       type: 'Feature',
@@ -464,6 +484,38 @@ function stopListFeatures(
   return out;
 }
 
+function zoneFeatures(
+  input: DiffFileFeature[]
+): Feature<ZoneGeometry, DiffFeatureProps>[] {
+  const out: Feature<ZoneGeometry, DiffFeatureProps>[] = [];
+  const draw = (
+    zone: DiffFileFeature,
+    side: 'live' | 'reference',
+    label?: string
+  ) => {
+    const geometry = zone[side]?.geometry;
+    if (geometry?.type === 'Polygon' || geometry?.type === 'MultiPolygon') {
+      const p = props(
+        GTFS_TABLES.LOCATIONS_GEOJSON,
+        zone.key,
+        zone,
+        side,
+        [],
+        label
+      );
+      out.push({ type: 'Feature', geometry, properties: p });
+    }
+  };
+  for (const zone of input) {
+    const side = zone.kind === 'removed' ? 'reference' : 'live';
+    if (zone.changed.includes('geometry')) {
+      draw(zone, 'reference');
+    }
+    draw(zone, side, String(zone[side]?.properties?.stop_name || zone.key));
+  }
+  return out;
+}
+
 /** The map geometry of the diff `input` between `ref` and `live`. */
 export function diffGeometry(
   ref: ReferenceStore,
@@ -471,6 +523,7 @@ export function diffGeometry(
   input: DiffGeometryInput
 ): DiffGeometry {
   const t0 = performance.now();
+  const marks = stationMarks(ref, live, input);
   const out: DiffGeometry = {
     stops: collection(
       stopFeatures(input.stops, stationsOf(ref, live, input.stopRenames))
@@ -479,13 +532,16 @@ export function diffGeometry(
       shapeFeatures(ref, live, input.shapes, routesOfShapes(ref, live, input))
     ),
     stopLists: collection(stopListFeatures(ref, live, input)),
+    pathways: collection(marks.lines),
+    stacks: collection(marks.stacks),
+    zones: collection(zoneFeatures(input.zones)),
   };
   const points = out.shapes.features.reduce(
     (n, f) => n + f.geometry.coordinates.length,
     0
   );
   console.log(
-    `[FeedDiff] geometry in ${Math.round(performance.now() - t0)}ms: ${out.stops.features.length} stop feature(s), ${out.shapes.features.length} shape line(s) (${points} point(s)), ${out.stopLists.features.length} stop list line(s)`
+    `[FeedDiff] geometry in ${Math.round(performance.now() - t0)}ms: ${out.stops.features.length} stop feature(s), ${out.shapes.features.length} shape line(s) (${points} point(s)), ${out.stopLists.features.length} stop list line(s), ${out.pathways.features.length} pathway line(s), ${out.zones.features.length} zone(s)`
   );
   return out;
 }

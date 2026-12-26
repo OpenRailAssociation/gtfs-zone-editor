@@ -25,6 +25,7 @@ import type { DiffFeatureProps } from '../feed/diff-geometry';
 import {
   DIFF_CLICK_LAYERS,
   DIFF_LINES_CLICK_LAYER,
+  DIFF_ZONES_LAYER,
   readDiffProps,
 } from '../utils/diff-map-style';
 import {
@@ -309,6 +310,9 @@ export class InteractionHandler {
 
     // Zones last: they are neighbourhood-sized polygons, so anything drawn on
     // top of one wins the click.
+    if (this.openDiffFeatureAt(e.point, DIFF_ZONES_LAYER)) {
+      return;
+    }
     const zoneFeatures = this.queryFeaturesOnLayers(e.point, ['zones-fill']);
 
     if (zoneFeatures.length > 0) {

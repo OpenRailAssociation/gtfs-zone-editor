@@ -280,9 +280,14 @@ reference position, and a stop whose coordinates differ as numbers also
 gives its reference point and a move line. A changed shape gives its live
 line, and its reference line when the points differ. A trip with no usable
 shape whose stop list differs gives a line through its stops on each side,
-once per distinct line. It is built on demand from the current entries and
-both stores, so it follows every update; nothing is cached.
-`tests/diff-geometry.test.ts` holds this.
+once per distinct line. A zone gives its polygon, and its old outline when it
+was redrawn. Pathways are marked along the merged lines and number badges the
+map draws in a station (`src/feed/diff-station-marks.ts`): one is marked when
+any row in it differs, a removed row marks what is still drawn at its place,
+and is drawn where the reference has it when nothing is. It is built on demand
+from the current entries and both stores, so it follows every update; only the
+reference's own lines and badges are kept.
+`tests/diff-geometry.test.ts` and `tests/diff-station-marks.test.ts` hold this.
 
 **Map.** `DiffLayers` (`src/modules/diff-layers.ts`) draws it while diff
 mode is on, refetching after every summary refresh and dropping a result
@@ -290,10 +295,11 @@ that lands after a newer request. A veil in the base colour dims the
 basemap and the normal layers; above it each state takes its theme colour
 (success, warning, error), the old point or line of a changed element sits
 under the new one hollow or dashed, and a formatting-only change is drawn
-faint. With a route, stop, station or shape open, its marks and those of what
-is part of it (`owners`: a shape's routes, a stop's station) stay at full
-strength and the others fade (`diffFocus`). The layers are kept on top of any added later. A click opens the
-live page of the stop, shape or trip's timetable from any side of it, and the
+faint. With a route, stop, station, pathway, shape or zone open, its marks and
+those of what is part of it (`owners`: a shape's routes, a stop's station, a
+pathway line's rows and ends) stay at full strength and the others fade
+(`diffFocus`). The layers are kept on top of any added later. A click opens the
+live page of the element, or the trip's timetable, from any side of it, and the
 read-only page of a removed element.
 `tests/diff-map-style.test.ts` holds this.
 

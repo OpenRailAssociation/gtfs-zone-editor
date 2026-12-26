@@ -3,7 +3,7 @@
  * change is fainter than a real one; every feature lands in exactly one of
  * the old, current and move layers, with a changed element's reference
  * geometry in the old one and a removed element's in the current one; a
- * click opens the live page of an added or changed stop, shape or trip from
+ * click opens the live page of an added or changed stop, shape, trip, pathway or zone from
  * any of its sides, and the read-only page of a removed one. A label's
  * image id names its state and text, labels without text draw nothing, and
  * colliding labels place removed, changed, added, then formatting-only.
@@ -91,6 +91,16 @@ function evaluate(expr: unknown, props: DiffFeatureProps): unknown {
       throw new Error(`unsupported operator ${op}`);
   }
 }
+
+const none = () => ({ type: 'FeatureCollection' as const, features: [] });
+const EMPTY: DiffGeometry = {
+  stops: none(),
+  shapes: none(),
+  stopLists: none(),
+  pathways: none(),
+  stacks: none(),
+  zones: none(),
+};
 
 function props(over: Partial<DiffFeatureProps> = {}): DiffFeatureProps {
   return {
@@ -200,6 +210,16 @@ describe('diff click targets', () => {
     });
   });
 
+  it('opens the pathway and the zone page', () => {
+    expect(diffClickTarget(props({ table: 'pathways', key: 'P1' }))).toEqual({
+      kind: 'page',
+      state: { type: 'pathway', pathway_id: 'P1' },
+    });
+    expect(
+      diffClickTarget(props({ table: 'locations.geojson', key: 'Z1' }))
+    ).toEqual({ kind: 'page', state: { type: 'zone', location_id: 'Z1' } });
+  });
+
   it('opens a removed element on its read-only page', () => {
     expect(
       diffClickTarget(
@@ -244,7 +264,7 @@ describe('diff lines', () => {
       properties: props({ table, key }),
     });
     const geometry: DiffGeometry = {
-      stops: { type: 'FeatureCollection', features: [] },
+      ...EMPTY,
       shapes: { type: 'FeatureCollection', features: [line('SH1', 'shapes')] },
       stopLists: {
         type: 'FeatureCollection',
@@ -294,6 +314,7 @@ describe('diff labels', () => {
       properties: props(over),
     });
     const geometry: DiffGeometry = {
+      ...EMPTY,
       stops: {
         type: 'FeatureCollection',
         features: [
@@ -303,8 +324,6 @@ describe('diff labels', () => {
           point({ key: 'S1', side: 'reference' }),
         ],
       },
-      shapes: { type: 'FeatureCollection', features: [] },
-      stopLists: { type: 'FeatureCollection', features: [] },
     };
     expect([...diffLabelImages(geometry).keys()].sort()).toEqual(
       [

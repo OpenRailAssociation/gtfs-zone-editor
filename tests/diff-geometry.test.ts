@@ -4,7 +4,8 @@
  * at its reference position; a moved stop gives both points and the line
  * between them, a formatting-only move gives one point; a changed shape
  * gives its live and reference lines; a trip without a shape whose stop
- * list changed gives both stop list lines. After an edit the geometry
+ * list changed gives both stop list lines; a redrawn zone gives its live
+ * polygon and its old one. After an edit the geometry
  * equals a fresh diff's, and the edit's undo gives no geometry. Live and
  * removed features carry a name label (`old -> new` for a renamed stop);
  * a changed entity's old geometry and a move line carry none. Each names the
@@ -299,6 +300,62 @@ describe('diff geometry', () => {
     expect(owners(g.stopLists.features)).toEqual([
       ['T2', 'live', both],
       ['T2', 'reference', both],
+    ]);
+  });
+
+  it('places zones, with the old outline of a redrawn one', async () => {
+    const zone = (id: string, name: string, x: number) => ({
+      type: 'Feature',
+      id,
+      properties: { stop_name: name },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [x, 0],
+            [x + 1, 0],
+            [x, 1],
+            [x, 0],
+          ],
+        ],
+      },
+    });
+    const feed = async (...features: unknown[]) => {
+      const zip = await zipCsvs(CSVS, {
+        'locations.geojson': JSON.stringify({
+          type: 'FeatureCollection',
+          features,
+        }),
+      });
+      return (await importZip(zip)).store;
+    };
+    const ref = await feed(
+      zone('SAME', 'Same', 0),
+      zone('NAME', 'Old', 1),
+      zone('DRAWN', 'Drawn', 2),
+      zone('GONE', 'Gone', 3)
+    );
+    const live = await feed(
+      zone('SAME', 'Same', 0),
+      zone('NAME', 'New', 1),
+      zone('DRAWN', 'Drawn', 5),
+      zone('ADD', '', 6)
+    );
+    const g = FeedDiff.compute(ref, live).geometry(live);
+    expect(
+      g.zones.features.map(({ properties: p, geometry }) => [
+        p.key,
+        p.state,
+        p.side,
+        p.label,
+        (geometry.coordinates as number[][][])[0][0][0],
+      ])
+    ).toEqual([
+      ['NAME', 'changed', 'live', 'New', 1],
+      ['DRAWN', 'changed', 'reference', undefined, 2],
+      ['DRAWN', 'changed', 'live', 'Drawn', 5],
+      ['GONE', 'removed', 'reference', 'Gone', 3],
+      ['ADD', 'added', 'live', 'ADD', 6],
     ]);
   });
 

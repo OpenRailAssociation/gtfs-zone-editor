@@ -6,14 +6,16 @@
  */
 
 import type { ExpressionSpecification } from 'maplibre-gl';
-import type { FeatureCollection, LineString, Point } from 'geojson';
+import type { FeatureCollection } from 'geojson';
 import {
   diffOwner,
+  type DiffFeature,
   type DiffFeatureProps,
   type DiffGeometry,
 } from '../feed/diff-geometry';
 import type { DiffKind } from '../feed/feed-diff';
 import type { PageLocation, PageState } from '../types/page-state';
+import { GTFS_TABLES } from '../types/gtfs';
 import { removedPageTarget } from './removed-page';
 
 /** DaisyUI tokens per state, and what to paint when one does not resolve. */
@@ -53,7 +55,13 @@ export interface DiffFocus {
 }
 
 /** Page types whose objects have marks of their own on the map. */
-const FOCUS_TABLES: readonly string[] = ['routes', 'stops', 'shapes'];
+const FOCUS_TABLES: readonly string[] = [
+  'routes',
+  'stops',
+  'shapes',
+  'pathways',
+  GTFS_TABLES.LOCATIONS_GEOJSON,
+];
 
 /** The object whose marks stay at full strength on `page`; null for all. */
 export function diffFocus(page: PageLocation): DiffFocus | null {
@@ -158,8 +166,7 @@ export function diffLabelImages(
   const out = new Map<string, { state: DiffKind; text: string }>();
   for (const f of [
     ...geometry.stops.features,
-    ...geometry.shapes.features,
-    ...geometry.stopLists.features,
+    ...diffLines(geometry).features,
   ]) {
     const { state, label } = f.properties;
     if (label !== undefined) {
@@ -169,20 +176,50 @@ export function diffLabelImages(
   return out;
 }
 
-/** Shapes and stop lists share the line layers: both are a trip's path. */
+/** What the line layers draw: the paths of trips, pathways, zone outlines. */
 export function diffLines(
   geometry: DiffGeometry
-): FeatureCollection<LineString, DiffFeatureProps> {
+): FeatureCollection<DiffFeature['geometry'], DiffFeatureProps> {
   return {
     type: 'FeatureCollection',
-    features: [...geometry.shapes.features, ...geometry.stopLists.features],
+    features: [
+      ...geometry.zones.features,
+      ...geometry.shapes.features,
+      ...geometry.stopLists.features,
+      ...geometry.pathways.features,
+    ],
   };
 }
 
-export function emptyDiffCollection(): FeatureCollection<
-  Point | LineString,
-  DiffFeatureProps
-> {
+const IS_PATHWAY: ExpressionSpecification = [
+  '==',
+  ['get', 'table'],
+  'pathways',
+];
+const IS_ZONE: ExpressionSpecification = [
+  '==',
+  ['get', 'table'],
+  GTFS_TABLES.LOCATIONS_GEOJSON,
+];
+
+/** What each click layer over the lines holds; a zone counts all over. */
+export const PATHWAY_CLICK_FILTER = IS_PATHWAY;
+export const PATHWAY_ICON_FILTER: ExpressionSpecification = [
+  'all',
+  IS_PATHWAY,
+  CURRENT_GEOMETRY_FILTER,
+];
+export const ZONE_FILL_FILTER: ExpressionSpecification = [
+  'all',
+  IS_ZONE,
+  CURRENT_GEOMETRY_FILTER,
+];
+export const LINE_CLICK_FILTER: ExpressionSpecification = [
+  '!',
+  ['any', IS_PATHWAY, IS_ZONE],
+];
+
+export function emptyDiffCollection(): FeatureCollection {
   return { type: 'FeatureCollection', features: [] };
 }
 
@@ -207,6 +244,13 @@ export function diffClickTarget(props: DiffFeatureProps): DiffClickTarget {
   switch (props.table) {
     case 'stops':
       return { kind: 'page', state: { type: 'stop', stop_id: props.key } };
+    case 'pathways':
+      return {
+        kind: 'page',
+        state: { type: 'pathway', pathway_id: props.key },
+      };
+    case GTFS_TABLES.LOCATIONS_GEOJSON:
+      return { kind: 'page', state: { type: 'zone', location_id: props.key } };
     case 'shapes':
       return { kind: 'page', state: { type: 'shape', shape_id: props.key } };
     case 'trips':
@@ -226,7 +270,11 @@ export function readDiffProps(
   }
   const { table, key, state, side, formatting } = raw;
   if (
-    (table !== 'stops' && table !== 'shapes' && table !== 'trips') ||
+    (table !== 'stops' &&
+      table !== 'shapes' &&
+      table !== 'trips' &&
+      table !== 'pathways' &&
+      table !== GTFS_TABLES.LOCATIONS_GEOJSON) ||
     typeof key !== 'string' ||
     (state !== 'added' && state !== 'changed' && state !== 'removed') ||
     (side !== 'live' && side !== 'reference' && side !== 'move')
@@ -246,10 +294,17 @@ export function readDiffProps(
   };
 }
 
-/** Hit-test layers, stops before lines, as the normal layers rank them. */
+/** Hit-test layers of the diff. */
+export const DIFF_STACKS_LAYER = 'diff-stacks';
 export const DIFF_STOPS_CLICK_LAYER = 'diff-stops-clickarea';
 export const DIFF_LINES_CLICK_LAYER = 'diff-lines-clickarea';
+export const DIFF_PATHWAYS_CLICK_LAYER = 'diff-pathways-clickarea';
+export const DIFF_PATHWAY_ICONS_LAYER = 'diff-pathways-icons';
+export const DIFF_ZONES_LAYER = 'diff-zones';
 export const DIFF_CLICK_LAYERS = [
+  DIFF_STACKS_LAYER,
   DIFF_STOPS_CLICK_LAYER,
   DIFF_LINES_CLICK_LAYER,
+  DIFF_PATHWAYS_CLICK_LAYER,
+  DIFF_ZONES_LAYER,
 ] as const;
