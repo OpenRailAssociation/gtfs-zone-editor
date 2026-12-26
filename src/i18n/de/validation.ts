@@ -127,11 +127,6 @@ export const validation: Translation<typeof en> = {
   'geoIo.notCollection': 'GeoJSON-FeatureCollection erwartet, {type} erhalten.',
   'gpx.noPoints': 'Keine Trackpunkte in der GPX-Datei gefunden',
   'gpx.noValidPoints': 'Keine gültigen Trackpunkte in der GPX-Datei gefunden',
-  'coords.invalid': 'Ungültige Koordinaten: lat={lat}, lng={lng}',
-  'coords.lat':
-    'Ungültiger Breitengrad: {lat}. Muss zwischen -90 und 90 liegen',
-  'coords.lng':
-    'Ungültiger Längengrad: {lng}. Muss zwischen -180 und 180 liegen',
   'stopRule.stationWithParent':
     "eine Station (`location_type`=1) darf keine `parent_station` haben, gefunden '{parent}'",
   'stopRule.parentRequired':

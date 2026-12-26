@@ -597,6 +597,10 @@ export class GTFSEditor {
         bottomSheet.onDismiss(
           () => void this.pageStateManager.setPageState({ type: 'home' })
         );
+        // A full sheet hides the map the stop is moved on.
+        this.mapController.setCallbacks({
+          onStopMoveStart: () => bottomSheet.open('half'),
+        });
       }
 
       if (window.innerWidth < 768) {
