@@ -73,6 +73,17 @@ function entity(diff: FeedDiff, live: FeedStore): DiffGroupEntity | null {
   return diff.entity(live, 'stop_times', 'T') as DiffGroupEntity | null;
 }
 
+/**
+ * Rows to add and take out to turn one side into the other. A stop replaced by
+ * another pairs on its number but is both, and a restored row can split it.
+ */
+function distance(e: DiffGroupEntity | null): number {
+  const replaced = (e?.pairs ?? []).filter(
+    ({ kind, changed }) => kind === 'changed' && changed.includes('stop_id')
+  );
+  return (e?.rows.added ?? 0) + (e?.rows.removed ?? 0) + 2 * replaced.length;
+}
+
 /** Apply a revert; the diff must follow it, and its undo, exactly. */
 function revert(
   ref: FeedStore,
@@ -258,10 +269,9 @@ describe('stop_times revert', () => {
             expect(
               numbers.every((n, i) => n >= 0 && (!i || n > numbers[i - 1]))
             ).toBe(true);
-            const left = entity(t.diff, t.live)?.rows;
             if (!fields && pair.kind !== 'changed') {
-              expect((left?.added ?? 0) + (left?.removed ?? 0)).toBeLessThan(
-                now.rows.added + now.rows.removed
+              expect(distance(entity(t.diff, t.live))).toBeLessThan(
+                distance(now)
               );
             }
           }
@@ -274,7 +284,16 @@ describe('stop_times revert', () => {
           expect(t.diff.summary()).toEqual({});
         }
       ),
-      { numRuns: 60 }
+      {
+        numRuns: 60,
+        examples: [
+          [
+            'A@0@0 A@2@0 C@5@0 B@6@0 B@9@0',
+            'A@0@0 A@1@0 A@4@0 A@6@0 C@8@0 A@9@0',
+            [{ at: 4, fields: false }],
+          ],
+        ],
+      }
     );
   }, 60_000);
 });
