@@ -8,7 +8,7 @@ import {
 } from 'gtfs-zone-web-common/ui/modal-utils';
 import { strFromU8, unzip, type Unzipped } from 'fflate';
 import Papa from 'papaparse';
-import { showOptionPickerModal } from './option-picker-modal';
+import { showOptionPickerModal } from 'gtfs-zone-web-common/ui/option-picker';
 import type { EditorFeed } from '../feed/editor-feed';
 import { deleteOp, insertOp, updateOp } from '../feed/patch-build';
 import type { Shapes } from '../types/gtfs-entities';

@@ -15,11 +15,12 @@ import {
   renderCardLabel,
   renderOptionLabel,
 } from '../utils/entity-display';
-import { routeRowIcon, stopRowIcon } from '../utils/entity-icons';
+import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
+import { routeRowIcon } from '../utils/entity-icons';
 import type { EditorFeed, FeedRow } from '../feed/editor-feed';
 import { deleteOp, insertOp } from '../feed/patch-build';
 import { renderInlineEntityFields } from '../utils/inline-editable-field';
-import { showOptionPickerModal } from './option-picker-modal';
+import { showOptionPickerModal } from 'gtfs-zone-web-common/ui/option-picker';
 import { t, tHtml } from '../i18n/messages';
 import { diffBadge, diffDot, diffHeaderActions } from '../utils/diff-field';
 import { entityHeader } from '../utils/entity-header';

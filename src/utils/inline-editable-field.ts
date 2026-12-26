@@ -16,7 +16,7 @@
 import {
   showOptionPickerModal,
   type OptionPickerItem,
-} from '../modules/option-picker-modal';
+} from 'gtfs-zone-web-common/ui/option-picker';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { isOutsideTopModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import {

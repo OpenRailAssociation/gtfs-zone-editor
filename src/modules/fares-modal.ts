@@ -17,14 +17,14 @@ import {
   type EditableTableDeps,
   type EditableTableJoinColumn,
 } from './editable-table';
-import type { OptionPickerItem } from './option-picker-modal';
+import type { OptionPickerItem } from 'gtfs-zone-web-common/ui/option-picker';
 import { specStoreName } from '../utils/spec-field-edit';
 import {
   getEntityDisplay,
   getStopDisplay,
   renderOptionLabel,
 } from '../utils/entity-display';
-import { stopRowIcon } from '../utils/entity-icons';
+import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
 import { formatDateRange, formatDaysOfWeek } from '../utils/entity-references';
 import { stopLocationType } from '../utils/area-hierarchy';
 import { deleteOp, insertOp } from '../feed/patch-build';

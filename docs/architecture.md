@@ -355,16 +355,17 @@ service a full re-diff.
 
 While a station, or a stop or pathway in one, is open, a switch over the map
 shows it as Map, Layers or Graph ([ADR 0002](adr/0002-station-views.md)).
-Layers and Graph are web-common's `DiagramView`; `StationView`
-(`src/modules/station-view.ts`) hosts it over the map, which keeps its size
-while it is covered.
+The switch and the drawings are web-common's `StationPane`
+([Station views](https://github.com/gtfs-zone/gtfs-zone-web-common#station-views)),
+shared with stations.gtfs.zone; `StationView` (`src/modules/station-view.ts`)
+gives it the rows and the open page. It covers the map, which keeps its size.
 
 **One open object.** The page is what is open, in every view. A drawing lights
 the page's stop or pathway (`focusOfPage`), and a click in one becomes the
-click targets the map would have (`targetsOfFocus`) and goes through the map's
+click targets the map would have and goes through the map's
 own handling: the page of a lone connection, or the "At this place" list for a
 line of several pathways. What is pointed at in a drawing, on the open
-station's part of the map or in a row of the page (`src/modules/hover-rows.ts`)
+station's part of the map or in a row of the page (`STATION_REF_ROWS`)
 is marked in the others too. While a stop or pathway is open, what it does not
 touch fades in every view; on the map `stopSpotlight`
 (`src/utils/stop-spotlight.ts`) joins that with the route spotlight, and the
@@ -525,10 +526,11 @@ to `trips` or `stop_times` that changes which routes stop where
 
 How a stop, a pathway, a line or a diff state looks is defined once, in
 web-common's `src/marks/` (tokens, glyphs, contrast), for the map, the lists,
-the search and the map key. The editor draws with it: `stopRowIcon` and
-`routeRowIcon` (`src/utils/entity-icons.ts`) in every list and picker,
-`pathwayIcon` and `objectIcon` for the rest, `src/utils/stop-marks.ts` for the
-kind and size of the marks it puts on the map itself (diff, move mode).
+the search and the map key. The editor draws with it: `stopRowIcon`
+(web-common's `gtfs/stop-mark`) and `routeRowIcon` (`src/utils/entity-icons.ts`)
+in every list and picker, `pathwayIcon` and `objectIcon` for the rest, `stopKind`
+(`src/utils/stop-marks.ts`) and `stopMarkPx` for the marks it puts on the map
+itself (diff, move mode).
 Colours on the map follow the ground of the basemap (`mapGround`), never the
 page's theme, and a theme colour passes through `mapAccent`, `onGround` or
 `casingFor` first. What is out of focus is at `FADED`, and a hit area is at least
@@ -551,7 +553,7 @@ A click opens one object, unless several share its spot: a station's number
 badge (its stops and the pathways inside it), a line that three or more pathways
 share (its rows), two bowed pathways less than 10 px apart, pathways at the point
 where they cross, or stops drawn within 2 px of each other at the present zoom.
-`src/modules/map-click-chooser.ts` then opens the option picker over them, and
+web-common's `station-choice` then opens the option picker over them, and
 a pick takes the same path as a click on that object. Otherwise the nearest
 pathway counts, and a stop comes before a pathway only where its marker is hit.
 
@@ -560,7 +562,9 @@ picker (web-common's `gtfs/pathway-connections.ts`; opposite escalators and
 moving sidewalks are two). A click on the line opens the row that leaves from
 the nearer end, or in diff mode the one that differs, and the pathway's page
 links to the opposite one. In add-pathway mode the list has the stops that can
-be an endpoint. `tests/map-click-chooser.test.ts` holds this.
+be an endpoint. What a click means is web-common's `map/station-click` and is
+tested there; `src/modules/map-click-chooser.ts` adds the marks of diff mode, held
+by `tests/map-click-chooser.test.ts`.
 
 ## Units
 

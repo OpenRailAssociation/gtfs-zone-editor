@@ -1,44 +1,39 @@
 /**
- * The open station as the map, in layers or as a graph. Owns the switch over
- * the map, `view=` in the hash and web-common's `DiagramView`, which gets the
- * feed's own rows and the open page as its focus. Every other page shows the
- * map, so leaving the station drops the choice.
+ * The open station as the map, in layers or as a graph. Owns `view=` in the
+ * hash and web-common's `StationPane`, which gets the feed's own rows and the
+ * open page as its focus. Every other page shows the map, so leaving the station
+ * drops the choice.
  *
  * The open object is the page's, whichever view shows it: a click in a drawing
  * goes through the map's own click handling, and the map shows the open object
  * again when it is uncovered.
  */
 
-import { DiagramView } from 'gtfs-zone-web-common/gtfs/station/diagram-view';
 import type { StationFocus } from 'gtfs-zone-web-common/gtfs/station/spotlight';
+import { StationPane } from 'gtfs-zone-web-common/gtfs/station/station-pane';
 import type { StationRows } from 'gtfs-zone-web-common/gtfs/station/station-rows';
-import type { EditorFeed } from '../feed/editor-feed';
-import { hasLiveEditor } from '../utils/inline-edit';
-import { stationIdOfPage, stationRows } from '../utils/station-rows';
 import {
-  focusOfPage,
-  targetsOfFocus,
-  VIEW_KINDS,
   viewInParams,
   withViewParam,
+  type StationObject,
   type ViewKind,
-} from '../utils/station-view';
-import type { ClickTarget } from './map-click-chooser';
+} from 'gtfs-zone-web-common/gtfs/station/station-views';
+import type { EditorFeed } from '../feed/editor-feed';
+import { hasLiveEditor } from '../utils/inline-edit';
+import {
+  focusOfPage,
+  stationIdOfPage,
+  stationRows,
+} from '../utils/station-rows';
 import { MapMode, type MapController } from './map-controller';
 import type { PageStateManager } from './page-state-manager';
 
 /** Tables whose rows are drawn. */
 const DRAWN_TABLES = ['stops', 'pathways', 'levels'];
 
-/** Pixels that the search box and the switch cover at the top. */
-const TOP = 116;
-
-/** How long a click on empty space waits for a second one, which zooms. */
-const DOUBLE_CLICK_MS = 300;
-
 export class StationView {
   private kind: ViewKind;
-  private diagram: DiagramView | null = null;
+  private pane: StationPane | null = null;
   private station_id: string | null = null;
   /** Names the station to the drawing, through a rename of its id too. */
   private stationKey = 0;
@@ -48,11 +43,8 @@ export class StationView {
   private pickedFor: string | null | undefined;
   /** What `showMap` covered for a moment. */
   private left: { kind: ViewKind; station_id: string } | null = null;
-  private hoverListener: (targets: readonly ClickTarget[]) => void = () => {};
+  private hoverListener: (targets: readonly StationObject[]) => void = () => {};
   private pickListener: (kind: ViewKind) => void = () => {};
-  /** The last input was a press, and whether it closed an inline editor. */
-  private press: { closedEditor: boolean; isSecond: boolean } | null = null;
-  private emptyClick = 0;
 
   constructor(
     private feed: EditorFeed,
@@ -72,45 +64,26 @@ export class StationView {
   }
 
   initialize(): void {
-    const root = byId('station-diagram');
-    this.diagram = new DiagramView(root, {
-      top: TOP,
-      // As on the map, which has none.
-      hasTips: false,
-      onSelect: (focus, pathway_ids) => this.select(focus, pathway_ids),
-      onHover: (focus, pathway_ids) =>
-        this.hoverListener(this.targets(focus, pathway_ids)),
-    });
-    // On press, as on the map: by the click the browser has closed the editor.
-    root.addEventListener(
-      'pointerdown',
-      () => {
-        this.press = {
-          closedEditor: hasLiveEditor(),
-          isSecond: this.emptyClick !== 0,
-        };
-        this.cancelEmptyClick();
-      },
-      { capture: true }
-    );
-    root.addEventListener('keydown', () => (this.press = null), {
-      capture: true,
-    });
-    byId('station-view-switch').addEventListener('click', (event) => {
-      const chosen = (event.target as Element).closest<HTMLElement>(
-        '[data-view-kind]'
-      )?.dataset.viewKind;
-      const kind = VIEW_KINDS.find((each) => each === chosen);
-      if (kind) {
+    const map = document.getElementById('map');
+    if (!map) {
+      throw new Error('[StationView] #map is not in the page');
+    }
+    this.pane = new StationPane(map, {
+      mapOnly: ['auto-zoom-mount', 'map-tools'],
+      onPick: (kind) => {
         this.show(kind);
         this.pickListener(kind);
-      }
+      },
+      onOpen: (targets) => void this.map.openTargets(targets),
+      onEmpty: () => void this.map.handleEmptyClick(),
+      onHover: (targets) => this.hoverListener(targets),
+      isDismissal: hasLiveEditor,
     });
 
     this.pageStateManager.addNavigationHandler(() => {
       // The row that was pointed at goes with its page.
       this.setHovered(null);
-      this.cancelEmptyClick();
+      this.pane?.cancelEmptyClick();
       this.sync();
       // A typed `view=` that the page has no use for.
       if (viewInParams(hashParams()) !== this.kind) {
@@ -202,13 +175,13 @@ export class StationView {
   }
 
   /** Called with what the pointer is on in a drawing. */
-  onHover(listener: (targets: readonly ClickTarget[]) => void): void {
+  onHover(listener: (targets: readonly StationObject[]) => void): void {
     this.hoverListener = listener;
   }
 
   /** Mark in the drawing what is pointed at elsewhere; null ends it. */
   setHovered(object: StationFocus | null): void {
-    this.diagram?.setHovered(object);
+    this.pane?.setHovered(object);
   }
 
   /** The lines at the station can have other colours, or be known only now. */
@@ -220,7 +193,7 @@ export class StationView {
 
   /** Height of the map that the phone's bottom sheet covers. */
   setBottomPadding(pixels: number): void {
-    this.diagram?.setBottomPadding(pixels);
+    this.pane?.setBottomPadding(pixels);
   }
 
   /** A renamed station is still the one that is drawn. */
@@ -274,38 +247,6 @@ export class StationView {
       : null;
   }
 
-  private targets(
-    focus: StationFocus | null,
-    pathway_ids: readonly string[]
-  ): ClickTarget[] {
-    return focus && this.station_id
-      ? targetsOfFocus(focus, pathway_ids, this.station_id)
-      : [];
-  }
-
-  private select(focus: StationFocus | null, pathway_ids: string[]): void {
-    const { press } = this;
-    this.press = null;
-    if (press?.closedEditor) {
-      console.log('[StationView] click swallowed, committing live editor');
-      return;
-    }
-    const targets = this.targets(focus, pathway_ids);
-    if (targets.length > 0) {
-      void this.map.openTargets(targets);
-    } else if (press && !press.isSecond) {
-      this.emptyClick = window.setTimeout(() => {
-        this.emptyClick = 0;
-        void this.map.handleEmptyClick();
-      }, DOUBLE_CLICK_MS);
-    }
-  }
-
-  private cancelEmptyClick(): void {
-    window.clearTimeout(this.emptyClick);
-    this.emptyClick = 0;
-  }
-
   private render(): void {
     const page = this.pageStateManager.getPageState();
     const station_id = this.openStationId();
@@ -323,40 +264,18 @@ export class StationView {
       this.rowsStale = false;
     }
 
-    // Keeps its size while it is covered, so that it can follow the focus.
-    const map = byId('map');
-    const wasCovered = map.classList.contains('invisible');
-    map.classList.toggle('invisible', !isMap);
-    byId('auto-zoom-mount').classList.toggle('hidden', !isMap);
-    byId('map-tools').classList.toggle('hidden', !isMap);
-    const viewSwitch = byId('station-view-switch');
-    viewSwitch.classList.toggle('hidden', !station_id);
-    for (const button of viewSwitch.querySelectorAll<HTMLElement>(
-      '[data-view-kind]'
-    )) {
-      const isActive = button.dataset.viewKind === kind;
-      button.classList.toggle('btn-primary', isActive);
-      button.setAttribute('aria-pressed', String(isActive));
-    }
-    this.diagram?.show({
-      kind: isMap ? null : kind,
+    const isUncovered = this.pane?.show({
+      station_id,
+      kind,
       rows: this.rows,
       key: String(this.stationKey),
       ring: station_id && !isMap ? this.map.stationRing(station_id) : [],
       focus: station_id ? focusOfPage(page, station_id) : { type: 'station' },
     });
-    if (isMap && wasCovered && station_id) {
+    if (isUncovered && station_id) {
       this.map.showOpenObject(page);
     }
   }
 }
 
 const hashParams = () => new URLSearchParams(window.location.hash.slice(1));
-
-function byId(id: string): HTMLElement {
-  const element = document.getElementById(id);
-  if (!element) {
-    throw new Error(`[StationView] #${id} is not in the page`);
-  }
-  return element;
-}

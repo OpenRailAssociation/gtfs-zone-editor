@@ -23,7 +23,7 @@ import {
   type ServiceDataMap,
 } from './service-timeline';
 import { routeRowIcon } from '../utils/entity-icons';
-import { pathwayModeLabel } from '../utils/pathway-modes';
+import { modeName } from 'gtfs-zone-web-common/gtfs/station/station-labels';
 import {
   renderPathwayReference,
   renderStopReference,
@@ -450,7 +450,7 @@ export class StopViewController {
       .map((p) => {
         const otherStopId =
           direction === 'to' ? String(p.to_stop_id) : String(p.from_stop_id);
-        const modeLabel = pathwayModeLabel(Number(p.pathway_mode) || 0);
+        const modeLabel = modeName(String(p.pathway_mode ?? ''));
         const otherStop = otherStopLookup.get(otherStopId) as
           Record<string, unknown> | undefined;
         return renderPathwayReference(p as unknown as Record<string, unknown>, {

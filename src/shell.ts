@@ -4,12 +4,9 @@
  */
 
 import { mountAppShell } from 'gtfs-zone-web-common/ui/app-shell';
-import { diagramName } from 'gtfs-zone-web-common/gtfs/station/station-labels';
-import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { GLYPH } from 'gtfs-zone-web-common/marks/glyphs';
 import { t } from './i18n/messages';
 import { introHtml } from './intro';
-import { VIEW_KINDS } from './utils/station-view';
 
 const WALK = GLYPH.walk;
 
@@ -53,16 +50,6 @@ mountAppShell({
     { id: 'dock-changes', label: t('shell.history') },
   ],
 });
-
-// The other views of an open station, over the map and below its controls.
-document.getElementById('map')!.insertAdjacentHTML(
-  'afterend',
-  `<div id="station-diagram" class="absolute inset-0 z-10 hidden flex-col bg-base-200"></div>
-  <div id="station-view-switch" role="group" aria-label="${escapeHtml(t('stationView.label'))}" class="join absolute left-2 top-[4.25rem] z-30 hidden shadow-lg">${VIEW_KINDS.map(
-    (kind) =>
-      `<button type="button" class="btn btn-sm join-item" data-view-kind="${kind}">${escapeHtml(kind === 'map' ? t('stationView.map') : diagramName(kind))}</button>`
-  ).join('')}</div>`
-);
 
 // The static intro is the panel's content until the home page renders, and the
 // only content when the map or the app fails to start.

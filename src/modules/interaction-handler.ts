@@ -29,7 +29,7 @@ import {
   readDiffProps,
 } from '../utils/diff-map-style';
 import {
-  chooseTarget,
+  chooseFeedTarget,
   clickTargetsAt,
   type ClickTarget,
 } from './map-click-chooser';
@@ -311,7 +311,7 @@ export class InteractionHandler {
 
   /** Do what a click on one of `targets` does; the user picks from several. */
   public async openTargets(targets: ClickTarget[]): Promise<void> {
-    const target = await chooseTarget(this.feed, targets);
+    const target = await chooseFeedTarget(this.feed, targets);
     if (!target) {
       return;
     }
@@ -444,7 +444,7 @@ export class InteractionHandler {
     );
     const stop_id =
       endpoints.length > 0
-        ? (await chooseTarget(this.feed, endpoints))?.key
+        ? (await chooseFeedTarget(this.feed, endpoints))?.key
         : (this.queryFeaturesOnLayers(e.point, ['stops-clickarea'])[0]
             ?.properties?.stop_id as string | undefined);
     if (!stop_id || this.currentMode !== MapMode.ADD_PATHWAY) {

@@ -30,11 +30,11 @@ import {
   type EditableTableJoinColumn,
 } from './editable-table';
 import { emptyState, memberJoinColumn, serviceOptions } from './fares-modal';
-import type { OptionPickerItem } from './option-picker-modal';
+import type { OptionPickerItem } from 'gtfs-zone-web-common/ui/option-picker';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { specStoreName } from '../utils/spec-field-edit';
 import { getStopDisplay, renderOptionLabel } from '../utils/entity-display';
-import { stopRowIcon } from '../utils/entity-icons';
+import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
 import { stopLocationType } from '../utils/area-hierarchy';
 import {
   validateBookingRuleRow,

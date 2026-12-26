@@ -25,7 +25,8 @@ import {
   samePoint,
   type LngLatPoint,
 } from '../utils/stop-move';
-import { stopKind, stopMarkPx, stopRole } from '../utils/stop-marks';
+import { stopMarkPx, stopRole } from 'gtfs-zone-web-common/gtfs/stop-mark';
+import { stopKind } from '../utils/stop-marks';
 import { greatCircleM } from '../utils/stop-rules';
 import { formatDistance, getUnits } from '../utils/units';
 

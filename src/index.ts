@@ -44,8 +44,12 @@ import { showTimetableModal } from './modules/timetable-modal';
 import { showTimetableBrowserModal } from './modules/timetable-browser-modal';
 import type { ModalState, PageState } from './types/page-state';
 import { HistoryController } from './modules/history-controller';
-import { followRowHover, markRows } from './modules/hover-rows';
+import {
+  followRowHover,
+  markRows,
+} from 'gtfs-zone-web-common/gtfs/station/hover-rows';
 import { StationView } from './modules/station-view';
+import { STATION_REF_ROWS } from './utils/entity-references';
 import { DiffController } from './modules/diff-controller';
 import { DiffChangesList } from './modules/diff-changes-list';
 import { installPageDiff, onPageDiffChanged } from './modules/page-diff';
@@ -640,15 +644,16 @@ export class GTFSEditor {
         },
         onStopMoveEnd: () => this.stationView.restoreView(),
         onHover: (object) => this.stationView.setHovered(object),
-        onMapHover: (ids) => markRows(pageRows, ids),
+        onMapHover: (ids) => markRows(pageRows, STATION_REF_ROWS, ids),
       });
       this.stationView.onHover((targets) =>
         markRows(
           pageRows,
+          STATION_REF_ROWS,
           targets.map(({ key }) => key)
         )
       );
-      followRowHover(pageRows, (object) =>
+      followRowHover(pageRows, STATION_REF_ROWS, (object) =>
         this.mapController.hoverObject(object)
       );
       this.routeRefs.onChange(() => this.stationView.refreshRing());

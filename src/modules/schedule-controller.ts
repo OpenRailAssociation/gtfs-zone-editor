@@ -87,7 +87,10 @@ import {
   showModal,
   isOutsideTopModal,
 } from 'gtfs-zone-web-common/ui/modal-utils';
-import { showOptionPickerModal, OptionPickerItem } from './option-picker-modal';
+import {
+  showOptionPickerModal,
+  OptionPickerItem,
+} from 'gtfs-zone-web-common/ui/option-picker';
 import { getEnumOptions } from '../types/gtfs-enums';
 import {
   navigateToLocationGroup,
@@ -104,7 +107,7 @@ import {
   TIMETABLE_VIEW_MODE,
 } from './timetable-selectors';
 import { getRouteDisplay, getStopDisplay } from '../utils/entity-display';
-import { stopRowIcon } from '../utils/entity-icons';
+import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
 import { objectIcon } from 'gtfs-zone-web-common/marks/svg';
 import { formatDateRange, formatDaysOfWeek } from '../utils/entity-references';
 import { showNewServiceModal } from './new-service-modal';

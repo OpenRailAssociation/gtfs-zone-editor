@@ -6,11 +6,11 @@ import {
   type EditableTableConfig,
   type EditableTableJoinColumn,
 } from './editable-table';
-import type { OptionPickerItem } from './option-picker-modal';
+import type { OptionPickerItem } from 'gtfs-zone-web-common/ui/option-picker';
 import type { EditorFeed } from '../feed/editor-feed';
 import { updateOp } from '../feed/patch-build';
 import { getStopDisplay, renderOptionLabel } from '../utils/entity-display';
-import { stopRowIcon } from '../utils/entity-icons';
+import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
 import { specStoreName } from '../utils/spec-field-edit';
 import { GTFS_TABLES } from '../types/gtfs';
 import { t, tHtml } from '../i18n/messages';

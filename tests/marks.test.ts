@@ -12,10 +12,12 @@ import { describe, expect, it } from 'vitest';
 import { STOP_KIND } from 'gtfs-zone-web-common/gtfs/stop-markers';
 import { roleOf } from 'gtfs-zone-web-common/marks/glyphs';
 import { stopIcon } from 'gtfs-zone-web-common/marks/svg';
-import { routeRowIcon, stopRowIcon } from '../src/utils/entity-icons';
+import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
+import { routeRowIcon } from '../src/utils/entity-icons';
 import { stationRing } from '../src/utils/stop-lines';
 import { stopSpotlight } from '../src/utils/stop-spotlight';
-import { stopKind, stopMarkPx, stopRole } from '../src/utils/stop-marks';
+import { stopMarkPx, stopRole } from 'gtfs-zone-web-common/gtfs/stop-mark';
+import { stopKind } from '../src/utils/stop-marks';
 
 const TYPES = ['0', '1', '2', '3', '4'];
 const AT = { stop_lat: '47', stop_lon: '8' };

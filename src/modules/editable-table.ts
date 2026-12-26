@@ -25,7 +25,7 @@ import {
   showMultiOptionPickerModal,
   showOptionPickerModal,
   type OptionPickerItem,
-} from './option-picker-modal';
+} from 'gtfs-zone-web-common/ui/option-picker';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { formatIssueValue } from './feed-issues';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';

@@ -34,10 +34,6 @@ export const map: Translation<typeof en> = {
   'map.servedBy': '{serves} von {total} Fahrten',
   'map.servedByTitle': 'Bedient von {serves} von {total} Fahrten',
   'map.routeDiagram': 'Linienschema',
-  'stationView.label': 'Ansicht der Station',
-  'stationView.map': 'Karte',
-  'mapChoice.title': 'An dieser Stelle ({count})',
-  'mapChoice.platform': 'Bahnsteig',
   'geo.noId': '(keine ID)',
   'geo.nothing': 'nichts',
   'geo.noPolygon':

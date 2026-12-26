@@ -8,7 +8,7 @@ import { pageStateHref } from '../modules/page-state-manager';
 import { diffEntryPage } from './diff-changes';
 import type { DiffEntity } from '../feed/feed-diff';
 import { diffDot } from './diff-field';
-import { stopRowIcon } from './entity-icons';
+import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
 import { t } from '../i18n/messages';
 import { getStopDisplay, renderCardLabel } from './entity-display';
 

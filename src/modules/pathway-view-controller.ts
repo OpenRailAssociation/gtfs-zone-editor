@@ -5,7 +5,7 @@ import { GTFS_TABLES } from '../types/gtfs';
 import { oppositePathway } from 'gtfs-zone-web-common/gtfs/pathway-connections';
 import { ENTITY_REF_BTN, PATHWAY_REF_ROW } from '../utils/entity-references';
 import { getStopDisplay, renderOptionLabel } from '../utils/entity-display';
-import { pathwayModeLabel } from '../utils/pathway-modes';
+import { modeName } from 'gtfs-zone-web-common/gtfs/station/station-labels';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { pageHeaderEyebrow } from 'gtfs-zone-web-common/ui/breadcrumb-trail';
 import { t } from '../i18n/messages';
@@ -48,7 +48,7 @@ export class PathwayViewController {
         pathway_id
       );
 
-      const modeLabel = pathwayModeLabel(Number(pathway.pathway_mode) || 1);
+      const modeLabel = modeName(String(pathway.pathway_mode ?? ''));
       // The fields above loaded this pathway's diff.
       const entity = pageDiffOn() ? entityDiff('pathways', pathway_id) : null;
       return `

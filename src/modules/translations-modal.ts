@@ -19,7 +19,7 @@ import {
   type EditableTableDeps,
 } from './editable-table';
 import { emptyState } from './fares-modal';
-import { showOptionPickerModal } from './option-picker-modal';
+import { showOptionPickerModal } from 'gtfs-zone-web-common/ui/option-picker';
 import type { EditorFeed, FeedEditEvent } from '../feed/editor-feed';
 import {
   MATRIX_ROW_LIMIT,

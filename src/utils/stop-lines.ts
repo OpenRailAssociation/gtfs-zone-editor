@@ -5,6 +5,7 @@ import {
   routeTextColor,
 } from 'gtfs-zone-web-common/gtfs/route-colors';
 import {
+  ringColors,
   StopMarkerKeys,
   stopLine,
   type StopLine,
@@ -30,12 +31,9 @@ export function routeStopLine(
 export function stationRing(
   routes: readonly Readonly<Record<string, string>>[]
 ): string[] {
-  const { ring } = new StopMarkerKeys(
+  const markers = new StopMarkerKeys(
     routes.map((route) => [route.route_id, routeStopLine(route)] as const)
-  ).marker(
-    1,
-    false,
-    routes.map(({ route_id }) => route_id)
   );
-  return ring ? ring.split('-').map((color) => `#${color}`) : [];
+  const route_ids = routes.map(({ route_id }) => route_id);
+  return ringColors(markers.marker(1, false, route_ids));
 }

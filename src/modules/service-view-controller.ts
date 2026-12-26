@@ -24,7 +24,7 @@ import {
 import {
   showOptionPickerModal,
   type OptionPickerItem,
-} from './option-picker-modal';
+} from 'gtfs-zone-web-common/ui/option-picker';
 import { t } from '../i18n/messages';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { diffBadge, diffHeaderActions } from '../utils/diff-field';

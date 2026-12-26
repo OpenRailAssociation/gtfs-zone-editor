@@ -9,7 +9,9 @@ import {
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { formatGtfsDateRange } from './gtfs-date';
 import { objectIcon, pathwayIcon } from 'gtfs-zone-web-common/marks/svg';
-import { routeRowIcon, stopRowIcon } from './entity-icons';
+import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
+import type { HoverRows } from 'gtfs-zone-web-common/gtfs/station/hover-rows';
+import { routeRowIcon } from './entity-icons';
 import { normalizeAgencyId } from './agency-helpers';
 import { t } from '../i18n/messages';
 import { weekdayName } from 'gtfs-zone-web-common/i18n/fmt';
@@ -27,6 +29,17 @@ export const SHAPE_REF_ROW = 'shape-ref-row';
 export const PATHWAY_REF_ROW = 'pathway-ref-row';
 export const ENTITY_REF_BTN = 'entity-ref-btn';
 export const TIMETABLE_REF_ROW = 'timetable-ref-row';
+
+/** The rows of a page that the views of a station mark, and are marked by. */
+export const STATION_REF_ROWS: HoverRows = {
+  rows: `.${STOP_REF_ROW}, .${PATHWAY_REF_ROW}`,
+  objectOf({ dataset: { stopId, pathwayId } }) {
+    if (pathwayId) {
+      return { type: 'pathway', id: pathwayId };
+    }
+    return stopId ? { type: 'node', id: stopId } : null;
+  },
+};
 export const VIEW_ROUTE_BTN = 'view-route-btn';
 export const VIEW_SERVICE_BTN = 'view-service-btn';
 

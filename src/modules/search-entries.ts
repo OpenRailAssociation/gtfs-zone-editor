@@ -21,7 +21,8 @@ import type {
   SearchGroup,
 } from 'gtfs-zone-web-common/ui/search-controller';
 import { objectIcon } from 'gtfs-zone-web-common/marks/svg';
-import { routeRowIcon, stopRowIcon } from '../utils/entity-icons';
+import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
+import { routeRowIcon } from '../utils/entity-icons';
 import { t } from '../i18n/messages';
 
 /** Non-empty values only, so the haystack has no runs of blanks to match into. */

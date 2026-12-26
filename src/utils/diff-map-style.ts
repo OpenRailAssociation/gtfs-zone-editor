@@ -34,7 +34,7 @@ import type { DiffKind } from '../feed/feed-diff';
 import type { PageLocation, PageState } from '../types/page-state';
 import { GTFS_TABLES } from '../types/gtfs';
 import { removedPageTarget } from './removed-page';
-import { stopMarkPx, stopRole } from './stop-marks';
+import { stopMarkPx, stopRole } from 'gtfs-zone-web-common/gtfs/stop-mark';
 
 export type DiffColors = Readonly<Record<DiffKind, string>>;
 

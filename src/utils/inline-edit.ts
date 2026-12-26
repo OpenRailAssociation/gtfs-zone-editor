@@ -26,7 +26,7 @@ import {
 } from 'gtfs-zone-web-common/ui/color-input';
 import { CONFIG } from '../config';
 import { t } from '../i18n/messages';
-import { showOptionPickerModal } from '../modules/option-picker-modal';
+import { showOptionPickerModal } from 'gtfs-zone-web-common/ui/option-picker';
 import { getFeedActiveRange } from './feed-active-range';
 import {
   keyToGridDirection,

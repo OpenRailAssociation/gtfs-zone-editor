@@ -6,16 +6,17 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { viewInParams } from 'gtfs-zone-web-common/gtfs/station/station-views';
 import type { EditorFeed, FeedRow } from '../src/feed/editor-feed';
 import { PageStateManager } from '../src/modules/page-state-manager';
 import { StationView } from '../src/modules/station-view';
 import type { PageState } from '../src/types/page-state';
-import { viewInParams } from '../src/utils/station-view';
 
-vi.mock('gtfs-zone-web-common/gtfs/station/diagram-view', () => ({
-  DiagramView: class {
+vi.mock('gtfs-zone-web-common/gtfs/station/station-pane', () => ({
+  StationPane: class {
     show() {}
     setHovered() {}
+    cancelEmptyClick() {}
   },
 }));
 
@@ -28,16 +29,10 @@ const STOPS: FeedRow[] = [
 
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  const element = {
-    addEventListener: () => {},
-    classList: { toggle: () => {}, contains: () => false },
-    querySelectorAll: () => [],
-  };
-  vi.stubGlobal('document', { getElementById: () => element });
+  vi.stubGlobal('document', { getElementById: () => ({}) });
   vi.stubGlobal('window', {
     location: { hash: '' },
     addEventListener: () => {},
-    clearTimeout: () => {},
   });
 });
 

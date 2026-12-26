@@ -1,5 +1,5 @@
 /**
- * Which station a page is about, and that station's own rows as web-common's
+ * Which station a page is about, what the page has open in it, and that station's own rows as web-common's
  * station drawings take them.
  */
 
@@ -9,6 +9,7 @@ import type {
   StationRows,
   StopRow,
 } from 'gtfs-zone-web-common/gtfs/station/station-rows';
+import type { StationFocus } from 'gtfs-zone-web-common/gtfs/station/spotlight';
 import type { EditorFeed } from '../feed/editor-feed';
 import type { PageState } from '../types/page-state';
 import { collectDescendantStops } from './stop-hierarchy';
@@ -64,6 +65,19 @@ export function stationIdOfPage(
     default:
       return null;
   }
+}
+
+/** What a page of the station has open in its drawing. */
+export function focusOfPage(
+  state: PageState,
+  station_id: string
+): StationFocus {
+  if (state.type === 'pathway') {
+    return { type: 'pathway', id: state.pathway_id };
+  }
+  return state.type === 'stop' && state.stop_id !== station_id
+    ? { type: 'node', id: state.stop_id }
+    : { type: 'station' };
 }
 
 /**

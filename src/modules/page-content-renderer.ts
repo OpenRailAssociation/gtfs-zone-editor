@@ -60,7 +60,7 @@ import { renderNavIcon } from 'gtfs-zone-web-common/ui/nav-icons';
 import { promptNewEntity } from './entity-form-modal';
 import { showNewServiceModal } from './new-service-modal';
 import { installRenameAction } from '../utils/rename-action';
-import { showOptionPickerModal } from './option-picker-modal';
+import { showOptionPickerModal } from 'gtfs-zone-web-common/ui/option-picker';
 import {
   renderPickerTrigger,
   setPickerTriggerContent,
