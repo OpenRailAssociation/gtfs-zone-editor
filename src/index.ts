@@ -636,6 +636,7 @@ export class GTFSEditor {
           // A full sheet hides the map the stop is moved on.
           bottomSheet?.open('half');
         },
+        onStopMoveEnd: () => this.stationView.restoreView(),
       });
 
       if (window.innerWidth < 768) {
@@ -662,7 +663,7 @@ export class GTFSEditor {
       // object is validated against the rows that are actually loaded.
       await this.pageStateManager.initializeFromURL();
       changesList.syncPage();
-      this.stationView.sync();
+      this.stationView.onPageRestored();
 
       // Only when the database holds no feed at all: creating one commits a new
       // generation and clears the patch log, so a failed restore or a failed

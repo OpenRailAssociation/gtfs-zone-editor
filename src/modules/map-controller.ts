@@ -77,6 +77,8 @@ interface MapControllerCallbacks {
   onEmptyClick?: () => void;
   onStationExpandChange?: () => void;
   onStopMoveStart?: () => void;
+  /** A move is over and no other tool took its place. */
+  onStopMoveEnd?: () => void;
 }
 
 /**
@@ -149,6 +151,8 @@ export class MapController {
   private mapUpdateInFlight: MapUpdate | null = null;
 
   private bottomPadding = 0;
+  /** The stop that was last being moved. */
+  private lastMovedStop: string | null = null;
 
   // Navigation-driven camera moves are suppressed while this is off. Feed
   // loads, resize restores and the add-stop zoom nudge bypass it.
@@ -397,6 +401,9 @@ export class MapController {
       onEnd: () => {
         if (this.getCurrentMode() === MapMode.MOVE_STOP) {
           this.setMapMode(MapMode.NAVIGATE);
+        }
+        if (this.getCurrentMode() === MapMode.NAVIGATE) {
+          this.callbacks.onStopMoveEnd?.();
         }
       },
     });
@@ -1647,6 +1654,7 @@ export class MapController {
       return;
     }
     this.setMapMode(MapMode.MOVE_STOP);
+    this.lastMovedStop = stop_id;
     this.callbacks.onStopMoveStart?.();
     this.stopMove.start(stop, this.layerManager?.stopPosition(stop_id) ?? null);
   }
@@ -1667,20 +1675,30 @@ export class MapController {
 
   /**
    * Highlight the stop or pathway of the open page, and move to it when it is
-   * out of sight: the map was covered while something else was opened.
+   * out of sight: the map was covered while something else was opened. A stop
+   * the user just moved is shown even when auto-zoom is off.
    */
   public showOpenObject(state: PageState): void {
     let stop_ids: string[] = [];
     if (state.type === 'stop') {
-      this.highlightStop(state.stop_id);
+      this.highlightStop(state.stop_id, false);
       stop_ids = [state.stop_id];
     } else if (state.type === 'pathway') {
-      this.highlightPathway(state.pathway_id);
+      this.highlightPathway(state.pathway_id, false);
       const pathway = this.feed?.byKey('pathways', state.pathway_id);
       stop_ids = [pathway?.from_stop_id ?? '', pathway?.to_stop_id ?? ''];
     }
-    if (stop_ids.some((stop_id) => this.isOutOfSight(stop_id))) {
+    if (!stop_ids.some((stop_id) => this.isOutOfSight(stop_id))) {
+      return;
+    }
+    if (this.isAutoZoomEnabled()) {
       this.refitFocusedObject();
+    } else if (stop_ids[0] === this.lastMovedStop) {
+      const { top, bottom } = fitPadding(this.map!, 0, this.bottomPadding);
+      this.map!.easeTo({
+        center: this.layerManager!.stopPosition(stop_ids[0])!,
+        offset: [0, (top! - bottom!) / 2],
+      });
     }
   }
 

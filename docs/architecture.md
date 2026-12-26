@@ -364,7 +364,8 @@ line stands for the two rows of a pathway with one for each direction. A
 click on empty space, or on a level's plate, goes up as on the map: to the
 parent stop, or home from the station. It waits for a second click first,
 which zooms. When the map is uncovered it highlights the open object again,
-and moves to it if it is out of sight and auto-zoom is on.
+and moves to it if it is out of sight and auto-zoom is on, or if it is the
+stop that was just moved.
 
 **Which station.** `stationIdOfStop` (`src/utils/station-rows.ts`) climbs
 `parent_station` to the nearest row with `location_type` 1, so a boarding
@@ -376,10 +377,12 @@ and a rename of the station.
 
 **URL.** `view=layers` or `view=graph` sits in the feed half of the hash, as
 `diff=1` does; the map has none. The switch pushes an entry, moving within
-the station keeps the param, and a page outside any station drops it.
-`showMap()` and `restoreView()` cover what can only be done on the map, such
-as moving a stop, without a step in the history.
-`tests/station-rows.test.ts` and `tests/station-view.test.ts` hold this over
+the station keeps the param, and a page outside it drops it, one in another
+station included. Moving a stop is only done on the map: the move starts with
+`showMap()` and ends, saved or not, with `restoreView()`, neither of which is
+a step in the history.
+`tests/station-rows.test.ts`, `tests/station-view.test.ts` and
+`tests/station-view-restore.test.ts` hold this, the first over
 `fixtures/station`.
 
 ## Spec overlays

@@ -43,8 +43,10 @@ export class StationView {
   private stationKey = 0;
   private rows: StationRows | null = null;
   private rowsStale = true;
-  /** The view that `showMap` covered for a moment. */
-  private left: ViewKind | null = null;
+  /** The station that `kind` was picked for; undefined until boot is over. */
+  private pickedFor: string | null | undefined;
+  /** What `showMap` covered for a moment. */
+  private left: { kind: ViewKind; station_id: string } | null = null;
   private pickListener: (kind: ViewKind) => void = () => {};
   /** The last input was a press, and whether it closed an inline editor. */
   private press: { closedEditor: boolean; isSecond: boolean } | null = null;
@@ -59,9 +61,7 @@ export class StationView {
     >
   ) {
     // Read before anything rewrites the hash, as diff mode's params are.
-    this.kind = viewInParams(
-      new URLSearchParams(window.location.hash.slice(1))
-    );
+    this.kind = viewInParams(hashParams());
     this.setViewParam();
   }
 
@@ -100,17 +100,21 @@ export class StationView {
     this.pageStateManager.addNavigationHandler(() => {
       this.cancelEmptyClick();
       this.sync();
+      // A typed `view=` that the page has no use for.
+      if (viewInParams(hashParams()) !== this.kind) {
+        this.pageStateManager.rewrite((state) => state);
+      }
     });
-    // The page state manager answers the same event, and may apply the page
-    // it names later: only what the hash says is taken here.
-    window.addEventListener('hashchange', () => {
-      const params = new URLSearchParams(window.location.hash.slice(1));
+    // Not `hashchange`, which the page state manager answers first: the page it
+    // opens has to find the view that the same hash names.
+    window.addEventListener('popstate', () => {
+      const params = hashParams();
       const page = this.pageStateManager.pendingStateFromURL();
-      this.setKind(
-        this.feed.isOpen && stationIdOfPage(this.feed, page)
-          ? viewInParams(params)
-          : 'map'
-      );
+      this.left = null;
+      this.pickedFor = this.feed.isOpen
+        ? stationIdOfPage(this.feed, page)
+        : null;
+      this.setKind(this.pickedFor ? viewInParams(params) : 'map');
       this.setViewParam();
       this.render();
     });
@@ -129,12 +133,19 @@ export class StationView {
     this.render();
   }
 
+  /** The boot URL's page is open: its `view=` was meant for it. */
+  onPageRestored(): void {
+    this.pickedFor = this.openStationId();
+    this.sync();
+  }
+
   /**
-   * Bring the view in line with the open page. A page outside any station
+   * Bring the view in line with the open page. A page outside the station
    * drops `view=` from the hash.
    */
-  sync(): void {
-    if (this.kind !== 'map' && !this.openStationId()) {
+  private sync(): void {
+    const station_id = this.openStationId();
+    if (this.kind !== 'map' && (!station_id || station_id !== this.pickedFor)) {
       this.setKind('map');
       this.setViewParam();
       this.pageStateManager.rewrite((state) => state);
@@ -154,9 +165,10 @@ export class StationView {
    */
   showMap(): void {
     const { kind } = this;
+    const station_id = this.openStationId();
     this.change('map', false);
-    if (kind !== 'map') {
-      this.left = kind;
+    if (kind !== 'map' && station_id) {
+      this.left = { kind, station_id };
     }
   }
 
@@ -165,10 +177,11 @@ export class StationView {
    * none, or when the reader chose another view or left the station since.
    */
   restoreView(): void {
-    if (this.left && this.openStationId()) {
-      this.change(this.left, false);
-    }
+    const { left } = this;
     this.left = null;
+    if (left && left.station_id === this.openStationId()) {
+      this.change(left.kind, false);
+    }
   }
 
   /** Called when the reader uses the switch. */
@@ -183,8 +196,17 @@ export class StationView {
 
   /** A renamed station is still the one that is drawn. */
   followRename(keyField: string, from: string, to: string): void {
-    if (keyField === 'stop_id' && from === this.station_id) {
+    if (keyField !== 'stop_id') {
+      return;
+    }
+    if (from === this.station_id) {
       this.station_id = to;
+    }
+    if (from === this.pickedFor) {
+      this.pickedFor = to;
+    }
+    if (from === this.left?.station_id) {
+      this.left = { ...this.left, station_id: to };
     }
   }
 
@@ -193,6 +215,7 @@ export class StationView {
       return;
     }
     console.log(`[StationView] ${kind}`);
+    this.pickedFor = this.openStationId();
     this.setKind(kind);
     this.setViewParam(push);
     if (!push) {
@@ -249,12 +272,12 @@ export class StationView {
   private render(): void {
     const page = this.pageStateManager.getPageState();
     const station_id = this.openStationId();
-    const kind = station_id ? this.kind : 'map';
+    const kind =
+      station_id && station_id === this.pickedFor ? this.kind : 'map';
     const isMap = kind === 'map';
     if (station_id !== this.station_id) {
       this.station_id = station_id;
       this.stationKey++;
-      this.left = null;
       this.rows = null;
       this.rowsStale = true;
     }
@@ -289,6 +312,8 @@ export class StationView {
     }
   }
 }
+
+const hashParams = () => new URLSearchParams(window.location.hash.slice(1));
 
 function byId(id: string): HTMLElement {
   const element = document.getElementById(id);
