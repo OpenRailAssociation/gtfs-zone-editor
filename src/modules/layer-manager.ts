@@ -832,6 +832,13 @@ export class LayerManager {
 
   public setFocusedStop(stop_id: string | null): void {
     this.stops.setFocused(stop_id);
+    const stop =
+      stop_id !== null && this.feed.isOpen
+        ? this.feed.byKey('stops', stop_id)
+        : null;
+    this.stationInternals.setFocusedStop(
+      stop && stop.location_type !== '1' ? stop_id : null
+    );
   }
 
   /**
