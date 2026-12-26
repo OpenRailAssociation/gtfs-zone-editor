@@ -5,19 +5,23 @@
  * one still says so, and a page title's badge names how the entity differs.
  * A revert button shows only in diff mode, and stop_lat / stop_lon revert
  * together; a revert's restored parents list once per entry, by table.
- * A title badge offers "Revert all" on a changed entity, renamed or not,
- * "Rename back" on a renamed one given only that, and "Remove" on an added
- * one; a renamed id line renames it back; a removed page offers "Restore", plus its children when any.
+ * A page header offers "Revert all" on a changed entity, renamed or not,
+ * "Rename back" on a renamed one given only that, and nothing on an added
+ * one, whose page has its own delete; a renamed id line renames it back; a
+ * removed page offers "Restore", plus its children when any.
  * A row's revert button takes the whole entry back, with no fields,
  * narrowed to its `rows` pairs when given.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SIGN } from 'gtfs-zone-web-common/marks/glyphs';
+import { PAPER } from 'gtfs-zone-web-common/marks/tokens';
 import { t } from '../src/i18n/messages';
 import {
   diffBadge,
   diffDot,
+  diffHeaderActions,
   diffOldValueHtml,
   diffRenamedFromHtml,
   diffRevertButton,
@@ -33,17 +37,21 @@ vi.mock('../src/modules/page-diff', () => ({
 }));
 
 describe('diffDot', () => {
-  it('colours each state with its theme colour', () => {
-    expect(diffDot('added', false)).toContain('status-success');
-    expect(diffDot('columnAdded', false)).toContain('status-success');
-    expect(diffDot('changed', false)).toContain('status-warning');
-    expect(diffDot('removed', false)).toContain('status-error');
+  it('has the colour and the sign of each state', () => {
+    expect(diffDot('added', false)).toContain('--color-success');
+    expect(diffDot('columnAdded', false)).toContain('--color-success');
+    expect(diffDot('changed', false)).toContain('--color-warning');
+    expect(diffDot('removed', false)).toContain('--color-error');
+    for (const kind of ['added', 'changed', 'removed'] as const) {
+      expect(diffDot(kind, false)).toContain(SIGN[kind]);
+      expect(diffDot(kind, true)).toContain(SIGN[kind]);
+    }
   });
 
-  it('draws a formatting-only change hollow, with its own tooltip', () => {
+  it('draws a formatting-only change with paper inside, with its own tooltip', () => {
     const dot = diffDot('changed', true);
-    expect(dot).not.toContain('status-warning');
-    expect(dot).toContain('border-warning');
+    expect(dot).not.toContain('--color-warning');
+    expect(dot).toContain(PAPER);
     expect(dot).toContain(t('diff.fieldFormatting'));
   });
 
@@ -194,51 +202,44 @@ describe('groupRevertRefs', () => {
   });
 });
 
-describe('title badge actions', () => {
-  const actions = {
-    revert: { table: 'stops', key: 'S1' },
-    remove: { table: 'stops', id: 'S1' },
-  };
+describe('page header diff actions', () => {
+  const revert = { revert: { table: 'stops', key: 'S1' } };
 
   afterEach(() => {
     diffMode.on = false;
   });
 
   it('are absent while diff mode is off', () => {
-    expect(
-      diffBadge({ kind: 'changed', formatting: false }, actions)
-    ).not.toContain('<button');
+    expect(diffHeaderActions({ kind: 'changed' }, revert)).toBe('');
   });
 
-  it('revert a changed entity whole, formatting-only included', () => {
+  it('revert a changed entity whole', () => {
     diffMode.on = true;
-    for (const formatting of [false, true]) {
-      const html = diffBadge({ kind: 'changed', formatting }, actions);
-      expect(html).toContain('data-diff-revert data-diff-whole');
-      expect(html).toContain('data-key="S1"');
-      expect(html).not.toContain('data-fields');
-      expect(html).not.toContain('data-diff-remove');
-    }
+    const html = diffHeaderActions({ kind: 'changed' }, revert);
+    expect(html).toContain('data-diff-revert data-diff-whole');
+    expect(html).toContain('data-table="stops" data-key="S1"');
+    expect(html).not.toContain('data-fields');
   });
 
   it('revert a renamed entity whole, or only rename it back', () => {
     diffMode.on = true;
-    const renamed = {
-      kind: 'changed' as const,
-      formatting: false,
-      renamedFrom: 'S0',
-    };
-    expect(diffBadge(renamed, actions)).toContain(
+    const renamed = { kind: 'changed' as const, renamedFrom: 'S0' };
+    expect(diffHeaderActions(renamed, revert)).toContain(
       'data-diff-revert data-diff-whole data-table="stops" data-key="S1"'
     );
-    const back = diffBadge(renamed, {
+    const back = diffHeaderActions(renamed, {
       renameBack: { table: 'calendar', key: 'S1', fields: ['service_id'] },
     });
     expect(back).toContain(
       'data-diff-revert data-fields="service_id" data-table="calendar" data-key="S1"'
     );
     expect(back).toContain(t('diff.renameBack', { id: 'S0' }));
-    expect(diffBadge(renamed, {})).not.toContain('<button');
+    expect(diffHeaderActions(renamed, {})).toBe('');
+  });
+
+  it('leave an added entity to the page delete button', () => {
+    diffMode.on = true;
+    expect(diffHeaderActions({ kind: 'added' }, revert)).toBe('');
   });
 
   it('renames back from a renamed id line', () => {
@@ -249,16 +250,6 @@ describe('title badge actions', () => {
       'data-diff-revert data-table="stops" data-key="S1" data-fields="stop_id"'
     );
     expect(html).toContain(t('diff.renameBack', { id: 'S0' }));
-  });
-
-  it('remove an added entity through its page', () => {
-    diffMode.on = true;
-    const html = diffBadge({ kind: 'added', formatting: false }, actions);
-    expect(html).toContain('data-diff-remove data-table="stops" data-id="S1"');
-    expect(html).not.toContain('data-diff-revert');
-    expect(diffBadge({ kind: 'added', formatting: false }, {})).not.toContain(
-      '<button'
-    );
   });
 });
 

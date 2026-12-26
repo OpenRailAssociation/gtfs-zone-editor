@@ -45,6 +45,7 @@ import { renderModalLoading } from '../utils/modal-loading';
 import { t } from '../i18n/messages';
 import { diffEntries, onPageDiffChanged, pageDiffOn } from './page-diff';
 import { diffDot } from '../utils/diff-field';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 export interface CalendarModalDeps {
   feed: EditorFeed;
@@ -592,6 +593,7 @@ export async function showCalendarModal(
 
   try {
     await showSharedCalendarModal({
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       title: t('cal.title'),
       codec: GTFS_DATE_CODEC,
       weekStart: CONFIG.WEEK_START,

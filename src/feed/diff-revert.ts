@@ -9,9 +9,15 @@
  * A removed row is inserted again with the rows it owns (`OWNED_ROWS`) and
  * every missing row it points at (`parents`), recursively; the removed rows
  * pointing at it (`children`) are listed, and restored only when asked. An
- * added row is deleted with the added rows it owns. stop_times revert row
- * by row, each named by its pair's stop_sequence on both sides; shapes
- * revert whole.
+ * added row is deleted with the added rows it owns. Shapes revert whole.
+ *
+ * A trip's stop_times revert whole, to the reference's rows and numbers, or
+ * row by row, each named by its pair's stop_sequence on both sides. A row
+ * reverted alone keeps its place among the trip's live rows: it takes its
+ * reference number only where that fits there, a restored one else a free
+ * number, shifting rows up to the next gap when there is none. Translations
+ * naming a row follow it to its new number, go with a removed one and come
+ * back from the reference with a restored one.
  *
  * A row's own renamed id is not written: the result names the rename to
  * take back (`rename`), which the main thread plans with its cascade
@@ -30,6 +36,16 @@ import type { ReferenceStore } from './feed-reference';
 import type { DiffEntity, DiffGroupEntity } from './feed-diff';
 import { GROUPED, keyOf } from './patch-apply';
 import { deleteOp, insertOp, updateOp } from './patch-build';
+import {
+  needsTranslations,
+  tripRewriteOps,
+  type TripRewrite,
+} from './stop-time-ops';
+import {
+  adoptSequences,
+  insertSequence,
+  keepSequences,
+} from '../utils/stop-sequence';
 
 /**
  * Tables whose removed entity and its group-table rows share a key: a
@@ -114,6 +130,7 @@ export interface DiffRevert {
 /** What a revert reads from the diff and both stores. */
 export interface RevertSource {
   live: ReferenceStore;
+  reference: ReferenceStore;
   /** The entry with both sides, as `FeedDiff.entity` gives it (raw rows). */
   entity(table: string, key: string): DiffEntity | DiffGroupEntity | null;
   /** A reference row with its ids read through the rename maps. */
@@ -204,6 +221,16 @@ function deleteRow(table: string, row: Row): SingleGTFSPatch {
     forward: { id },
     inverse: { record: { ...row } },
   };
+}
+
+/** The translations naming a trip's stop_times by `record_id`. */
+function translationsOf(s: ReferenceStore, trip: string): Row[] {
+  return s.hasTable('translations')
+    ? s
+        .find('translations', 'record_id', trip)
+        .map(({ row }) => row)
+        .filter((row) => row.table_name === 'stop_times')
+    : [];
 }
 
 class Planner {
@@ -360,6 +387,46 @@ class Planner {
     this.deletes.push(deleteRow(table, row));
   }
 
+  /**
+   * Rewrite one trip's stop_times, restoring the missing rows the `written`
+   * ones point at in `fields` (every field of a restored row). `was` gives
+   * the reference row of each restored one, by its index in `after`: it comes
+   * back with the translations naming it there.
+   */
+  rewriteTrip(
+    rewrite: TripRewrite,
+    written: { row: Row; fields?: string[] }[],
+    was: ReadonlyMap<number, Row>
+  ): void {
+    const { live } = this.src;
+    const trip = rewrite.before[0].trip_id as string;
+    const restored = rewrite.after.flatMap((row, i) => {
+      const old = rewrite.origins[i] < 0 ? was.get(i) : undefined;
+      return old
+        ? translationsOf(this.src.reference, old.trip_id)
+            .filter((tr) => tr.record_sub_id === old.stop_sequence)
+            .map((tr) => ({
+              ...tr,
+              record_id: trip,
+              record_sub_id: String(row.stop_sequence),
+            }))
+        : [];
+    });
+    const { deletes, updates, inserts } = tripRewriteOps(
+      rewrite,
+      needsTranslations(rewrite) || restored.length > 0
+        ? translationsOf(live, trip)
+        : [],
+      restored
+    );
+    this.deletes.push(...deletes);
+    this.updates.push(...updates);
+    this.inserts.push(...inserts);
+    written.forEach(({ row, fields }) =>
+      this.parentsOf('stop_times', row, fields)
+    );
+  }
+
   /** Set `fields` of live row `live` to the reverted row's values. */
   update(table: string, live: Row, reverted: Row, fields: string[]): void {
     const after = pick(reverted, fields);
@@ -399,12 +466,6 @@ class Planner {
     return out;
   }
 }
-
-/** The column a grouped table pairs its rows on. */
-const SEQUENCE: Record<string, string> = {
-  stop_times: 'stop_sequence',
-  shapes: 'shape_pt_sequence',
-};
 
 /**
  * The ops that revert entry `req` to the reference; null when the entry is
@@ -537,9 +598,116 @@ function revertRow(
   return { label, ...(rename && { rename }) };
 }
 
-/** A pair side's sequence as a `RevertRow` names it; undefined when the side is missing. */
-function sideSeq(row: Row | null | undefined, seq: string): string | undefined {
-  return row ? (row[seq] ?? '') : undefined;
+/** A pair side's stop_sequence as a `RevertRow` names it; undefined when the side is missing. */
+function sequenceOf(row: Row | null): string | undefined {
+  return row ? (row.stop_sequence ?? '') : undefined;
+}
+
+/** Rewrite a changed trip's stop_times to the reference's, numbers included. */
+function revertTrip(src: RevertSource, plan: Planner, e: DiffGroupEntity) {
+  const before: Row[] = [];
+  const after: Row[] = [];
+  const origins: number[] = [];
+  const was = new Map<number, Row>();
+  const written: { row: Row; fields?: string[] }[] = [];
+  for (const p of e.pairs) {
+    if (p.reference) {
+      const row = src.mapRow('stop_times', p.reference);
+      after.push(row);
+      origins.push(p.live ? before.length : -1);
+      if (!p.live) {
+        was.set(after.length - 1, p.reference);
+      }
+      if (p.kind !== 'unchanged') {
+        written.push({ row, ...(p.live && { fields: p.changed }) });
+      }
+    }
+    if (p.live) {
+      before.push(p.live);
+    }
+  }
+  plan.rewriteTrip({ before, after, origins }, written, was);
+}
+
+/**
+ * Revert the pairs of a changed trip that `req` names, or `req.fields` of
+ * them, among its other live rows. Returns how many rows that writes.
+ */
+function revertStops(
+  src: RevertSource,
+  plan: Planner,
+  e: DiffGroupEntity,
+  req: RevertRequest
+): number {
+  const { rows, fields } = req;
+  const before: Row[] = [];
+  const after: Row[] = [];
+  const origins: number[] = [];
+  const written: { row: Row; fields?: string[] }[] = [];
+  /** By index in `after`: restored rows, and rows asked to renumber. */
+  const was = new Map<number, Row>();
+  const wanted = new Map<number, string>();
+  let removed = 0;
+  for (const p of e.pairs) {
+    const asked =
+      p.kind !== 'unchanged' &&
+      (!rows ||
+        rows.some(
+          (r) =>
+            r.live === sequenceOf(p.live) &&
+            r.reference === sequenceOf(p.reference)
+        ));
+    const origin = p.live ? before.push(p.live) - 1 : -1;
+    if (asked && p.kind === 'changed') {
+      const reference = src.mapRow('stop_times', p.reference!);
+      const back = p.changed.filter((f) => !fields || fields.includes(f));
+      const cells = back.filter((f) => f !== 'stop_sequence');
+      const row = { ...p.live!, ...pick(reference, cells) };
+      if (cells.length > 0) {
+        written.push({ row, fields: cells });
+      }
+      if (back.length > cells.length) {
+        wanted.set(after.length, reference.stop_sequence ?? '');
+      }
+      after.push(row);
+      origins.push(origin);
+    } else if (asked && !fields && p.kind === 'removed') {
+      const row = src.mapRow('stop_times', p.reference!);
+      written.push({ row });
+      was.set(after.length, p.reference!);
+      after.push(row);
+      origins.push(-1);
+    } else if (asked && !fields && p.kind === 'added') {
+      removed++;
+    } else if (p.live) {
+      after.push(p.live);
+      origins.push(origin);
+    }
+  }
+  if (written.length + removed + wanted.size === 0) {
+    return 0;
+  }
+  let sequences = keepSequences(
+    after.flatMap((row, i) => (origins[i] < 0 ? [] : [row.stop_sequence ?? '']))
+  );
+  for (const at of was.keys()) {
+    sequences = insertSequence(sequences, at, after[at].stop_sequence ?? '');
+  }
+  const placed = adoptSequences(sequences, wanted);
+  const onlyRenumbered = [...wanted.keys()].filter(
+    (i) =>
+      placed[i] !== sequences[i] && !written.some((w) => w.row === after[i])
+  ).length;
+  plan.rewriteTrip(
+    {
+      before,
+      after: after.map((row, i) => ({ ...row, stop_sequence: placed[i] })),
+      origins,
+    },
+    written,
+    was
+  );
+  return written.length + removed + onlyRenumbered;
 }
 
 function revertGroup(
@@ -580,40 +748,10 @@ function revertGroup(
       ...(rename && { rename, renameInOps: true }),
     };
   }
-  const seq = SEQUENCE[table];
-  const rows = req.rows;
-  let count = 0;
-  for (const p of e.pairs) {
-    if (
-      p.kind === 'unchanged' ||
-      (rows &&
-        !rows.some(
-          (r) =>
-            r.live === sideSeq(p.live, seq) &&
-            r.reference === sideSeq(p.reference, seq)
-        ))
-    ) {
-      continue;
-    }
-    if (p.kind === 'changed') {
-      const fields = req.fields
-        ? req.fields.filter((f) => p.changed.includes(f))
-        : p.changed;
-      if (fields.length > 0) {
-        plan.update(table, p.live!, src.mapRow(table, p.reference!), fields);
-        count++;
-      }
-    } else if (req.fields === undefined && p.kind === 'removed') {
-      plan.insert(table, src.mapRow(table, p.reference!));
-      count++;
-    } else if (req.fields === undefined && p.kind === 'added') {
-      plan.delete(table, p.live!);
-      count++;
-    }
+  if (req.rows || req.fields) {
+    const count = revertStops(src, plan, e, req);
+    return { label: t('diff.revert.rows', { count, key: e.key, file }) };
   }
-  const label =
-    rows || req.fields
-      ? t('diff.revert.rows', { count, key: e.key, file })
-      : t('diff.revert.row', { key: e.key, file });
-  return { label };
+  revertTrip(src, plan, e);
+  return { label: t('diff.revert.row', { key: e.key, file }) };
 }

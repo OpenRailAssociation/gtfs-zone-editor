@@ -34,6 +34,7 @@ import type { OptionPickerItem } from './option-picker-modal';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { specStoreName } from '../utils/spec-field-edit';
 import { getStopDisplay, renderOptionLabel } from '../utils/entity-display';
+import { stopRowIcon } from '../utils/entity-icons';
 import { stopLocationType } from '../utils/area-hierarchy';
 import {
   validateBookingRuleRow,
@@ -49,6 +50,7 @@ import { GTFS_TABLES } from '../types/gtfs';
 import { firstFreeId } from '../utils/inline-entity-creator';
 import { t, tHtml } from '../i18n/messages';
 import { diffDot } from '../utils/diff-field';
+import { fileLink } from '../utils/file-link';
 import { renderRemovedLinkRow } from '../utils/zone-diff';
 import {
   diffEntries,
@@ -57,6 +59,7 @@ import {
   removedFeatures,
 } from './page-diff';
 import { getPageStateManager } from './page-state-manager';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 export interface OnDemandModalDeps extends EditableTableDeps {
   /** Opens a zone's browse page. The modal closes first. */
@@ -138,6 +141,7 @@ async function groupStopOptions(
       value: String(row.stop_id ?? ''),
       primary: renderOptionLabel(getStopDisplay(row as Record<string, string>)),
       secondary: String(row.stop_id ?? ''),
+      icon: stopRowIcon(row),
     }));
 }
 
@@ -361,9 +365,8 @@ const ON_DEMAND_ENTRIES: OnDemandEntry[] = [
 
 const GROUP_ORDER: OnDemandGroup[] = ['Booking', 'Geography'];
 
-const INTRO = `${t('flex.intro')}
-  <a href="https://gtfs.org/documentation/schedule/reference/#booking_rulestxt"
-     target="_blank" rel="noopener noreferrer" class="link">${t('fares.reference')}</a>.`;
+const intro = (): string =>
+  `${t('flex.intro')} ${ON_DEMAND_ENTRIES.map((entry) => fileLink(entry.table)).join(', ')}`;
 
 export async function showOnDemandModal(
   deps: OnDemandModalDeps,
@@ -443,7 +446,8 @@ export async function showOnDemandModal(
   try {
     await showSidebarModal({
       title: t('flex.title'),
-      intro: INTRO,
+      boxClassName: FULL_SCREEN_MODAL_BOX,
+      intro: intro(),
       groupOrder: GROUP_ORDER,
       groupLabel: (group) => t(`flex.group.${group as OnDemandGroup}`),
       initialId: target.table,

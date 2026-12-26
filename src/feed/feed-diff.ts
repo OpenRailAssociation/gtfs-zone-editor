@@ -32,7 +32,8 @@
  * Tables matched other than by unique key are re-diffed whole, as are
  * tables whose key reads a non-empty rename map. A patch touching a table
  * a rename step reads runs that step and every later one again (later
- * signatures read earlier maps); changed maps re-diff all. A patch touching
+ * signatures read earlier maps), unless it only tells unpaired ids apart and
+ * there are none (a stop_times edit, usually); changed maps re-diff all. A patch touching
  * calendar or calendar_dates finds the calendar_dates-only renames again.
  *
  * Non-table files (`diff-files.ts`) sit in the summary and lists under
@@ -45,6 +46,7 @@ import type { IdRow, Row } from 'gtfs-zone-web-common/gtfs/store/feed-store';
 import { CellComparer, canonFor, entityOf, presentColumns } from './diff-cells';
 import {
   findRenames,
+  firstStaleStep,
   noRenames,
   RENAME_STEPS,
   type RenameMaps,
@@ -78,8 +80,10 @@ import {
   tripColumns,
   tripsOf,
 } from './diff-stop-times';
+import { GTFS_TABLES } from '../types/gtfs';
 import { diffGeometry, type DiffGeometry } from './diff-geometry';
 import { FileDiff, isDiffFile, type DiffFileEntity } from './diff-files';
+import { diffRowPage, type DiffRowCursor, type DiffRowPage } from './diff-rows';
 import {
   planRevert,
   type DiffRevert,
@@ -615,6 +619,7 @@ export class FeedDiff {
   private renames: Renames = {
     maps: noRenames(),
     before: RENAME_STEPS.map(() => 0),
+    open: RENAME_STEPS.map(() => true),
   };
   /** Live id to reference id, for the group ids' rename maps. */
   private back: Record<'trip_id' | 'shape_id', Map<string, string>> = {
@@ -741,9 +746,7 @@ export class FeedDiff {
     const written = [...files];
     written.forEach((name) => this.files.update(live, name));
     this.touchPresence(live, touched);
-    const step = RENAME_STEPS.findIndex((s) =>
-      s.tables.some((t) => touched.has(t))
-    );
+    const step = firstStaleStep(touched, this.renames);
     if (step >= 0) {
       console.log(
         `[FeedDiff] finding renames again from step ${step} (${RENAME_STEPS[step].kind})`
@@ -1002,6 +1005,40 @@ export class FeedDiff {
   }
 
   /**
+   * The differing rows of `table` from `cursor`, at most `limit`: rows of
+   * the table itself, not trips or shapes (`diff-rows.ts`).
+   */
+  rows(
+    live: ReferenceStore,
+    table: string,
+    cursor: DiffRowCursor | null,
+    limit: number
+  ): DiffRowPage {
+    if (isDiffFile(table)) {
+      throw new Error(`[FeedDiff] ${table} is not a table, it has no rows`);
+    }
+    const page = diffRowPage(
+      {
+        entries: (t) => this.entriesOf(t),
+        entity: (t, key) => this.entity(live, t, key),
+      },
+      table,
+      cursor,
+      limit
+    );
+    const columns = live.hasTable(table) ? live.columns(table) : [];
+    const { present } = this.refColumns(table);
+    const refCols = this.ref.hasTable(table) ? this.ref.columns(table) : [];
+    return {
+      ...page,
+      columns: [
+        ...columns,
+        ...refCols.filter((c) => present.has(c) && !columns.includes(c)),
+      ],
+    };
+  }
+
+  /**
    * One entry with both rows; null when unchanged. The live row is the kept
    * one for multiset-matched tables, else read from `live` now by key.
    * stop_times take a trip_id and shapes a shape_id, and give every row of
@@ -1083,6 +1120,7 @@ export class FeedDiff {
     const mappers = new Map<string, TableDiff>();
     return {
       live,
+      reference: this.ref,
       entity: (table, key) => this.entity(live, table, key),
       mapRow: (table, row) => {
         let d = mappers.get(table);
@@ -1114,7 +1152,7 @@ export class FeedDiff {
     };
   }
 
-  /** Map geometry of the stops, shapes and stop lists that differ. */
+  /** Map geometry of everything drawn on the map that differs. */
   geometry(live: ReferenceStore): DiffGeometry {
     const group = (table: 'shapes' | 'stop_times') => {
       const kind = GROUP_DIFFS[table].idKind;
@@ -1134,7 +1172,16 @@ export class FeedDiff {
       stops,
       shapes: group('shapes'),
       trips: group('stop_times'),
+      pathways: this.entriesOf('pathways').map(([key, entry]) => ({
+        key,
+        entry,
+      })),
+      zones: this.entriesOf(GTFS_TABLES.LOCATIONS_GEOJSON).flatMap(([key]) => {
+        const e = this.files.entity(live, GTFS_TABLES.LOCATIONS_GEOJSON, key);
+        return e?.part === 'feature' ? [e] : [];
+      }),
       stopRenames: this.maps.stop_id,
+      routeRenames: this.maps.route_id,
     });
   }
 }

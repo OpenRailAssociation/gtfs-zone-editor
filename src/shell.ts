@@ -4,13 +4,18 @@
  */
 
 import { mountAppShell } from 'gtfs-zone-web-common/ui/app-shell';
+import { diagramName } from 'gtfs-zone-web-common/gtfs/station/station-labels';
+import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
+import { GLYPH } from 'gtfs-zone-web-common/marks/glyphs';
 import { t } from './i18n/messages';
 import { introHtml } from './intro';
+import { VIEW_KINDS } from './utils/station-view';
 
-// Pointer, add-stop and add-pathway tools, beside the auto-zoom toggle, then
-// the diff mode toggle (`DiffController` sets its state, title and badge).
+const WALK = GLYPH.walk;
+
+// Pointer, add-stop and add-pathway tools, beside the auto-zoom toggle.
 const MAP_TOOLS = `
-  <div class="card card-bordered bg-base-100 shadow-lg p-1 flex-shrink-0 pointer-events-auto">
+  <div id="map-tools" class="card card-bordered bg-base-100 shadow-lg p-1 flex-shrink-0 pointer-events-auto">
     <div class="join">
       <button id="pointer-btn" class="btn btn-sm btn-square join-item btn-primary" title="${t('shell.pointer')}">
         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -24,18 +29,12 @@ const MAP_TOOLS = `
       </button>
       <div class="inline-block join-item" id="add-pathway-tooltip" title="${t('shell.addPathwayExpand')}">
         <button id="add-pathway-btn" class="btn btn-sm btn-square" disabled>
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <circle cx="13.5" cy="4.5" r="1.75" stroke-width="2" />
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 7.5 11 12m0 0-2.5 8M11 12l4 4 .5 4m-2.7-10.8L8.5 10.5m4.7-2 3.8 2.5" />
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="${WALK.fill}" />
+            <path fill="none" stroke="currentColor" stroke-width="${WALK.width}" stroke-linecap="round" stroke-linejoin="round" d="${WALK.stroke}" />
           </svg>
         </button>
       </div>
-    </div>
-  </div>
-  <div class="card card-bordered bg-base-100 shadow-lg p-1 flex-shrink-0 pointer-events-auto">
-    <div id="diff-btn-wrap" class="indicator" title="${t('diff.buttonTitle')}">
-      <span id="diff-badge" class="indicator-item badge badge-xs font-normal tabular-nums badge-warning hidden"></span>
-      <button id="diff-btn" class="btn btn-sm" aria-pressed="false">${t('diff.button')}</button>
     </div>
   </div>`;
 
@@ -54,6 +53,16 @@ mountAppShell({
     { id: 'dock-changes', label: t('shell.history') },
   ],
 });
+
+// The other views of an open station, over the map and below its controls.
+document.getElementById('map')!.insertAdjacentHTML(
+  'afterend',
+  `<div id="station-diagram" class="absolute inset-0 z-10 hidden flex-col bg-base-200"></div>
+  <div id="station-view-switch" role="group" aria-label="${escapeHtml(t('stationView.label'))}" class="join absolute left-2 top-[4.25rem] z-30 hidden shadow-lg">${VIEW_KINDS.map(
+    (kind) =>
+      `<button type="button" class="btn btn-sm join-item" data-view-kind="${kind}">${escapeHtml(kind === 'map' ? t('stationView.map') : diagramName(kind))}</button>`
+  ).join('')}</div>`
+);
 
 // The static intro is the panel's content until the home page renders, and the
 // only content when the map or the app fails to start.

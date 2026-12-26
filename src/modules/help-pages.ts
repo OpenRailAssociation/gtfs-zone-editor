@@ -28,16 +28,9 @@ import {
   type HelpPage,
 } from 'gtfs-zone-web-common/ui/help-pages';
 import {
-  mapKeyLine,
-  mapKeyRow,
+  pathwayKeyRows,
   renderMapKey,
 } from 'gtfs-zone-web-common/gtfs/map-key';
-import {
-  PATHWAY_CATEGORIES,
-  PATHWAY_CATEGORY_ORDER,
-  PATHWAY_MODES,
-  modesInCategory,
-} from '../utils/pathway-modes';
 import { fileSpecUrl } from 'gtfs-zone-web-common/gtfs/field';
 import { t, tHtml } from '../i18n/messages';
 
@@ -438,14 +431,7 @@ const mapKeyPage: HelpPage = {
     renderMapKey({
       unlocatedLabel: t('help.mapKey.unlocated'),
       title: t('help.mapKey.pathways'),
-      rows: PATHWAY_CATEGORY_ORDER.map((category) => {
-        const { color, dash } = PATHWAY_CATEGORIES[category];
-        return modesInCategory(category)
-          .map((mode) =>
-            mapKeyRow(mapKeyLine(color, dash), PATHWAY_MODES[mode].label)
-          )
-          .join('');
-      }).join(''),
+      rows: pathwayKeyRows(),
     }),
 };
 

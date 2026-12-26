@@ -37,17 +37,22 @@ function pageKey(state: PageState): string {
 
 export class BrowseNavigation {
   private mapController: {
-    highlightStop: (stop_id: string) => void;
-    highlightPathway: (pathway_id: string) => void;
-    highlightZone: (location_id: string) => void;
-    highlightLocationGroup: (location_group_id: string) => void;
-    highlightShape: (shape_id: string) => void;
+    highlightStop: (stop_id: string, moveCamera?: boolean) => void;
+    highlightPathway: (pathway_id: string, moveCamera?: boolean) => void;
+    highlightZone: (location_id: string, moveCamera?: boolean) => void;
+    highlightLocationGroup: (
+      location_group_id: string,
+      moveCamera?: boolean
+    ) => void;
+    highlightShape: (shape_id: string, moveCamera?: boolean) => void;
     hoverStop: (stop_id: string | null) => void;
     hoverTransfer: (
       edge: { from_stop_id: string; to_stop_id: string } | null
     ) => void;
+    startStopMove: (stop_id: string) => Promise<void>;
+    syncStopMove: () => void;
     clearHighlights: () => void;
-    highlightRoute: (route_id: string) => void;
+    highlightRoute: (route_id: string, moveCamera?: boolean) => void;
     fitToRoutes: (route_ids: string[]) => void;
     focusRoute: (route_id: string) => void;
     focusStop: (stop_id: string) => void;
@@ -56,8 +61,8 @@ export class BrowseNavigation {
     setStopSelectCallback: (callback: (stop_id: string) => void) => void;
     refreshStops: () => void;
     refreshZones: () => void;
-    focusFeed: () => void;
-    highlightAgencyRoutes: (agency_id: string) => void;
+    focusFeed: (moveCamera?: boolean) => void;
+    highlightAgencyRoutes: (agency_id: string, moveCamera?: boolean) => void;
   };
   public uiController: {
     showFileInEditor: (filename: string, rowId?: string) => void;
@@ -69,6 +74,11 @@ export class BrowseNavigation {
   private container: HTMLElement | null = null;
   private isLoading: boolean = false;
   private lastRenderedPageState: PageState | null = null;
+  /**
+   * The page the map was last pointed at. Set when a render starts, unlike
+   * `lastRenderedPageState`, so a page left before it drew still counts.
+   */
+  private lastFocusedPageState: PageState | null = null;
   /** Bumped by every render; only the latest one started may draw. */
   private renderSeq = 0;
   private contentRenderer: PageContentRenderer | null = null;
@@ -76,17 +86,22 @@ export class BrowseNavigation {
   constructor(
     private readonly feed: EditorFeed,
     mapController: {
-      highlightStop: (stop_id: string) => void;
-      highlightPathway: (pathway_id: string) => void;
-      highlightZone: (location_id: string) => void;
-      highlightLocationGroup: (location_group_id: string) => void;
-      highlightShape: (shape_id: string) => void;
+      highlightStop: (stop_id: string, moveCamera?: boolean) => void;
+      highlightPathway: (pathway_id: string, moveCamera?: boolean) => void;
+      highlightZone: (location_id: string, moveCamera?: boolean) => void;
+      highlightLocationGroup: (
+        location_group_id: string,
+        moveCamera?: boolean
+      ) => void;
+      highlightShape: (shape_id: string, moveCamera?: boolean) => void;
       hoverStop: (stop_id: string | null) => void;
       hoverTransfer: (
         edge: { from_stop_id: string; to_stop_id: string } | null
       ) => void;
+      startStopMove: (stop_id: string) => Promise<void>;
+      syncStopMove: () => void;
       clearHighlights: () => void;
-      highlightRoute: (route_id: string) => void;
+      highlightRoute: (route_id: string, moveCamera?: boolean) => void;
       fitToRoutes: (route_ids: string[]) => void;
       focusRoute: (route_id: string) => void;
       focusStop: (stop_id: string) => void;
@@ -95,8 +110,8 @@ export class BrowseNavigation {
       setStopSelectCallback: (callback: (stop_id: string) => void) => void;
       refreshStops: () => void;
       refreshZones: () => void;
-      focusFeed: () => void;
-      highlightAgencyRoutes: (agency_id: string) => void;
+      focusFeed: (moveCamera?: boolean) => void;
+      highlightAgencyRoutes: (agency_id: string, moveCamera?: boolean) => void;
     },
     serviceDaysController?: {
       renderServiceEditor: (service_id: string) => Promise<string>;
@@ -161,29 +176,35 @@ export class BrowseNavigation {
           Promise.resolve(`<div>${t('browse.serviceEditorMissing')}</div>`),
       },
       mapController: {
-        highlightRoute: (route_id: string) =>
-          this.mapController.highlightRoute?.(route_id),
-        highlightStop: (stop_id: string) =>
-          this.mapController.highlightStop(stop_id),
-        highlightPathway: (pathway_id: string) =>
-          this.mapController.highlightPathway(pathway_id),
-        highlightZone: (location_id: string) =>
-          this.mapController.highlightZone(location_id),
-        highlightLocationGroup: (location_group_id: string) =>
-          this.mapController.highlightLocationGroup(location_group_id),
-        highlightShape: (shape_id: string) =>
-          this.mapController.highlightShape(shape_id),
+        highlightRoute: (route_id, moveCamera) =>
+          this.mapController.highlightRoute(route_id, moveCamera),
+        highlightStop: (stop_id, moveCamera) =>
+          this.mapController.highlightStop(stop_id, moveCamera),
+        highlightPathway: (pathway_id, moveCamera) =>
+          this.mapController.highlightPathway(pathway_id, moveCamera),
+        highlightZone: (location_id, moveCamera) =>
+          this.mapController.highlightZone(location_id, moveCamera),
+        highlightLocationGroup: (location_group_id, moveCamera) =>
+          this.mapController.highlightLocationGroup(
+            location_group_id,
+            moveCamera
+          ),
+        highlightShape: (shape_id, moveCamera) =>
+          this.mapController.highlightShape(shape_id, moveCamera),
         hoverStop: (stop_id: string | null) =>
           this.mapController.hoverStop(stop_id),
         hoverTransfer: (
           edge: { from_stop_id: string; to_stop_id: string } | null
         ) => this.mapController.hoverTransfer(edge),
+        startStopMove: (stop_id: string) =>
+          this.mapController.startStopMove(stop_id),
+        syncStopMove: () => this.mapController.syncStopMove(),
         clearHighlights: () => this.mapController.clearHighlights(),
-        focusOnAgency: (agency_id: string) =>
-          this.highlightAgencyOnMap(agency_id),
+        focusOnAgency: (agency_id, moveCamera) =>
+          this.mapController.highlightAgencyRoutes(agency_id, moveCamera),
         refreshStops: () => this.mapController.refreshStops(),
         refreshZones: () => this.mapController.refreshZones(),
-        focusFeed: () => this.mapController.focusFeed(),
+        focusFeed: (moveCamera) => this.mapController.focusFeed(moveCamera),
       },
       onAgencyClick: (agency_id: string) => navigateToAgency(agency_id),
       onRouteClick: (route_id: string) => navigateToRoute(route_id),
@@ -248,7 +269,16 @@ export class BrowseNavigation {
       document.title = pageTitle(breadcrumbs, APP_NAME);
 
       // Render page content
-      const pageContent = await this.contentRenderer.renderPage(pageState);
+      const moveCamera =
+        this.lastFocusedPageState === null ||
+        pageKey(this.lastFocusedPageState) !== pageKey(pageState);
+      if (this.feed.isOpen) {
+        this.lastFocusedPageState = pageState;
+      }
+      const pageContent = await this.contentRenderer.renderPage(
+        pageState,
+        moveCamera
+      );
 
       // Renders of the same page overlap (an edit's redraw, then the diff
       // refresh's), and the first can resolve last, holding data read before
@@ -433,10 +463,6 @@ export class BrowseNavigation {
   }
 
   // Map highlighting methods
-  highlightAgencyOnMap(agency_id: string) {
-    this.mapController?.highlightAgencyRoutes(agency_id);
-  }
-
   highlightRouteOnMap(route_id: string) {
     if (this.mapController && this.mapController.focusRoute) {
       // Use new focus method instead of old highlight method
@@ -460,11 +486,11 @@ export class BrowseNavigation {
     await this.render();
   }
 
-  /** Point the map at the current page again without re-rendering it. */
+  /** Move the map to the current page's object, for a newly drawn feed. */
   refocusMap(): void {
     const pageState = getCurrentPageState();
     try {
-      this.contentRenderer?.focusMap(pageState);
+      this.contentRenderer?.focusMap(pageState, true);
     } catch (error) {
       console.error(
         `[BrowseNavigation] map focus failed for ${pageState.type}:`,
@@ -478,20 +504,12 @@ export class BrowseNavigation {
    *
    * Without this the next render sees a page state that no longer matches and
    * treats it as a different page, throwing away the scroll position and the
-   * focus the user is meant to keep across a rename.
+   * focus the user is meant to keep across a rename, and moving the camera.
    */
   followRename(keyField: string, from: string, to: string): void {
-    if (!this.lastRenderedPageState) {
-      return;
-    }
-    const next = followRenameInState(
-      this.lastRenderedPageState,
-      keyField,
-      from,
-      to
-    );
-    if (next) {
-      this.lastRenderedPageState = next;
-    }
+    const follow = (state: PageState | null) =>
+      state && (followRenameInState(state, keyField, from, to) ?? state);
+    this.lastRenderedPageState = follow(this.lastRenderedPageState);
+    this.lastFocusedPageState = follow(this.lastFocusedPageState);
   }
 }

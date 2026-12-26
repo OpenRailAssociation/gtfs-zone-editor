@@ -42,6 +42,7 @@ Invariants (details in [docs/architecture.md](docs/architecture.md)):
 
 - [Every user edit goes through the patch system](docs/architecture.md#patch-system).
 - [Mirror rows are frozen](docs/architecture.md#frozen-rows); copy before mutating.
+- [An edit keeps `stop_sequence` numbers](docs/architecture.md#stop-sequence-numbers) unless it has to move them, and translations follow the ones it moves.
 - [Networks are canonical as `networks` + `route_networks`](docs/architecture.md#networks); never write `routes.network_id` outside export (Check's network-conflict fix only clears it).
 - [Import then export with no edits gives back the same rows](docs/architecture.md#import-and-export).
 - [Spec additions go in an overlay](docs/architecture.md#spec-overlays), never in web-common's `gtfs/spec/files/*.ts`.

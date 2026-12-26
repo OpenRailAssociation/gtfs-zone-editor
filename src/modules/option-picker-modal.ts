@@ -20,6 +20,10 @@ export interface OptionPickerItem {
   group?: string;
   /** Short tag shown as a badge after the primary, e.g. the value's origin. */
   marker?: string;
+  /** Break a long primary over lines instead of cutting it. */
+  wrap?: boolean;
+  /** HTML before the primary. */
+  icon?: string;
 }
 
 export interface OptionPickerOptions {
@@ -273,9 +277,10 @@ function mountPicker(
         row.classList.add('rounded-lg');
       }
       row.innerHTML = `
+        ${item.icon ?? ''}
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
-            <span class="min-w-0 flex-1 truncate text-sm">${escapeHtml(item.primary)}</span>
+            <span class="min-w-0 flex-1 ${item.wrap ? 'break-words' : 'truncate'} text-sm">${escapeHtml(item.primary)}</span>
             ${item.marker ? `<span class="badge badge-ghost badge-xs shrink-0">${escapeHtml(item.marker)}</span>` : ''}
             ${secondary ? `<span class="shrink-0 text-xs opacity-60">${escapeHtml(secondary)}</span>` : ''}
           </div>

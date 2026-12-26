@@ -6,20 +6,29 @@
  * the main thread hands them to MapLibre through a custom protocol.
  */
 
-import { GeoJSONVT } from '@maplibre/geojson-vt';
+import { GeoJSONVT, type GeoJSONVTTile } from '@maplibre/geojson-vt';
 import { fromGeojsonVt } from '@maplibre/vt-pbf';
 import type { FeedStore } from 'gtfs-zone-web-common/gtfs/store/feed-store';
 import { routeSortKey } from 'gtfs-zone-web-common/gtfs/route-sort';
 import {
   routeColor,
-  casingColor,
+  routeCasings,
 } from 'gtfs-zone-web-common/gtfs/route-colors';
+import {
+  stopMarkers,
+  stopNames,
+  stopTileProperties,
+  type StopFeatureProperties,
+  type StopLine,
+} from 'gtfs-zone-web-common/gtfs/stop-markers';
+import { routesAtStops } from 'gtfs-zone-web-common/gtfs/store/feed-queries';
 import { CONFIG } from '../config';
 import type { Pathways, Stops } from '../types/gtfs-entities';
 import {
   buildStopCoordResolver,
   hasValidCoords,
 } from 'gtfs-zone-web-common/gtfs/stop-coords';
+import { routeStopLine } from '../utils/stop-lines';
 import { routeLines } from './route-lines';
 
 export type MapTileLayer = 'routes' | 'stops';
@@ -31,6 +40,8 @@ export interface MapRoutesBuilt {
 }
 
 const EXTENT = 4096;
+
+const NO_FEATURE = { type: 'Feature', geometry: null, properties: null };
 
 /**
  * An array-like that makes feature `i` only when geojson-vt asks for it, so
@@ -46,15 +57,58 @@ function lazyFeatures(
         return length;
       }
       if (typeof prop === 'string' && /^\d+$/.test(prop)) {
-        return make(Number(prop));
+        // geojson-vt skips a feature without a geometry, but throws on null.
+        return make(Number(prop)) ?? NO_FEATURE;
       }
       return Reflect.get(target, prop, receiver);
     },
   });
 }
 
+/** What a stop is indexed with: its marker, and the station it is part of. */
+type IndexedStop = StopFeatureProperties & { station_id: string };
+
+const LINE_COLUMNS = [
+  'route_id',
+  'route_short_name',
+  'route_long_name',
+  'route_color',
+  'route_text_color',
+  'route_type',
+  'route_sort_order',
+];
+
+/** Every route as a line for the stop markers. */
+function stopLines(store: FeedStore): Map<string, StopLine> {
+  const lines = new Map<string, StopLine>();
+  store.scan('routes', LINE_COLUMNS, (cells) => {
+    const route = Object.fromEntries(
+      LINE_COLUMNS.map((column, i) => [column, cells[i]])
+    );
+    lines.set(route.route_id, routeStopLine(route));
+  });
+  return lines;
+}
+
 function locationType(stop: Stops): number {
   return parseInt(String(stop.location_type ?? '0'), 10) || 0;
+}
+
+/** The tile with only the properties zoom `z` draws. */
+function stopTile(tile: GeoJSONVTTile, z: number): GeoJSONVTTile {
+  return {
+    ...tile,
+    features: tile.features.map((feature) => {
+      const stop = feature.tags as unknown as IndexedStop;
+      return {
+        ...feature,
+        tags: {
+          ...stopTileProperties(stop, z, CONFIG.MAP_STOPS_MAXZOOM),
+          station_id: stop.station_id,
+        },
+      };
+    }),
+  } as unknown as GeoJSONVTTile;
 }
 
 export class MapTiles {
@@ -103,7 +157,7 @@ export class MapTiles {
         properties: {
           route_id: g.routeId,
           color,
-          colorDark: casingColor(color),
+          ...routeCasings(color),
           // line-sort-key: mode rank blended with the route's line count.
           sortKey: routeSortKey(route.type, g.lineStarts.length),
         },
@@ -127,6 +181,7 @@ export class MapTiles {
   /**
    * Index every stop that has a drawable position: its own coords, or one
    * resolved from its station and pathways (see buildStopCoordResolver).
+   * Each carries its marker, which shows the lines that stop there.
    */
   buildStops(store: FeedStore): { stops: number } {
     const t0 = performance.now();
@@ -163,6 +218,21 @@ export class MapTiles {
       return '';
     };
 
+    const columns = {
+      ids: stops.map((s) => String(s.stop_id)),
+      types: stops.map(locationType),
+      parents: stops.map((s) => String(s.parent_station ?? '')),
+    };
+    const served = routesAtStops(store);
+    const markers = stopMarkers(columns, stopLines(store), (id) =>
+      served.get(id)
+    );
+    const names = stopNames(
+      columns,
+      stops.map((s) => s.stop_name),
+      stops.map((s) => s.platform_code)
+    );
+
     let skipped = 0;
     let drawn = 0;
     const features = lazyFeatures(stops.length, (i) => {
@@ -176,16 +246,17 @@ export class MapTiles {
         return null;
       }
       drawn++;
+      const properties: IndexedStop = {
+        ...markers[i],
+        stop_id: columns.ids[i],
+        name: names[i],
+        unlocated: hasValidCoords(stop) ? undefined : true,
+        station_id: stationOf(stop),
+      };
       return {
         type: 'Feature',
         geometry: { type: 'Point', coordinates: coord },
-        properties: {
-          stop_id: String(stop.stop_id),
-          location_type: locationType(stop),
-          parent_station: stop.parent_station ?? '',
-          station_id: stationOf(stop),
-          has_own_coords: hasValidCoords(stop),
-        },
+        properties,
       };
     });
     this.indexes.stops = new GeoJSONVT(
@@ -219,7 +290,8 @@ export class MapTiles {
     if (!tile || tile.features.length === 0) {
       return null;
     }
-    return fromGeojsonVt({ [layer]: tile }, { version: 2, extent: EXTENT });
+    const drawn = layer === 'stops' ? stopTile(tile, z) : tile;
+    return fromGeojsonVt({ [layer]: drawn }, { version: 2, extent: EXTENT });
   }
 
   clear(): void {

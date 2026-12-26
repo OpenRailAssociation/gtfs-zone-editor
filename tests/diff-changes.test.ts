@@ -152,7 +152,7 @@ describe('diffEntryPage', () => {
     });
     expect(diffEntryPage('booking_rules', changed('B1'), null)).toEqual({
       type: 'home',
-      modal: { type: 'files', table: 'booking_rules.txt' },
+      modal: { type: 'files', table: 'booking_rules.txt', changed: true },
     });
   });
 

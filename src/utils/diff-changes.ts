@@ -114,7 +114,8 @@ const MODAL_TABLES: Record<string, 'transfers' | 'translations' | 'levels'> = {
  * opens its read-only page, built from the reference. A trip-bound entry (trips, a trip's stop_times,
  * frequencies) opens its trip's timetable from `trip`, the live trip row;
  * without one it has no link. A `locations.geojson` feature opens its zone
- * page. Files with no page of their own open in Files.
+ * page. Files with no page of their own open in Files, on
+ * their changed rows.
  */
 export function diffEntryPage(
   table: string,
@@ -164,7 +165,7 @@ export function diffEntryPage(
   if (table === 'feed_info') {
     return { type: 'home' };
   }
-  return { type: 'home', modal: { type: 'files', table: file } };
+  return { type: 'home', modal: { type: 'files', table: file, changed: true } };
 }
 
 /**

@@ -372,12 +372,18 @@ export function fieldDiff<T extends string>(
   field: string
 ): FieldDiff | null {
   const entity = entityDiff(table, key);
-  if (
-    !entity ||
-    entity.kind !== 'changed' ||
-    !('reference' in entity) ||
-    !entity.changed.includes(field)
-  ) {
+  return entity && 'reference' in entity
+    ? rowFieldDiff(table, entity, field)
+    : null;
+}
+
+/** `fieldDiff` of a row at hand, a stop_times or shapes row included. */
+export function rowFieldDiff(
+  table: string,
+  entity: DiffEntity,
+  field: string
+): FieldDiff | null {
+  if (entity.kind !== 'changed' || !entity.changed.includes(field)) {
     return null;
   }
   return changedField(
@@ -386,7 +392,8 @@ export function fieldDiff<T extends string>(
     entity.reference?.[field] ?? '',
     entity.live?.[field] ?? '',
     entity.formatting,
-    entity.renamedFrom !== undefined && getNaturalKeyField(table) === field
+    entity.renamedFrom !== undefined &&
+      (GROUP_COLUMNS[table]?.id ?? getNaturalKeyField(table)) === field
   );
 }
 
@@ -443,7 +450,8 @@ export function groupFieldDiff<T extends string>(
     field,
     pair.reference?.[field] ?? '',
     pair.live?.[field] ?? '',
-    pair.formatting,
+    // Pairs keep the row order, so another number is no real change.
+    pair.formatting || GROUP_COLUMNS[table]?.seq === field,
     false
   );
 }

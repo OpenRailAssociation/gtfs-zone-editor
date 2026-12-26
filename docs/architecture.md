@@ -14,7 +14,7 @@ references explicitly.
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Feed       | `src/feed/`: `editor-feed.ts` (main-thread client), `feed-worker-api.ts` (store worker, patch log), `feed-loader.ts`, `patch-build.ts`, `patch-apply.ts`, `route-refs.ts` |
 | Data       | `gtfs-validator.ts`, `zone-store.ts`                                                                                                                                      |
-| Map        | `map-controller.ts`, `route-renderer.ts`, `layer-manager.ts`, `interaction-handler.ts`                                                                                    |
+| Map        | `map-controller.ts`, `route-renderer.ts`, `layer-manager.ts`, `interaction-handler.ts`, `station-view.ts`, `stop-move.ts`                                                 |
 | Editor     | `editor.ts` (Files table viewer, Clusterize grid), `ui.ts` (file list / editor / preview state machine), `history-controller.ts` (Changes panel UI)                       |
 | Navigation | `page-state-manager.ts`, `breadcrumbs.ts`, `objects-navigation.ts`, `page-content-renderer.ts`                                                                            |
 | Views      | `schedule-controller.ts`, `service-days-controller.ts`, `stop-view-controller.ts`, `timetable-*.ts`                                                                       |
@@ -39,6 +39,39 @@ to the store and logs it before the call resolves; nothing writes rows any
 other way. Non-table entries (passthrough files, `locations.geojson`) are
 patched whole with `EditorFeed.editFile`, or as `files` on `apply` to batch
 them with row ops.
+
+## Stop sequence numbers
+
+A `stop_sequence` is an identity: stop_times are keyed on it and translations
+name a row by it, so an edit changes as few as it can
+(`src/utils/stop-sequence.ts`). Time edits, clears and deletes keep every
+number. An added stop takes a free number between its neighbours, or after the
+last goes on with the trip's step; with none free, the rows after it shift up
+to the next gap. Sort and reverse deal the trip's own numbers out again in the
+new order. Only a trip whose numbers are not ascending non-negative integers
+(a duplicate, a negative, text) is numbered again from 0, on any edit.
+
+`tripRewriteOps` (`src/feed/stop-time-ops.ts`) turns a trip's rows before and
+after into one patch. The translations naming a row by `record_sub_id` move
+with it in the same patch, and are deleted with a row that is deleted; ones
+matched by `field_value` name no row and stay. `tests/stop-sequence.test.ts` and
+`tests/stop-time-edits.test.ts` hold this.
+
+## Cost of an edit
+
+The open timetable is drawn once per edit. With diff mode on that is after the
+summary refresh, by `onPageDiffChanged`, so the marks are never the ones from
+before the edit; a refresh that fails still fires it. A refresh overtaken by a
+newer one draws nothing.
+
+A redraw replaces only the trip cells whose markup changed when everything
+around them is the same (`src/utils/timetable-markup.ts`); a cell whose DOM an
+editor changed is always replaced. Cells render without their tooltips and
+without the "more" button, which `ScheduleController.dressTimeCell` adds to the
+cell under the pointer or holding focus.
+
+`RouteRefsIndex` is built again only for edits writing a column it reads.
+`tests/timetable-markup.test.ts` and `tests/route-refs.test.ts` hold this.
 
 ## Frozen rows
 
@@ -131,10 +164,17 @@ entries keep their live row. Single-row tables pair by position.
 **Groups.** stop_times are diffed per trip and shapes per shape
 (`diff-stop-times.ts`, `diff-shapes.ts`, shared pairing in
 `diff-groups.ts`): one entry per trip_id or shape_id, with counts of rows
-added, removed and changed. Rows pair on their sequence compared as a
-number; a renumbered sequence is removed + added, and a repeated one pairs
-only its first row. A trip unedited on both sides with the same pattern and
-times is unchanged without reading a row; every shape is read.
+added, removed and changed. Shape points pair on their sequence compared as
+a number; a repeated one pairs only its first row. stop_times pair by stop
+order (`diff-stop-pairs.ts`): rows at the same stop pair first, through the
+stop rename map, in order and as many as possible (a longest common
+subsequence, where equal times and then an equal number choose between the
+visits of a loop). The rows left between two such pairs pair on their number,
+and the rest are removed or added, so a pair never crosses another. A pair
+whose sequence differs keeps its place, so that alone is formatting only. A
+trip unedited on both sides with the same pattern and times is unchanged
+without reading a row; every shape is read. `tests/diff-stop-pairs.test.ts`
+holds the pairing.
 
 **Cells.** Each cell is equal, renamed, formatting only or changed
 (`CellComparer` in `diff-cells.ts`). Numbers (enums and coordinates
@@ -170,7 +210,9 @@ side, found again whenever a patch touches calendar or calendar_dates.
 `src/feed/patch-build.ts`): for stop_times and shapes, the trip_ids and
 shape_ids. The rename steps run again from the earliest one that reads a
 touched table; each map found again is first cut back to its size before
-that step (`Renames.before`), the earlier steps keep theirs. If any map
+that step (`Renames.before`), the earlier steps keep theirs. The trip step
+reads stop_times only to tell unpaired trip_ids apart, so a stop_times edit
+runs it only when both sides had some (`Renames.open`). If any map
 changed, everything is re-diffed (logged). Otherwise a table paired by
 unique raw key re-diffs only the touched keys; a table paired any other way,
 or whose key reads a non-empty rename map, re-diffs whole. Every touched
@@ -199,16 +241,21 @@ frequencies, a service's calendar_dates, a route's route_networks) and,
 recursively, every removed row it points at that live lacks (`parents`,
 from the spec's foreign keys); removed rows pointing at it are listed as
 `children` and restored only when asked. An added row is deleted with the
-added rows it owns. stop_times revert per row on stop_sequence, deletes
-before inserts; shapes revert whole. A row's own renamed id is not
+added rows it owns. Shapes revert whole. A trip's stop_times revert whole, to
+the reference's rows and numbers, or per row, named by its stop_sequence on
+each side: a row reverted alone stays between its neighbours and takes its
+reference number only where that fits, a restored one else a free number as
+an added stop does ([Stop sequence numbers](#stop-sequence-numbers)). Either
+way translations follow the rows whose number changes, go with a removed row
+and come back from the reference with a restored one. A row's own renamed id is not
 written: the result names the `rename` to take back, refused when live
 already holds the old id. The revert button plans it with its cascade
 (`renamePlan`, which takes a service in calendar_dates only) and sends
 `renameOps` after the revert's ops in the same batch, the rename seeing the
 reverted values, so one undo takes both back. A shape has no natural key to
 plan on, so the worker writes its rename itself (`renameInOps`): points
-under the reference id, trips re-pointed. `tests/diff-revert.test.ts` and
-`tests/diff-revert-rename.test.ts` hold that after the ops the entry is
+under the reference id, trips re-pointed. `tests/diff-revert.test.ts`,
+`tests/stop-times-revert.test.ts` and `tests/diff-revert-rename.test.ts` hold that after the ops the entry is
 gone or narrowed and the diff equals a fresh full diff.
 
 **Files.** Non-table archive entries are diffed in `src/feed/diff-files.ts`
@@ -233,19 +280,30 @@ reference position, and a stop whose coordinates differ as numbers also
 gives its reference point and a move line. A changed shape gives its live
 line, and its reference line when the points differ. A trip with no usable
 shape whose stop list differs gives a line through its stops on each side,
-once per distinct line. It is built on demand from the current entries and
-both stores, so it follows every update; nothing is cached.
-`tests/diff-geometry.test.ts` holds this.
+once per distinct line. A zone gives its polygon, and its old outline when it
+was redrawn. Pathways are marked along the merged lines and number badges the
+map draws in a station (`src/feed/diff-station-marks.ts`): one is marked when
+any row in it differs, so of two bowed lines each has its own mark. A removed
+row marks what is still drawn along its path, and is drawn where the reference
+has it when nothing is. It is built on demand
+from the current entries and both stores, so it follows every update; only the
+reference's own lines and badges are kept.
+`tests/diff-geometry.test.ts` and `tests/diff-station-marks.test.ts` hold this.
 
 **Map.** `DiffLayers` (`src/modules/diff-layers.ts`) draws it while diff
 mode is on, refetching after every summary refresh and dropping a result
-that lands after a newer request. A veil in the base colour dims the
-basemap and the normal layers; above it each state takes its theme colour
-(success, warning, error), the old point or line of a changed element sits
-under the new one hollow or dashed, and a formatting-only change is drawn
-faint. The layers are kept on top of any added later. A click opens the
-live page of the stop, shape or trip's timetable from any side of it; a
-removed element has no page and shows a popup instead.
+that lands after a newer request. A veil in the ground colour of the basemap
+dims it and the normal layers. Above it each state takes its theme colour
+(success, warning, error) and a sign (`+`, `~`, `-`), so that no state rests on
+colour. A stop is its own mark with its inside in that colour (`kind` of the
+feature), a line has a casing that stands out from the basemap. The old point
+or line of a changed element sits under the new one, dashed and without a sign;
+a formatting-only change has a paper inside or a thin line. With a route, stop, station, pathway, shape or zone open, its marks and
+those of what is part of it (`owners`: a shape's routes, a stop's station, a
+pathway line's rows and ends) stay at full strength and the others fade
+(`diffFocus`). The layers are kept on top of any added later. A click opens the
+live page of the element, or the trip's timetable, from any side of it, and the
+read-only page of a removed element.
 `tests/diff-map-style.test.ts` holds this.
 
 **Pages.** An entity page shows the diff through `src/modules/page-diff.ts`,
@@ -261,19 +319,78 @@ refresh after an edit) and every feed swap clears it and fires
 mode is off. An edit clears it too, without a redraw, so the edit's own
 redraw already reads the updated entities. The HTML of the dot, the struck
 old value and the title badge is in `src/utils/diff-field.ts`.
-`tests/page-diff.test.ts` and `tests/diff-field.test.ts` hold this.
+Every entity page draws its title, badges and buttons through
+`entityHeader` (`src/utils/entity-header.ts`), which fixes their order and
+wraps at any panel width.
+`tests/page-diff.test.ts`, `tests/diff-field.test.ts` and
+`tests/entity-header.test.ts` hold this.
+
+**Changed rows.** Files' "Only changed rows" reads `diffRows(table, cursor,
+limit)` (`src/feed/diff-rows.ts`) instead of the table: the diff's entries
+with both sides, live rows first, then the removed ones. `limit` counts rows,
+so a page can end inside a trip or a shape, and the cursor (part, entry, row)
+holds only until the next edit. A diff change therefore reloads from the
+start, as many rows as were shown. Only rows with a stored live row enter
+the grid's editable `tableData`; removed rows, and a renamed service's
+calendar_dates entry, are drawn after them with no row index
+(`src/utils/changed-rows.ts`). While a cell has the focus the rows stay where
+they are and only their marks follow; they reload when it is gone. Pending
+edits name their row by index, so they are saved before the rows are replaced.
+Overlay files filter in their editable table. `tests/changed-rows.test.ts`
+holds this.
 
 **Cost.** Measured in Node on MBTA (126614 trips, 3.24 M stop_times rows,
 452737 shape points, 2000 frequencies added), on a busy machine, so times
 vary up to twice between runs. The full diff against its own import takes
 2.7 to 4.9 s with a 140 MB heap peak; against a copy with half of every id
 re-keyed, 17 to 31 s with a 380 MB peak. Per edit against its own import: a
-stop_times, shapes, stop, calendar_dates or agency edit 130 to 280 ms, most
-of it the trip rename step, a frequencies edit under 30 ms, the first
-stop_times edit 400 ms more (it builds the trips' live columns), and an
+shapes, stop, calendar_dates or agency edit 130 to 280 ms, most of it the
+trip rename step, a stop_times edit (which skips it) or a frequencies edit
+under 30 ms, the first stop_times edit 400 ms more (it builds the trips' live columns), and an
 edit that changes a rename map a full re-diff. Against the re-keyed copy, every edit that reaches the
 trip step takes over 2.5 s, and a calendar_dates edit that re-pairs a
 service a full re-diff.
+
+## Station views
+
+While a station, or a stop or pathway in one, is open, a switch over the map
+shows it as Map, Layers or Graph ([ADR 0002](adr/0002-station-views.md)).
+Layers and Graph are web-common's `DiagramView`; `StationView`
+(`src/modules/station-view.ts`) hosts it over the map, which keeps its size
+while it is covered.
+
+**One open object.** The page is what is open, in every view. A drawing lights
+the page's stop or pathway (`focusOfPage`), and a click in one becomes the
+click targets the map would have (`targetsOfFocus`) and goes through the map's
+own handling: the page of a lone connection, or the "At this place" list for a
+line of several pathways. What is pointed at in a drawing, on the open
+station's part of the map or in a row of the page (`src/modules/hover-rows.ts`)
+is marked in the others too. While a stop or pathway is open, what it does not
+touch fades in every view; on the map `stopSpotlight`
+(`src/utils/stop-spotlight.ts`) joins that with the route spotlight, and the
+open station's stops follow the former. A click on empty space, or on a level's
+plate, goes up as on the map: to the parent stop, or home from the station. It
+waits for a second click first, which zooms. When the map is uncovered it
+highlights the open object again, and moves to it if it is out of sight and
+auto-zoom is on, or if it is the stop that was just moved.
+
+**Which station.** `stationIdOfStop` (`src/utils/station-rows.ts`) climbs
+`parent_station` to the nearest row with `location_type` 1, so a boarding
+area is in its platform's station; the map's expanded station uses the same.
+`stationRows` copies the rows the drawing needs, once per edit of stops,
+pathways or levels: `DiagramView` compares them by identity, and keeps its
+rotation and zoom while its `key` stays, which it does through edits, undo
+and a rename of the station.
+
+**URL.** `view=layers` or `view=graph` sits in the feed half of the hash, as
+`diff=1` does; the map has none. The switch pushes an entry, moving within
+the station keeps the param, and a page outside it drops it, one in another
+station included. Moving a stop is only done on the map: the move starts with
+`showMap()` and ends, saved or not, with `restoreView()`, neither of which is
+a step in the history.
+`tests/station-rows.test.ts`, `tests/station-view.test.ts` and
+`tests/station-view-restore.test.ts` hold this, the first over
+`fixtures/station`.
 
 ## Spec overlays
 
@@ -337,6 +454,15 @@ database, including the next page load's version probe.
 The other half of the rule is never to be the blocker: the open connection
 carries a `blocking` handler that closes it when another tab needs an upgrade.
 
+## File name links
+
+A GTFS file name shown on its own (a title, an intro, a removed page) goes
+through `fileLink` in `src/utils/file-link.ts`: the name opens the file in
+Files over the current page, and an icon opens its GTFS reference section. A
+file the Files list does not show keeps the icon only. Names inside a button
+or a whole-row link, in a tooltip, a toast or a form stay plain.
+`tests/file-link.test.ts` holds this.
+
 ## Yielding on long jobs
 
 Never yield with `setTimeout` on a long job: a hidden tab clamps timers to
@@ -381,6 +507,60 @@ or raised on no field) is marked on the row's key field (`service_id`,
 `stop_id`), and beside the page title only for files without a single key
 field (shapes.txt, feed_info.txt). `tests/whole-row-markers.test.ts` holds
 this.
+
+## Map stops
+
+Stops and stations are drawn by web-common's `StopMarkerLayers`, which owns
+every size, colour and zoom; the editor only gives it data and states.
+`MapTiles.buildStops` cuts the data in the feed worker: a stop carries its
+kind, the colours and badges of the lines that serve it, and the `station_id`
+the expanded station is filtered by. Names and badges are only in the tiles
+that draw them. The lines come from `routes.txt` and `stop_times.txt`, so the
+stops are indexed again after an edit to `stops` or `routes`, and after an edit
+to `trips` or `stop_times` that changes which routes stop where
+(`RouteRefsIndex.onServiceChange`). A retimed trip indexes nothing.
+`tests/map-stops.test.ts` holds this.
+
+## Marks
+
+How a stop, a pathway, a line or a diff state looks is defined once, in
+web-common's `src/marks/` (tokens, glyphs, contrast), for the map, the lists,
+the search and the map key. The editor draws with it: `stopRowIcon` and
+`routeRowIcon` (`src/utils/entity-icons.ts`) in every list and picker,
+`pathwayIcon` and `objectIcon` for the rest, `src/utils/stop-marks.ts` for the
+kind and size of the marks it puts on the map itself (diff, move mode).
+Colours on the map follow the ground of the basemap (`mapGround`), never the
+page's theme, and a theme colour passes through `mapAccent`, `onGround` or
+`casingFor` first. What is out of focus is at `FADED`, and a hit area is at least
+`HIT_PX` wide. `tests/marks.test.ts` and `tests/diff-map-style.test.ts` hold
+this.
+
+## Map camera
+
+The camera follows navigation, not edits. A page render moves it only when the
+page is not the one the map was last pointed at (`lastFocusedPageState` in
+`BrowseNavigation`), so an edit, an undo or a redo redraws the highlight and
+leaves the view alone, also when the open page's row is gone. History moves
+draw the whole map again with `MapController.redrawMap`; only `updateMap`, for
+a feed just loaded, frames the feed. `tests/camera-on-edit.test.ts` holds
+this.
+
+## Clicks on the map
+
+A click opens one object, unless several share its spot: a station's number
+badge (its stops and the pathways inside it), a line that three or more pathways
+share (its rows), two bowed pathways less than 10 px apart, pathways at the point
+where they cross, or stops drawn within 2 px of each other at the present zoom.
+`src/modules/map-click-chooser.ts` then opens the option picker over them, and
+a pick takes the same path as a click on that object. Otherwise the nearest
+pathway counts, and a stop comes before a pathway only where its marker is hit.
+
+A pathway published as one row per direction is one line and one entry in the
+picker (web-common's `gtfs/pathway-connections.ts`; opposite escalators and
+moving sidewalks are two). A click on the line opens the row that leaves from
+the nearer end, or in diff mode the one that differs, and the pathway's page
+links to the opposite one. In add-pathway mode the list has the stops that can
+be an endpoint. `tests/map-click-chooser.test.ts` holds this.
 
 ## Units
 

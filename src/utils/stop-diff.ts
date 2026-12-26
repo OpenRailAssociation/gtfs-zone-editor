@@ -8,6 +8,7 @@ import { pageStateHref } from '../modules/page-state-manager';
 import { diffEntryPage } from './diff-changes';
 import type { DiffEntity } from '../feed/feed-diff';
 import { diffDot } from './diff-field';
+import { stopRowIcon } from './entity-icons';
 import { t } from '../i18n/messages';
 import { getStopDisplay, renderCardLabel } from './entity-display';
 
@@ -73,7 +74,7 @@ export function renderRemovedStopRow(stop: RemovedStop): string {
     ? `<span class="block text-xs opacity-70" data-diff-moved-to>${escapeHtml(stop.movedTo ? t('diff.movedTo', { name: stop.movedTo }) : t('diff.movedOut'))}</span>`
     : '';
   const label = `<span class="flex-1 min-w-0">${struck}${where}</span>`;
-  const body = `${diffDot('removed', false)}${label}`;
+  const body = `${stopRowIcon(stop.reference)}${diffDot('removed', false)}${label}`;
   const rowClass = 'flex items-center gap-3 p-3 rounded-lg';
   const data = `${moved ? 'data-diff-moved' : 'data-diff-removed'}="${escapeHtml(stop.key)}"`;
   return page

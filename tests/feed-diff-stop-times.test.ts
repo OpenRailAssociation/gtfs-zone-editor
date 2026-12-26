@@ -194,7 +194,7 @@ describe('stop_times diff', () => {
     ]);
   });
 
-  it('pairs renumbered sequences as removed and added rows', async () => {
+  it('pairs renumbered sequences by stop, as formatting', async () => {
     const ref = await store(CSVS);
     const live = await store(
       withT1(HEADER, 'T1,08:00:00,08:00:00,S1,10\nT1,08:10:00,08:10:00,S2,20\n')
@@ -203,9 +203,9 @@ describe('stop_times diff', () => {
       {
         key: 'T1',
         kind: 'changed',
-        changed: [],
-        formatting: false,
-        rows: { ...ROWS, added: 2, removed: 2 },
+        changed: ['stop_sequence'],
+        formatting: true,
+        rows: { ...ROWS, changed: 2, formatting: 2 },
       },
     ]);
   });

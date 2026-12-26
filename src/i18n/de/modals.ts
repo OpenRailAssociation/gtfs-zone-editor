@@ -49,7 +49,6 @@ export const modals: Translation<typeof en> = {
   'fares.routes': 'Linien',
   'fares.intro':
     'Fares v2: die Produkte, die Fahrgäste kaufen können, die Regeln, die daraus den Preis einer Reise ergeben, und die Geografie, auf die sich diese Regeln beziehen. Fares v1 ({files}) wird hier nicht bearbeitet: Öffnen Sie diese Tabellen in der Dateiansicht.',
-  'fares.reference': 'GTFS-Referenz',
   'fares.title': 'Tarife',
   'attributions.title': 'Quellenangaben',
   'attributions.note':

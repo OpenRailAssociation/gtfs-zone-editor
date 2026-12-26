@@ -14,7 +14,6 @@
 
 import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
-import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
 import { routeSortKey } from 'gtfs-zone-web-common/gtfs/route-sort';
 import { SELECTED_ROW_CLASS } from 'gtfs-zone-web-common/ui/selectable-row';
 import type { EditorFeed } from '../feed/editor-feed';
@@ -29,6 +28,7 @@ import {
 } from '../utils/entity-display';
 import { formatDaysOfWeek } from '../utils/entity-references';
 import { t } from '../i18n/messages';
+import { routeRowIcon } from '../utils/entity-icons';
 import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
 import { CONFIG } from '../config';
 import { renderModalLoading } from '../utils/modal-loading';
@@ -37,6 +37,7 @@ import {
   mountLazyList,
   type LazyList,
 } from 'gtfs-zone-web-common/ui/lazy-list';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 export interface TimetableBrowserDeps {
   feed: EditorFeed;
@@ -190,7 +191,6 @@ function renderTimetableButton(
 
 function renderRow(view: SectionView, route: Row, data: BrowserData): string {
   const route_id = route.route_id ?? '';
-  const color = routeColor(route_id, route.route_color);
   const isCurrent = route_id === data.currentRouteId;
   const selected = isCurrent ? SELECTED_ROW_CLASS : '';
   // The sticky cell needs an opaque background, or scrolled cells show
@@ -198,7 +198,7 @@ function renderRow(view: SectionView, route: Row, data: BrowserData): string {
   const stickyBg = isCurrent ? 'bg-base-200' : 'bg-base-100';
   const routeCell = `<th class="sticky left-0 z-10 ${stickyBg} font-normal">
     <div class="flex items-center gap-2 min-w-40">
-      <span class="w-3 h-3 rounded-full flex-shrink-0" style="background-color: ${escapeHtml(color)}"></span>
+      ${routeRowIcon(route_id, route)}
       ${renderCardLabel(getRouteDisplay(route))}
     </div>
   </th>`;
@@ -430,7 +430,7 @@ export async function showTimetableBrowserModal(
     body: `<div id="timetable-browser" class="space-y-6">${renderModalLoading()}</div>`,
     actions: [{ label: t('common.close'), onClick: () => {} }],
     escapeAction: 0,
-    boxClassName: 'max-w-6xl',
+    boxClassName: FULL_SCREEN_MODAL_BOX,
     onMount: () => {
       const root = document.getElementById('timetable-browser');
       if (!root) {

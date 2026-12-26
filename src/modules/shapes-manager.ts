@@ -19,8 +19,8 @@ import {
   getStopDisplay,
   renderOptionLabel,
 } from '../utils/entity-display';
+import { routeRowIcon } from '../utils/entity-icons';
 import { renderEntityChip } from '../utils/entity-references';
-import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
 import { navigateToShape, openTimetable } from './navigation-actions';
 import { simplifyShapeRows } from '../utils/shape-simplify';
 import { formatDistance, getUnits } from '../utils/units';
@@ -58,6 +58,7 @@ import type { DiffEntry } from '../feed/feed-diff';
 import { diffDot } from '../utils/diff-field';
 import { diffEntries, onPageDiffChanged } from './page-diff';
 import { getPageStateManager, pageStateHref } from './page-state-manager';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 /** "Within 1 m of the original line." for a slider stop. */
 function toleranceSentence(toleranceMetres: number): string {
@@ -686,7 +687,7 @@ function renderTimetableChip(usage: TimetableUsage): string {
     action: 'timetable',
     id: route_id,
     label,
-    color: routeColor(route_id, usage.route.route_color as string | undefined),
+    icon: routeRowIcon(route_id, usage.route),
     data: {
       'route-id': route_id,
       'service-id': usage.service_id,
@@ -1077,7 +1078,7 @@ export class ShapesManager {
       title: t('shapes.title'),
       body: `<div id="shapes-panel">${renderModalLoading()}</div>`,
       escapeAction: 0,
-      boxClassName: 'max-w-7xl w-11/12',
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       actions: [{ label: t('common.close'), onClick: () => {} }],
       onMount: (close) => {
         const panel = document.getElementById('shapes-panel');

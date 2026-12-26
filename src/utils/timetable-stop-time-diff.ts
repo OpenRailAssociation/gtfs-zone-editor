@@ -15,14 +15,10 @@ export type StopTimeCellDiff =
       old: Row;
       fields: string[];
       formatting: boolean;
-      /** A removed and an added row the grid shows as one renumbered row. */
-      renumbered?: boolean;
+      /** A removed row (`old`) shown in the cell of an added one. */
+      replaced?: boolean;
     }
   | { kind: 'removed'; reference: Row };
-
-type Pair = DiffGroupEntity['pairs'][number];
-
-const NO_RENAMES: ReadonlyMap<string, string> = new Map();
 
 function seqNumber(value: string | undefined): number {
   return value ? Number(value) : NaN;
@@ -77,8 +73,8 @@ function changedFields(
  * where their live row is; a removed row sits on the strip row of its stop,
  * between its paired neighbours when the trip passes the stop twice, and is
  * dropped when no strip row shows its stop. A stop folded into its station
- * on the strip counts as that station. A removed and an added row at the
- * same stop are one renumbered row.
+ * on the strip counts as that station, so a trip moved to another platform
+ * can have an added row there already: the two show as one changed row.
  *
  * `editableStopTimes` is the trip's live rows by strip position, `stripRefs`
  * each strip position's ref, `stopRenames` reference stop_id to live stop_id,
@@ -91,66 +87,27 @@ export function stopTimeCellDiffs(
   stopRenames: ReadonlyMap<string, string>,
   stationRoot: (stop_id: string) => string
 ): Map<number, StopTimeCellDiff> {
+  const { pairs } = entity;
   const positionBySeq = new Map<number, number>();
   for (const [position, st] of editableStopTimes) {
     positionBySeq.set(seqNumber(st.stop_sequence), position);
   }
-  const livePosition = (row: Row | null): number | undefined =>
-    row ? positionBySeq.get(seqNumber(row.stop_sequence)) : undefined;
-
-  const pairs: Pair[] = entity.pairs;
-  // Each removed pair's added partner at the same stop, matched in order.
-  const renumbered = new Map<Pair, Pair>();
-  const partnered = new Set<Pair>();
-  for (const removed of pairs) {
-    if (removed.kind !== 'removed' || !removed.reference) {
-      continue;
-    }
-    const ref = refOf(removed.reference, stopRenames, stationRoot);
-    const added = pairs.find(
-      (p) =>
-        p.kind === 'added' &&
-        p.live &&
-        !partnered.has(p) &&
-        sameRef(refOf(p.live, NO_RENAMES, stationRoot), ref)
-    );
-    if (added) {
-      renumbered.set(removed, added);
-      partnered.add(added);
-    }
-  }
-
   const cells = new Map<number, StopTimeCellDiff>();
-  const occupied = new Set(editableStopTimes.keys());
-  const pendingRemoved: Array<{ index: number; reference: Row }> = [];
+  const addedRows = new Map<number, Row>();
   // Strip position of each pair placed on the grid, for removed rows' range.
-  const placed: Array<number | undefined> = pairs.map(() => undefined);
-
+  const placed = pairs.map((pair) =>
+    pair.live
+      ? positionBySeq.get(seqNumber(pair.live.stop_sequence))
+      : undefined
+  );
   pairs.forEach((pair, index) => {
-    if (pair.kind === 'removed' && pair.reference) {
-      const added = renumbered.get(pair);
-      const position = added && livePosition(added.live);
-      if (added?.live && position !== undefined) {
-        cells.set(position, {
-          kind: 'changed',
-          old: pair.reference,
-          fields: changedFields(pair.reference, added.live, stopRenames),
-          formatting: false,
-          renumbered: true,
-        });
-        placed[index] = position;
-      } else if (!added) {
-        pendingRemoved.push({ index, reference: pair.reference });
-      }
-      return;
-    }
-    const position = livePosition(pair.live);
-    placed[index] = position;
-    if (position === undefined || partnered.has(pair)) {
+    const position = placed[index];
+    if (position === undefined || !pair.live) {
       return;
     }
     if (pair.kind === 'added') {
       cells.set(position, { kind: 'added' });
+      addedRows.set(position, pair.live);
     } else if (pair.kind === 'changed' && pair.reference) {
       cells.set(position, {
         kind: 'changed',
@@ -162,31 +119,46 @@ export function stopTimeCellDiffs(
   });
 
   let dropped = 0;
-  for (const { index, reference } of pendingRemoved) {
+  pairs.forEach(({ kind, reference }, index) => {
+    if (kind !== 'removed' || !reference) {
+      return;
+    }
     const ref = refOf(reference, stopRenames, stationRoot);
-    const candidates = stripRefs.flatMap((strip, position) =>
-      sameRef(strip, ref) && !occupied.has(position) && !cells.has(position)
-        ? [position]
-        : []
-    );
     const before = placed
       .slice(0, index)
       .reverse()
       .find((p) => p !== undefined);
     const after = placed.slice(index + 1).find((p) => p !== undefined);
-    const position =
-      candidates.find(
-        (p) =>
-          (before === undefined || p > before) &&
-          (after === undefined || p < after)
-      ) ?? candidates[0];
-    if (position === undefined) {
-      dropped++;
-      continue;
+    const between = (p: number) =>
+      (before === undefined || p > before) &&
+      (after === undefined || p < after);
+    const sameStop = stripRefs.flatMap((strip, p) =>
+      sameRef(strip, ref) ? [p] : []
+    );
+    const free = sameStop.filter(
+      (p) => !editableStopTimes.has(p) && !cells.has(p)
+    );
+    const position = free.find(between) ?? free[0];
+    if (position !== undefined) {
+      cells.set(position, { kind: 'removed', reference });
+      placed[index] = position;
+      return;
     }
-    cells.set(position, { kind: 'removed', reference });
-    placed[index] = position;
-  }
+    const shared = sameStop.find((p) => addedRows.has(p));
+    const live = shared === undefined ? undefined : addedRows.get(shared);
+    if (shared === undefined || !live) {
+      dropped++;
+      return;
+    }
+    addedRows.delete(shared);
+    cells.set(shared, {
+      kind: 'changed',
+      old: reference,
+      fields: changedFields(reference, live, stopRenames),
+      formatting: false,
+      replaced: true,
+    });
+  });
   if (dropped > 0) {
     console.log(
       `[TimetableStopTimeDiff] ${dropped} removed stop_times of trip ${entity.key} have no strip row`

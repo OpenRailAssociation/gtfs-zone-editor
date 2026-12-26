@@ -16,20 +16,20 @@ import {
   renderOptionLabel,
 } from '../utils/entity-display';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
-import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
 import {
   filterServiceDataMap,
   loadServiceData,
   renderServiceTimeline,
   type ServiceDataMap,
 } from './service-timeline';
+import { routeRowIcon } from '../utils/entity-icons';
 import { pathwayModeLabel } from '../utils/pathway-modes';
-import { renderTrashIcon } from 'gtfs-zone-web-common/ui/modal-utils';
 import {
   renderPathwayReference,
   renderStopReference,
   STOP_REF_ROW,
 } from '../utils/entity-references';
+import { hasValidCoords } from 'gtfs-zone-web-common/gtfs/stop-coords';
 import { collectDescendantStops } from '../utils/stop-hierarchy';
 import type { ListBoxSlots } from './list-box-slots';
 import { renderStopAreasField } from '../utils/stop-areas-field';
@@ -51,7 +51,12 @@ import {
   removedEntities,
 } from './page-diff';
 import { getPageStateManager } from './page-state-manager';
-import { diffBadge, diffDot } from '../utils/diff-field';
+import { diffBadge, diffDot, diffHeaderActions } from '../utils/diff-field';
+import {
+  deleteButton,
+  entityHeader,
+  headerButton,
+} from '../utils/entity-header';
 import {
   movedChildStops,
   removedChildStops,
@@ -72,6 +77,11 @@ const TRANSFERS_INSTANCE = 'stop-transfers';
 
 /** Trip-to-trip transfer types: they name trips, not stops. */
 const LINKED_TRIP_TYPES = new Set([4, 5]);
+
+/** Four arrows from a centre, for moving a stop on the map. */
+function renderMoveIcon(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" /></svg>`;
+}
 
 function locationTypeOf(stop: { location_type?: string | number }): number {
   return parseInt(String(stop.location_type ?? '0'), 10) || 0;
@@ -105,6 +115,10 @@ export interface StopViewDependencies {
   ) => void;
   onPathwayClick?: (pathway_id: string) => void;
   onDeleteStop: (stop_id: string) => Promise<void>;
+  /** Enter the map's move mode for a stop. */
+  onMoveStop: (stop_id: string) => Promise<void>;
+  /** Show a move in progress on the page just rendered. */
+  syncStopMove: () => void;
   /** A transfer was added or removed: re-render the page. */
   onTransfersChanged?: () => void;
   listBoxes: ListBoxSlots;
@@ -261,22 +275,32 @@ export class StopViewController {
     const entity = pageDiffOn()
       ? entityDiff('stops', String(stop.stop_id))
       : null;
-    const badge = entity
-      ? diffBadge(entity, {
-          revert: { table: 'stops', key: String(stop.stop_id) },
-          remove: { table: 'stops', id: String(stop.stop_id) },
-        })
-      : '';
-
     return `
       <div class="space-y-4">
-        <div class="flex items-center justify-between gap-2 min-w-0">
-          <div class="flex items-center gap-2 min-w-0">
-            <h2 class="text-lg font-semibold truncate">${renderCardLabel(getStopDisplay(stop as unknown as Record<string, string>))}</h2>
-            ${badge}
-          </div>
-          <button class="btn btn-sm btn-error btn-outline delete-stop-btn shrink-0" data-stop-id="${stop.stop_id}" title="${t('common.delete')}">${renderTrashIcon()}</button>
-        </div>
+        ${entityHeader({
+          titleHtml: renderCardLabel(
+            getStopDisplay(stop as unknown as Record<string, string>)
+          ),
+          diffBadge: entity ? diffBadge(entity) : '',
+          tools: [
+            headerButton({
+              label: hasValidCoords(stop)
+                ? t('map.moveStop')
+                : t('map.placeStop'),
+              icon: renderMoveIcon(),
+              data: { 'move-stop': '' },
+              title: t('map.moveHint'),
+            }),
+          ],
+          diffActions: entity
+            ? diffHeaderActions(entity, {
+                revert: { table: 'stops', key: String(stop.stop_id) },
+              })
+            : '',
+          remove: deleteButton('delete-stop-btn', {
+            'stop-id': String(stop.stop_id),
+          }),
+        })}
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
             <div class="max-w-md space-y-3">
@@ -353,10 +377,6 @@ export class StopViewController {
           string,
           unknown
         >;
-        const color = routeColor(
-          route_id,
-          route.route_color as string | undefined
-        );
         const via = [...viaStops.values()];
         const viaLine =
           via.length > 0
@@ -375,7 +395,7 @@ export class StopViewController {
         return `
           <div class="space-y-1">
             <div class="route-card flex items-center gap-2 min-w-0 w-fit max-w-full px-1 -mx-1 rounded cursor-pointer hover:bg-base-200 hover:underline" data-route-id="${escapeHtml(route_id)}" title="${t('view.openRoute')}">
-              <div class="w-3 h-3 rounded-full flex-shrink-0" style="background-color: ${color}"></div>
+              ${routeRowIcon(route_id, route)}
               <span class="font-medium truncate">${renderCardLabel(getRouteDisplay(route as Record<string, string>))}</span>
               ${this.diffDotOf('routes', route_id)}
             </div>
@@ -833,6 +853,7 @@ export class StopViewController {
   }
 
   addEventListeners(container: HTMLElement): void {
+    this.dependencies.syncStopMove();
     // Delete stop button, use event delegation so clicks on the SVG child
     // element are caught correctly. Use an AbortController to prevent the
     // listener from accumulating across re-renders of the same container.
@@ -850,6 +871,13 @@ export class StopViewController {
           console.log('[StopViewController] stop_id from button:', stop_id);
           if (stop_id) {
             await this.dependencies.onDeleteStop(stop_id);
+          }
+          return;
+        }
+
+        if ((e.target as Element).closest('[data-move-stop]')) {
+          if (this.currentStopId) {
+            await this.dependencies.onMoveStop(this.currentStopId);
           }
           return;
         }
