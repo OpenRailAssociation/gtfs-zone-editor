@@ -15,6 +15,8 @@ export const CONFIG = {
   // Editor (table view)
   // Rows the Files grid loads; a longer table shows its first rows only.
   FILES_GRID_MAX_ROWS: 100_000,
+  // Differing rows it loads at a time when it shows only those.
+  FILES_CHANGED_PAGE_ROWS: 1_000,
   CLUSTERIZE_ROWS_IN_BLOCK: 50,
   CLUSTERIZE_BLOCKS_IN_CLUSTER: 4,
 

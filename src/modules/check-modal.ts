@@ -61,6 +61,7 @@ import { openModal } from './navigation-actions';
 import { getPageStateManager } from './page-state-manager';
 import type { PageState } from '../types/page-state';
 import { renderModalLoading } from '../utils/modal-loading';
+import { linkFileNames } from '../utils/file-link';
 import { formatDistance, getUnits } from '../utils/units';
 import {
   SIMPLIFY_LEVELS,
@@ -69,6 +70,7 @@ import {
   shapeToleranceLevel,
 } from '../utils/shape-tolerance';
 import { t, tHtml } from '../i18n/messages';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 const BODY_ID = 'check-modal-body';
 
@@ -448,7 +450,7 @@ export async function showCheckModal(
     instanceList = mountInstanceList(
       root.querySelector<HTMLElement>('[data-check-instances]')!,
       {
-        titleHtml: label,
+        titleHtml: linkFileNames(label),
         severity: group.severity,
         ...(group.code === 'shape_simplifiable'
           ? { controls: shapeToleranceControls() }
@@ -633,7 +635,7 @@ export async function showCheckModal(
     await showModal({
       title: t('check.title'),
       body: `<div id="${BODY_ID}" class="flex flex-col flex-1 min-h-0">${renderModalLoading()}</div>`,
-      boxClassName: 'max-w-3xl h-[80vh]',
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       bodyScroll: false,
       escapeAction: 0,
       actions: [{ label: t('common.close'), onClick: () => {} }],

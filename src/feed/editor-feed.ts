@@ -44,6 +44,7 @@ import type {
 } from './feed-diff';
 import type { DiffGeometry } from './diff-geometry';
 import type { DiffFileEntity } from './diff-files';
+import type { DiffRowCursor, DiffRowPage } from './diff-rows';
 import type { DiffRevert, RevertRequest } from './diff-revert';
 import type { ExportFileSize } from './feed-export';
 import type { FeedState, NetworksMode } from './feed-log';
@@ -652,6 +653,19 @@ export class EditorFeed {
     limit: number
   ): Promise<(DiffEntry & { key: string })[]> {
     return this.requireClient().call('diffList', table, offset, limit);
+  }
+
+  /**
+   * Differing rows of `table` with both sides, at most `limit` from `cursor`
+   * (null: the start), the removed ones last. A cursor holds until the next
+   * edit.
+   */
+  diffRows(
+    table: string,
+    cursor: DiffRowCursor | null,
+    limit: number
+  ): Promise<DiffRowPage> {
+    return this.requireClient().call('diffRows', table, cursor, limit);
   }
 
   /**

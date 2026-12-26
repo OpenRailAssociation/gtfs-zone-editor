@@ -43,10 +43,12 @@ import {
 import { openCheck } from './check-modal';
 import { openModal } from './navigation-actions';
 import type { PageState } from '../types/page-state';
+import { fileHref, fileReferenceIcon } from '../utils/file-link';
 import { renderModalLoading } from '../utils/modal-loading';
 import { t, tHtml } from '../i18n/messages';
 import { htmlText } from '../utils/html-text';
 import { getPageStateManager, pageStateHref } from './page-state-manager';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 const STORAGE_KEYS = {
   export: 'export',
@@ -253,17 +255,21 @@ function exportSizeList(
     id: `file:${file.file}`,
     label: file.file,
     file: true,
+    href: fileHref(file.file),
     ...(total > 0 && { swatch: colors.get(file.file) }),
     detail: [
-      file.rows > 0 ? t('storage.rows', { count: file.rows }) : '',
-      t('storage.fileSize', {
-        zipped: formatBytes(file.zipped),
-        share: share(file.zipped, total),
-        bytes: formatBytes(file.bytes),
-      }),
-    ]
-      .filter(Boolean)
-      .join(' - '),
+      { html: `${fileReferenceIcon(file.file)} ` },
+      [
+        file.rows > 0 ? t('storage.rows', { count: file.rows }) : '',
+        t('storage.fileSize', {
+          zipped: formatBytes(file.zipped),
+          share: share(file.zipped, total),
+          bytes: formatBytes(file.bytes),
+        }),
+      ]
+        .filter(Boolean)
+        .join(' - '),
+    ],
   }));
   const savings = cleanupSavings(summary.files);
   const saving: IssueInstance[] = savings.map((s) => ({
@@ -298,6 +304,8 @@ function exportSizeList(
       const saved = savings.find((s) => `saves:${s.key}` === instance.id);
       if (saved) {
         onOpenIssue(saved.key);
+      } else {
+        void openModal({ type: 'files', table: instance.label });
       }
     },
   };
@@ -591,7 +599,7 @@ export async function showStorageModal(
     await showModal({
       title: t('storage.title'),
       body: `<div id="${BODY_ID}" class="flex flex-col flex-1 min-h-0">${renderModalLoading()}</div>`,
-      boxClassName: 'max-w-3xl h-[80vh]',
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       bodyScroll: false,
       escapeAction: 0,
       actions: [{ label: t('common.close'), onClick: () => {} }],

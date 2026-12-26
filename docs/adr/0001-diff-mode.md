@@ -64,8 +64,14 @@ works the same for the import and for any other feed, and needs no history.
   empty in every row counts as absent. A removed column stays in its
   table, so its old values have somewhere to show. Only rows with a value
   there differ.
-- **State**: `diff=1` in the URL hash turns diff mode on; the reference
-  choice lives in feed state.
+- **State**: `diff=1` in the URL hash turns diff mode on, and `labels=1`
+  beside it names the changed elements on the map; absent means off. The
+  reference choice lives in feed state. Loading another feed (an import, a
+  new empty feed, another stored feed) turns diff mode off; a boot, a
+  reload, a deep link, a cancelled or failed load and "Compare with..." keep
+  it.
+- **Where it is**: a navbar button turns it on and off (or `d`), with the
+  number of differences as its badge.
 - **Out of scope**: stop merges and splits; smart groups (service window,
   time shifts, pattern and trip count changes); file-level checks (zip CRC,
   headers); GTFS Diff v2 and markdown exports.
@@ -85,6 +91,11 @@ works the same for the import and for any other feed, and needs no history.
 - **Removed rows in tables**: shown as ghost rows, struck and read-only,
   after the live rows, with a removed dot. A removed row whose group is
   still live shows as struck members of that group instead.
+- **Only changed rows**: a toggle beside an open table's counts in Files
+  leaves the added, changed, formatting-only and removed rows, whole table
+  included, a page at a time. The removed ones are ghost rows after the
+  live ones. It is off by default, on for a file opened from the Changes
+  list, and kept as `modal_changed=1` in the URL while diff mode is on.
 - **Timetable trips**: an added or changed trip column gets a tint and a
   dot. Trips removed from the shown timetable are listed under the grid,
   each linking to its read-only page.
@@ -105,9 +116,10 @@ works the same for the import and for any other feed, and needs no history.
   - a changed field: an undo icon at the end of its struck old-value line
     (`stop_lat` and `stop_lon` revert together); a renamed id: the same
     icon on its "renamed from" line, which renames it back;
-  - a page title's badge: "Revert all" on a changed entity, its id renamed
-    back included, and "Remove" on an added one, through the page's own
-    delete flow;
+  - an entity page's header: "Revert all" on a changed entity, its id
+    renamed back included ("Rename back" on a renamed service), in the same
+    row and style as the page's other buttons, before its delete button. An
+    added entity has no button of its own: deleting it takes it back;
   - a removed entity's read-only page: "Restore", and "Restore with N
     removed rows pointing at it" when there are any; the page then shows
     the live entity;

@@ -89,6 +89,8 @@ export const shell: Translation<typeof en> = {
     "Hors spécification GTFS. Conservé tel quel à l'export. Les modifications ici sont enregistrées immédiatement et ne peuvent pas être annulées.",
   'files.readOnlyNote':
     "Hors spécification GTFS. Affiché en lecture seule et conservé tel quel à l'export.",
+  'files.open': 'Ouvrir `{file}` dans Fichiers',
+  'files.reference': '`{file}` dans la référence GTFS',
   'files.saved': '{name} enregistré',
   'files.loadingTable': 'Chargement des données de la table...',
   'files.firstRows': 'Affichage des {shown} premières lignes sur {total}.',
@@ -102,6 +104,9 @@ export const shell: Translation<typeof en> = {
   'files.diffReference': 'Texte de référence',
   'files.diffBinary':
     "Pas du texte d'un des côtés, aucune version n'est donc affichée",
+  'files.changedOnly': 'Lignes modifiées seulement',
+  'files.noChangedRows': 'Aucune ligne ne diffère de la référence',
+  'files.changedShown': 'Affichage des {shown} premières lignes modifiées',
   'files.diffCellOld': 'Valeur de référence : {value}',
   'levels.title': 'Niveaux',
   'levels.usedBy': 'Utilisé par',

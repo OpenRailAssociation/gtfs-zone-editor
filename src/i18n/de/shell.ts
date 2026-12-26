@@ -89,6 +89,8 @@ export const shell: Translation<typeof en> = {
     'Nicht Teil der GTFS-Spezifikation. Wird beim Export unverändert übernommen. Änderungen hier werden sofort gespeichert und können nicht rückgängig gemacht werden.',
   'files.readOnlyNote':
     'Nicht Teil der GTFS-Spezifikation. Nur lesbar angezeigt und beim Export unverändert übernommen.',
+  'files.open': '`{file}` unter Dateien öffnen',
+  'files.reference': '`{file}` in der GTFS-Referenz',
   'files.saved': '{name} gespeichert',
   'files.loadingTable': 'Tabellendaten werden geladen...',
   'files.firstRows': 'Die ersten {shown} von {total} Zeilen werden angezeigt.',
@@ -102,6 +104,9 @@ export const shell: Translation<typeof en> = {
   'files.diffReference': 'Referenztext',
   'files.diffBinary':
     'Auf einer Seite kein Text, daher wird keine Version angezeigt',
+  'files.changedOnly': 'Nur geänderte Zeilen',
+  'files.noChangedRows': 'Keine Zeile weicht von der Referenz ab',
+  'files.changedShown': 'Die ersten {shown} geänderten Zeilen werden angezeigt',
   'files.diffCellOld': 'Referenzwert: {value}',
   'levels.title': 'Ebenen',
   'levels.usedBy': 'Verwendet von',

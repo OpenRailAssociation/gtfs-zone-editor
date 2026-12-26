@@ -20,6 +20,8 @@ import {
   diffOldValueHtml,
   restoreButtons,
 } from '../utils/diff-field';
+import { entityHeader } from '../utils/entity-header';
+import { fileLink } from '../utils/file-link';
 import { isDiffFile, type DiffFileFeature } from '../feed/diff-files';
 import { removedFeatureFields } from '../utils/zone-diff';
 import type { DiffController } from './diff-controller';
@@ -215,15 +217,12 @@ export async function renderRemovedEntity(
 }
 
 function header(key: string, file: string, actions: string): string {
-  return `
-    <div>
-      <div class="flex flex-wrap items-center gap-2">
-        <h2 class="text-lg font-semibold break-all">${escapeHtml(key || file)}</h2>
-        ${diffBadge({ kind: 'removed', formatting: false })}
-        ${actions}
-      </div>
-      <div class="mt-1 text-sm opacity-70">${gtfsName(file)}</div>
-    </div>`;
+  return entityHeader({
+    titleHtml: escapeHtml(key || file),
+    detailHtml: fileLink(file),
+    diffBadge: diffBadge({ kind: 'removed', formatting: false }),
+    diffActions: actions,
+  });
 }
 
 /** The live page of `key` in `table`, or null when it has none. */
@@ -277,7 +276,7 @@ function removedFeatureBody(entity: DiffFileFeature, file: string): string {
     <div class="alert alert-error alert-soft text-sm">
       <span>${tHtml('diff.removedPage.featureNote', { file })}</span>
     </div>
-    ${card(gtfsName(file), `<div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-removed-fields="${escapeHtml(file)}">${items}</div>`)}`;
+    ${card(fileLink(file), `<div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-removed-fields="${escapeHtml(file)}">${items}</div>`)}`;
 }
 
 /** Every field the reference row gives a value, read-only and struck. */
@@ -290,7 +289,7 @@ function fieldsSection(table: string, row: Row): string {
     )
     .join('');
   return card(
-    gtfsName(diffFileName(table)),
+    fileLink(diffFileName(table)),
     `<div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-removed-fields="${escapeHtml(table)}">${items}</div>`
   );
 }
@@ -327,7 +326,7 @@ function groupSection(table: string, rows: Row[], idColumn?: string): string {
         )}</div>`
       : '';
   return card(
-    `${gtfsName(diffFileName(table))} <span class="text-sm font-normal opacity-70">${escapeHtml(t('diff.removedPage.rows', { count: rows.length }))}</span>`,
+    `${fileLink(diffFileName(table))} <span class="text-sm font-normal opacity-70">${escapeHtml(t('diff.removedPage.rows', { count: rows.length }))}</span>`,
     `<div class="overflow-x-auto"><table class="table table-xs" data-removed-rows="${escapeHtml(table)}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${more}`
   );
 }

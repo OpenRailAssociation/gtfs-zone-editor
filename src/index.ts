@@ -51,6 +51,7 @@ import { installRemovedEntityView } from './modules/removed-entity-view';
 import { installDiffRevert } from './modules/diff-revert-ui';
 import { TabLockController } from './modules/tab-lock';
 import { humanLabel } from './utils/patch-label';
+import { installFileLinks } from './utils/file-link';
 import { bindExtensionColumns } from './utils/extension-fields';
 import { getShapeTolerance } from './utils/shape-tolerance';
 import { bindFeedActiveRange } from './utils/feed-active-range';
@@ -124,6 +125,7 @@ import { batch, deleteOp, insertOp, updateOp } from './feed/patch-build';
 import { checkStoredFormat, resetFeedStorage } from './feed/feed-boot';
 import { RouteRefsIndex } from './feed/route-refs';
 import { deleteDatabaseWithTimeout } from './utils/idb-request';
+import { FULL_SCREEN_MODAL_BOX } from './utils/modal-box';
 
 // Reference anchors resolve against the schedule reference, and the three
 // diagrams it embeds are bundled here.
@@ -224,6 +226,10 @@ export class GTFSEditor {
     installPageDiff({ feed: this.feed, diff: this.diffController });
     installRemovedEntityView({ feed: this.feed, diff: this.diffController });
     installDiffRevert({ feed: this.feed });
+    installFileLinks({
+      feed: this.feed,
+      listedFiles: () => this.uiController.listedFiles(),
+    });
 
     // A route_color shared by every route renders as no color. Registered
     // before the map's edit listener so its re-render reads the new state.
@@ -349,11 +355,12 @@ export class GTFSEditor {
       // Before the boot feed is adopted, so a boot hash with diff=1 opens the
       // reference once that feed is in place.
       this.diffController.initialize();
-      new DiffChangesList(
+      const changesList = new DiffChangesList(
         this.feed,
         this.diffController,
         this.pageStateManager
-      ).initialize();
+      );
+      changesList.initialize();
 
       // Initialize all modules
       await this.mapController.initialize(this.feed, this.routeRefs);
@@ -565,7 +572,7 @@ export class GTFSEditor {
           body: '<div id="changes-panel"></div>',
           actions: [{ label: t('common.close'), onClick: () => {} }],
           escapeAction: 0,
-          boxClassName: 'max-w-2xl w-11/12 h-[80vh]',
+          boxClassName: FULL_SCREEN_MODAL_BOX,
           onMount: () => {
             this.historyController
               .render()
@@ -622,6 +629,7 @@ export class GTFSEditor {
       // Initialize PageStateManager from URL. After the feed, so a deep-linked
       // object is validated against the rows that are actually loaded.
       await this.pageStateManager.initializeFromURL();
+      changesList.syncPage();
 
       // Only when the database holds no feed at all: creating one commits a new
       // generation and clears the patch log, so a failed restore or a failed

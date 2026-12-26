@@ -84,6 +84,8 @@ export const shell = {
     'Not part of the GTFS spec. Preserved verbatim on export. Edits here are saved immediately and cannot be undone.',
   'files.readOnlyNote':
     'Not part of the GTFS spec. Shown read-only, and preserved verbatim on export.',
+  'files.open': 'Open `{file}` in Files',
+  'files.reference': '`{file}` in the GTFS reference',
   'files.saved': 'Saved {name}',
   'files.loadingTable': 'Loading table data...',
   'files.firstRows': 'Showing the first {shown} of {total} rows.',
@@ -95,6 +97,9 @@ export const shell = {
   'files.diffChanged': 'Changed from the reference',
   'files.diffReference': 'Reference text',
   'files.diffBinary': 'Not text on one side, so neither version is shown',
+  'files.changedOnly': 'Only changed rows',
+  'files.noChangedRows': 'No row differs from the reference',
+  'files.changedShown': 'Showing the first {shown} changed rows',
   'files.diffCellOld': 'Reference value: {value}',
   'levels.title': 'Levels',
   'levels.usedBy': 'Used by',

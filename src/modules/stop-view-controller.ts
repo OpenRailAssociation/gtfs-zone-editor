@@ -24,7 +24,6 @@ import {
   type ServiceDataMap,
 } from './service-timeline';
 import { pathwayModeLabel } from '../utils/pathway-modes';
-import { renderTrashIcon } from 'gtfs-zone-web-common/ui/modal-utils';
 import {
   renderPathwayReference,
   renderStopReference,
@@ -51,7 +50,8 @@ import {
   removedEntities,
 } from './page-diff';
 import { getPageStateManager } from './page-state-manager';
-import { diffBadge, diffDot } from '../utils/diff-field';
+import { diffBadge, diffDot, diffHeaderActions } from '../utils/diff-field';
+import { deleteButton, entityHeader } from '../utils/entity-header';
 import {
   movedChildStops,
   removedChildStops,
@@ -261,22 +261,22 @@ export class StopViewController {
     const entity = pageDiffOn()
       ? entityDiff('stops', String(stop.stop_id))
       : null;
-    const badge = entity
-      ? diffBadge(entity, {
-          revert: { table: 'stops', key: String(stop.stop_id) },
-          remove: { table: 'stops', id: String(stop.stop_id) },
-        })
-      : '';
-
     return `
       <div class="space-y-4">
-        <div class="flex items-center justify-between gap-2 min-w-0">
-          <div class="flex items-center gap-2 min-w-0">
-            <h2 class="text-lg font-semibold truncate">${renderCardLabel(getStopDisplay(stop as unknown as Record<string, string>))}</h2>
-            ${badge}
-          </div>
-          <button class="btn btn-sm btn-error btn-outline delete-stop-btn shrink-0" data-stop-id="${stop.stop_id}" title="${t('common.delete')}">${renderTrashIcon()}</button>
-        </div>
+        ${entityHeader({
+          titleHtml: renderCardLabel(
+            getStopDisplay(stop as unknown as Record<string, string>)
+          ),
+          diffBadge: entity ? diffBadge(entity) : '',
+          diffActions: entity
+            ? diffHeaderActions(entity, {
+                revert: { table: 'stops', key: String(stop.stop_id) },
+              })
+            : '',
+          remove: deleteButton('delete-stop-btn', {
+            'stop-id': String(stop.stop_id),
+          }),
+        })}
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
             <div class="max-w-md space-y-3">

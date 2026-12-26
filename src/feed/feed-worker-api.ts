@@ -19,9 +19,9 @@
  *
  * Diff mode: `openReference()` loads the reference file as a second,
  * read-only store and diffs it against the live one; `closeReference()`
- * drops both. `diffSummary`, `diffList`, `diffEntity`, `diffEntities`,
- * `diffFileEntity` and `diffGeometry` read the diff; `diffRevert` builds
- * the ops that take an entry back to the reference.
+ * drops both. `diffSummary`, `diffList`, `diffRows`, `diffEntity`,
+ * `diffEntities`, `diffFileEntity` and `diffGeometry` read the diff;
+ * `diffRevert` builds the ops that take an entry back to the reference.
  */
 
 import type {
@@ -59,6 +59,7 @@ import {
 } from './feed-diff';
 import type { DiffGeometry } from './diff-geometry';
 import type { DiffFileEntity } from './diff-files';
+import type { DiffRowCursor, DiffRowPage } from './diff-rows';
 import type { DiffRevert, RevertRequest } from './diff-revert';
 import { FeedReference, type ReferenceStore } from './feed-reference';
 import { MapTiles, type MapRoutesBuilt, type MapTileLayer } from './map-tiles';
@@ -1192,6 +1193,17 @@ export function feedWorkerApi(
       limit: number
     ): (DiffEntry & { key: string })[] =>
       requireDiff().list(table, offset, limit),
+
+    /**
+     * Differing rows of `table` with both sides, at most `limit` from
+     * `cursor` (null: the start), the removed ones last. stop_times and
+     * shapes give their rows, not their trips and shapes.
+     */
+    diffRows: (
+      table: string,
+      cursor: DiffRowCursor | null,
+      limit: number
+    ): DiffRowPage => requireDiff().rows(ctx.store(), table, cursor, limit),
 
     /**
      * One differing row with its reference and live rows; null when

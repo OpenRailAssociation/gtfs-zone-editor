@@ -121,6 +121,12 @@ export interface InlineEditorOptions {
    */
   suggestions?: string[];
   /**
+   * Enter commits and then runs the primary action of the dialog the field is
+   * in, as in any other form. For fields that are the dialog's form: in a
+   * table inside a dialog, Enter only commits its cell.
+   */
+  submitsDialog?: boolean;
+  /**
    * Called after the span has been restored, and only when the value changed.
    * Never called on Escape.
    *
@@ -430,7 +436,17 @@ export function openInlineEditor(
 
     if (e.key === 'Enter') {
       e.preventDefault();
+      // Found first: the commit takes the input out of the dialog.
+      const dialog =
+        options.submitsDialog && !e.isComposing && !e.repeat
+          ? input.closest('.modal')
+          : null;
       input.blur();
+      dialog
+        ?.querySelector<HTMLButtonElement>(
+          'button[data-modal-primary]:not(:disabled)'
+        )
+        ?.click();
     }
   });
 }
