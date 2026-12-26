@@ -18,6 +18,7 @@ import {
   InteractionHandler,
   InteractionCallbacks,
 } from './interaction-handler';
+import { stationRing } from '../utils/stop-lines';
 import type { ClickTarget } from './map-click-chooser';
 import { StopMove } from './stop-move';
 import { PageStateManager } from './page-state-manager';
@@ -38,6 +39,7 @@ import {
   MAP_MAX_ZOOM,
 } from 'gtfs-zone-web-common/map/basemap-styles';
 import { clearThemeColorCache } from 'gtfs-zone-web-common/util/theme-color';
+import type { StationFocus } from 'gtfs-zone-web-common/gtfs/station/spotlight';
 import { fitPadding } from 'gtfs-zone-web-common/map/fit-padding';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { getZoneFeature, listZones, zoneBounds } from './zone-store';
@@ -76,6 +78,10 @@ interface MapControllerCallbacks {
   onModeChange?: (mode: MapMode) => void;
   onEmptyClick?: () => void;
   onStationExpandChange?: () => void;
+  /** A stop or pathway is pointed at outside the views of its station. */
+  onHover?: (object: StationFocus | null) => void;
+  /** The stops and pathways under the pointer in the open station. */
+  onMapHover?: (ids: string[]) => void;
   onStopMoveStart?: () => void;
   /** A move is over and no other tool took its place. */
   onStopMoveEnd?: () => void;
@@ -441,6 +447,7 @@ export class MapController {
       onEmptyClick: () => {
         void this.handleEmptyClick();
       },
+      onHover: (targets) => this.handleMapHover(targets),
       onDiffFeatureClick: (props) => {
         void this.diffLayers?.open(props);
       },
@@ -1177,6 +1184,48 @@ export class MapController {
    */
   public hoverStop(stop_id: string | null): void {
     this.layerManager?.setHoveredStop(stop_id);
+    this.callbacks.onHover?.(
+      stop_id === null ? null : { type: 'node', id: stop_id }
+    );
+  }
+
+  /** A stop or a pathway pointed at in a list; null ends it. */
+  public hoverObject(object: StationFocus | null): void {
+    this.hoverStop(object?.type === 'node' ? object.id : null);
+    const pathway_id = object?.type === 'pathway' ? object.id : null;
+    this.layerManager?.setHoveredPathway(pathway_id);
+    if (pathway_id !== null) {
+      this.callbacks.onHover?.(object);
+    }
+  }
+
+  /** What the pointer is on in the open station. */
+  private handleMapHover(targets: readonly ClickTarget[]): void {
+    const idsOf = (of: ClickTarget['table']) =>
+      targets
+        .filter(({ table, removed }) => table === of && !removed)
+        .map(({ key }) => key);
+    const pathways = idsOf('pathways');
+    const stops = idsOf('stops');
+    this.layerManager?.setHoveredStops(stops);
+    this.layerManager?.setHoveredPathway(pathways[0] ?? null);
+    this.callbacks.onMapHover?.([...stops, ...pathways]);
+  }
+
+  /** The colours of the lines at a station, as in its marker. */
+  public stationRing(station_id: string): string[] {
+    const { feed, routeRefs } = this;
+    if (!feed?.isOpen || !routeRefs) {
+      return [];
+    }
+    const route_ids = new Set(
+      this.stationMembers(station_id).flatMap((id) =>
+        routeRefs.routesAtStop(id)
+      )
+    );
+    return stationRing(
+      feed.table('routes').filter(({ route_id }) => route_ids.has(route_id))
+    );
   }
 
   /**
@@ -1262,14 +1311,14 @@ export class MapController {
     const route_ids = this.routeRefs?.routesAtStop(stop_id) ?? [];
     this.applySpotlight(route_ids.length > 0 ? route_ids : null);
 
-    // Selecting a stop only adds emphasis: the station's other platforms and
-    // the transfer endpoints stay lit whatever the spotlight dims. After
+    // The station's stops and the transfer endpoints stay visible whatever the
+    // spotlight dims. After
     // applySpotlight, which repaints the same layers.
     const station = this.getExpandedStationId();
-    this.layerManager?.setKeptStops([
-      ...(station ? this.stationMembers(station) : []),
-      ...counterparts,
-    ]);
+    this.layerManager?.setKeptStops(
+      station ? this.stationMembers(station) : [],
+      counterparts
+    );
 
     // For child stops and stations, applyFocusedObject already flew to the
     // expanded station via flyToStation, skip the individual-stop flyTo so

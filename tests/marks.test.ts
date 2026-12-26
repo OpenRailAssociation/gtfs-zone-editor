@@ -1,7 +1,8 @@
 /**
  * One look for every mark (docs/architecture.md, Marks): a search result, a
  * list row and the click list show a stop with the mark the map draws, a stop
- * without coordinates dashed; and no module that draws on the map has a colour
+ * without coordinates dashed; a station's drawing has the ring of its marker;
+ * the route spotlight and what an open stop touches dim together; and no module that draws on the map has a colour
  * of its own beside web-common's `marks/tokens`.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#marks
  */
@@ -12,6 +13,8 @@ import { STOP_KIND } from 'gtfs-zone-web-common/gtfs/stop-markers';
 import { roleOf } from 'gtfs-zone-web-common/marks/glyphs';
 import { stopIcon } from 'gtfs-zone-web-common/marks/svg';
 import { routeRowIcon, stopRowIcon } from '../src/utils/entity-icons';
+import { stationRing } from '../src/utils/stop-lines';
+import { stopSpotlight } from '../src/utils/stop-spotlight';
 import { stopKind, stopMarkPx, stopRole } from '../src/utils/stop-marks';
 
 const TYPES = ['0', '1', '2', '3', '4'];
@@ -55,6 +58,51 @@ describe('the mark of a stop', () => {
     expect(stopMarkPx(STOP_KIND.platform, 17)).toBeLessThan(
       stopMarkPx(STOP_KIND.stop, 17)
     );
+  });
+});
+
+describe('the ring of a station in its drawing', () => {
+  const route = (route_id: string, route_color: string, route_type = '1') => ({
+    route_id,
+    route_color,
+    route_type,
+  });
+
+  it('is that of its marker: each colour once, no buses beside trains', () => {
+    expect(
+      stationRing([
+        route('R', 'DA291C'),
+        route('R2', 'DA291C'),
+        route('B', '003DA5'),
+        route('BUS', 'FFC72C', '3'),
+      ])
+    ).toEqual(['#003DA5', '#DA291C']);
+    expect(stationRing([])).toEqual([]);
+  });
+});
+
+describe('what is dimmed', () => {
+  const input = {
+    routeStops: ['P1', 'P2', 'FAR'],
+    members: ['ST', 'P1', 'P2', 'E'],
+    always: ['T'],
+  };
+
+  it('is what no spotlit line serves, but nothing of the open station', () => {
+    expect(stopSpotlight({ ...input, touched: null })).toEqual({
+      kept: ['ST', 'P1', 'P2', 'E', 'T'],
+      spotlit: ['P1', 'P2', 'FAR'],
+    });
+    expect(
+      stopSpotlight({ ...input, routeStops: [], touched: null }).spotlit
+    ).toBeNull();
+  });
+
+  it('is what the open stop does not touch, inside its station only', () => {
+    expect(stopSpotlight({ ...input, touched: ['P1', 'E'] })).toEqual({
+      kept: ['P1', 'E', 'T'],
+      spotlit: ['P1', 'E', 'FAR'],
+    });
   });
 });
 

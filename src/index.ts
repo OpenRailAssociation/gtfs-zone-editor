@@ -44,6 +44,7 @@ import { showTimetableModal } from './modules/timetable-modal';
 import { showTimetableBrowserModal } from './modules/timetable-browser-modal';
 import type { ModalState, PageState } from './types/page-state';
 import { HistoryController } from './modules/history-controller';
+import { followRowHover, markRows } from './modules/hover-rows';
 import { StationView } from './modules/station-view';
 import { DiffController } from './modules/diff-controller';
 import { DiffChangesList } from './modules/diff-changes-list';
@@ -630,6 +631,7 @@ export class GTFSEditor {
         });
       }
 
+      const pageRows = document.getElementById('panel-content')!;
       this.mapController.setCallbacks({
         onStopMoveStart: () => {
           this.stationView.showMap();
@@ -637,7 +639,19 @@ export class GTFSEditor {
           bottomSheet?.open('half');
         },
         onStopMoveEnd: () => this.stationView.restoreView(),
+        onHover: (object) => this.stationView.setHovered(object),
+        onMapHover: (ids) => markRows(pageRows, ids),
       });
+      this.stationView.onHover((targets) =>
+        markRows(
+          pageRows,
+          targets.map(({ key }) => key)
+        )
+      );
+      followRowHover(pageRows, (object) =>
+        this.mapController.hoverObject(object)
+      );
+      this.routeRefs.onChange(() => this.stationView.refreshRing());
 
       if (window.innerWidth < 768) {
         this.mapController.setBottomPadding(

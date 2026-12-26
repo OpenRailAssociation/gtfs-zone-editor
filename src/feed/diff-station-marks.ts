@@ -10,10 +10,12 @@
  */
 
 import type { Feature, LineString, Point, Position } from 'geojson';
-import { pathwayConnections } from 'gtfs-zone-web-common/gtfs/pathway-connections';
+import {
+  pathwayConnections,
+  sharedMode,
+} from 'gtfs-zone-web-common/gtfs/pathway-connections';
 import {
   buildStationInternals,
-  sharedMode,
   type InternalsPathway,
   type InternalsStop,
   type PathwayLine,

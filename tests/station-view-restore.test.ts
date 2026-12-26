@@ -15,6 +15,7 @@ import { viewInParams } from '../src/utils/station-view';
 vi.mock('gtfs-zone-web-common/gtfs/station/diagram-view', () => ({
   DiagramView: class {
     show() {}
+    setHovered() {}
   },
 }));
 
@@ -60,6 +61,7 @@ function open(rows = STOPS) {
     showOpenObject: () => {},
     openTargets: async () => {},
     handleEmptyClick: async () => {},
+    stationRing: () => [],
   });
   view.initialize();
   const go = (page: PageState) => pages.navigateTo(page);

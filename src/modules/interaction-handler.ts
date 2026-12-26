@@ -50,6 +50,8 @@ export interface InteractionCallbacks {
   onModeChange?: (mode: MapMode) => void;
   onStopCreated?: (stop_id: string) => void;
   onEmptyClick?: () => void;
+  /** What a click in the open station would mean, as the pointer moves. */
+  onHover?: (targets: readonly ClickTarget[]) => void;
   /** A diff mode feature; drawn above everything, so it wins every click. */
   onDiffFeatureClick?: (props: DiffFeatureProps) => void;
 }
@@ -59,6 +61,11 @@ export class InteractionHandler {
   private feed: EditorFeed;
   private callbacks: InteractionCallbacks = {};
   private currentMode: MapMode = MapMode.NAVIGATE;
+
+  private pointer: Point | null = null;
+  private hoverFrame = 0;
+  /** What `onHover` was last told. */
+  private hoveredKey = '';
 
   // Whether an inline editor was open when the current press started
   private hadLiveEditorOnPress = false;
@@ -126,6 +133,9 @@ export class InteractionHandler {
     // Primary click handler
     this.map.on('click', this.handleMapClick.bind(this));
 
+    this.map.on('mousemove', (e) => this.followPointer(e.point));
+    this.map.on('mouseout', () => this.followPointer(null));
+
     // The live-editor snapshot is taken on press, not in the click handler:
     // the browser blurs and commits the editor as the default action of this
     // same mousedown, so by click time it is gone.
@@ -156,6 +166,30 @@ export class InteractionHandler {
         this.updateCursor(this.currentMode);
       });
     }
+  }
+
+  /** Once per frame, and only while a station is open: it asks many layers. */
+  private followPointer(point: Point | null): void {
+    const isIdle = this.hoverFrame === 0;
+    this.pointer = point;
+    if (!isIdle) {
+      return;
+    }
+    this.hoverFrame = requestAnimationFrame(() => {
+      this.hoverFrame = 0;
+      const canHover =
+        this.pointer !== null &&
+        this.currentMode === MapMode.NAVIGATE &&
+        !this.map.isMoving() &&
+        !!this.getExpandedStationId?.();
+      const targets =
+        canHover && this.pointer ? clickTargetsAt(this.map, this.pointer) : [];
+      const key = targets.map((x) => `${x.table}|${x.key}`).join();
+      if (key !== this.hoveredKey) {
+        this.hoveredKey = key;
+        this.callbacks.onHover?.(targets);
+      }
+    });
   }
 
   /**

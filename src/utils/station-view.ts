@@ -5,8 +5,6 @@
  */
 
 import type { StationFocus } from 'gtfs-zone-web-common/gtfs/station/spotlight';
-import { pathwayConnections } from 'gtfs-zone-web-common/gtfs/pathway-connections';
-import type { StationRows } from 'gtfs-zone-web-common/gtfs/station/station-rows';
 import type { ClickTarget } from '../modules/map-click-chooser';
 import type { PageState } from '../types/page-state';
 
@@ -52,26 +50,21 @@ export function focusOfPage(
 
 /**
  * The rows that a click in a drawing can mean, as `clickTargetsAt` gives them
- * for the map: one line stands for both rows of a connection. Empty for what is no object of the feed's own: a level, or a
- * pathway without an id.
+ * for the map: `pathway_ids` is every row of the line that was hit. Empty for
+ * what is no object of the feed's own, such as a pathway without an id.
  */
 export function targetsOfFocus(
   focus: StationFocus,
-  { station, pathways }: StationRows
+  pathway_ids: readonly string[],
+  station_id: string
 ): ClickTarget[] {
   switch (focus.type) {
     case 'station':
-      return [{ table: 'stops', key: station.stop_id }];
+      return [{ table: 'stops', key: station_id }];
     case 'node':
       return [{ table: 'stops', key: focus.id }];
-    case 'pathway': {
-      const line = pathwayConnections(pathways).find(({ row, back }) =>
-        [row, back].some((each) => each?.pathway_id === focus.id)
-      );
-      return [line?.row, line?.back].flatMap((row) =>
-        row?.pathway_id ? [{ table: 'pathways', key: row.pathway_id }] : []
-      );
-    }
+    case 'pathway':
+      return pathway_ids.map((key) => ({ table: 'pathways', key }));
     default:
       return [];
   }

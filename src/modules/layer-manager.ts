@@ -19,6 +19,7 @@ import {
   StationInternalsLayers,
   buildStationInternals,
 } from 'gtfs-zone-web-common/map/station-internals';
+import { stopSpotlight } from '../utils/stop-spotlight';
 import { listZones, zoneName } from './zone-store';
 import { StopMarkerLayers } from 'gtfs-zone-web-common/map/stop-marker-layers';
 import { mapAccent, mapGround } from 'gtfs-zone-web-common/map/basemap-control';
@@ -96,6 +97,15 @@ export class LayerManager {
   private readonly stops: StopMarkerLayers;
   private stopsFilter: FilterSpecification | null = null;
   private movedStopId: string | null = null;
+  /** Stops of the route spotlight; empty without one. */
+  private routeStops: readonly string[] = [];
+  /** Of the open station, and those lit whatever is spotlit. */
+  private kept: { members: readonly string[]; always: readonly string[] } = {
+    members: [],
+    always: [],
+  };
+  /** What the open stop or pathway touches; null when it dims nothing. */
+  private touchedStops: readonly string[] | null = null;
   private stationInternals: StationInternalsLayers;
   private pathwayHoverBound = false;
   private focusedZoneId: string | null = null;
@@ -128,6 +138,10 @@ export class LayerManager {
       groundBefore: () => this.belowRoutes(),
       pathwaysBefore: () => this.belowStops(),
       clickable: true,
+      onTouched: (stop_ids) => {
+        this.touchedStops = stop_ids;
+        this.applySpotlight();
+      },
     });
   }
 
@@ -845,18 +859,30 @@ export class LayerManager {
    */
   public setRouteStops(stop_ids: string[]): void {
     console.log(`[LayerManager] Spotlighting ${stop_ids.length} route stops`);
-    this.stops.setSpotlight(stop_ids.length > 0 ? stop_ids : null);
+    this.routeStops = stop_ids;
+    this.applySpotlight();
   }
 
   /**
-   * Keep stops fully visible and clickable regardless of the route spotlight.
-   *
-   * Selection is additive: expanding a station must not hide the platforms it
-   * contains, and a transfer edge must land on a dot that is actually drawn.
-   * Pass an empty array to clear.
+   * Keep stops visible and clickable regardless of the route spotlight: the
+   * `members` of the open station, and `always` the ends of transfer edges,
+   * which have to land on a dot that is drawn. While a stop or a pathway in the
+   * station is open, only the members it touches are at full strength.
    */
-  public setKeptStops(stop_ids: string[]): void {
-    this.stops.setKept(stop_ids);
+  public setKeptStops(members: string[], always: string[]): void {
+    this.kept = { members, always };
+    this.applySpotlight();
+  }
+
+  /** The route spotlight and what the open object touches, as one. */
+  private applySpotlight(): void {
+    const { kept, spotlit } = stopSpotlight({
+      routeStops: this.routeStops,
+      ...this.kept,
+      touched: this.touchedStops,
+    });
+    this.stops.setKept(kept);
+    this.stops.setSpotlight(spotlit);
   }
 
   /**
@@ -866,9 +892,10 @@ export class LayerManager {
     this.clearTransferEdges();
     this.setFocusedStop(null);
     this.setHoveredStop(null);
+    this.setHoveredPathway(null);
     this.setHoveredZone(null);
     this.setRouteStops([]);
-    this.setKeptStops([]);
+    this.setKeptStops([], []);
     if (this.routeZoneIds.length > 0) {
       this.setRouteZones([]);
     }
@@ -905,6 +932,10 @@ export class LayerManager {
 
   public setFocusedPathway(pathway_id: string | null): void {
     this.stationInternals.setFocusedPathway(pathway_id);
+  }
+
+  public setHoveredPathway(pathway_id: string | null): void {
+    this.stationInternals.setHoveredPathway(pathway_id);
   }
 
   public invalidateCoordResolver(): void {

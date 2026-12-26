@@ -13,10 +13,8 @@ import { routeSortKey } from 'gtfs-zone-web-common/gtfs/route-sort';
 import {
   routeColor,
   routeCasings,
-  routeTextColor,
 } from 'gtfs-zone-web-common/gtfs/route-colors';
 import {
-  stopLine,
   stopMarkers,
   stopNames,
   stopTileProperties,
@@ -30,6 +28,7 @@ import {
   buildStopCoordResolver,
   hasValidCoords,
 } from 'gtfs-zone-web-common/gtfs/stop-coords';
+import { routeStopLine } from '../utils/stop-lines';
 import { routeLines } from './route-lines';
 
 export type MapTileLayer = 'routes' | 'stops';
@@ -69,36 +68,25 @@ function lazyFeatures(
 /** What a stop is indexed with: its marker, and the station it is part of. */
 type IndexedStop = StopFeatureProperties & { station_id: string };
 
-/** Every route as a line for the stop markers, coloured as the map draws it. */
+const LINE_COLUMNS = [
+  'route_id',
+  'route_short_name',
+  'route_long_name',
+  'route_color',
+  'route_text_color',
+  'route_type',
+  'route_sort_order',
+];
+
+/** Every route as a line for the stop markers. */
 function stopLines(store: FeedStore): Map<string, StopLine> {
   const lines = new Map<string, StopLine>();
-  store.scan(
-    'routes',
-    [
-      'route_id',
-      'route_short_name',
-      'route_long_name',
-      'route_color',
-      'route_text_color',
-      'route_type',
-      'route_sort_order',
-    ],
-    ([id, short_name, long_name, color, textColor, type, sort_order]) => {
-      const drawn = routeColor(id, color);
-      lines.set(
-        id,
-        stopLine({
-          id,
-          short_name,
-          long_name,
-          color: drawn,
-          text_color: routeTextColor(drawn, textColor),
-          type: parseInt(type, 10),
-          sort_order,
-        })
-      );
-    }
-  );
+  store.scan('routes', LINE_COLUMNS, (cells) => {
+    const route = Object.fromEntries(
+      LINE_COLUMNS.map((column, i) => [column, cells[i]])
+    );
+    lines.set(route.route_id, routeStopLine(route));
+  });
   return lines;
 }
 
@@ -241,7 +229,8 @@ export class MapTiles {
     );
     const names = stopNames(
       columns,
-      stops.map((s) => s.stop_name)
+      stops.map((s) => s.stop_name),
+      stops.map((s) => s.platform_code)
     );
 
     let skipped = 0;

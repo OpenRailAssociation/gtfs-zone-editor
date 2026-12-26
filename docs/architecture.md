@@ -361,13 +361,18 @@ while it is covered.
 
 **One open object.** The page is what is open, in every view. A drawing lights
 the page's stop or pathway (`focusOfPage`), and a click in one becomes the
-click targets the map would have (`targetsOfFocus`) and goes through the
-map's own handling: the same page, straight away also for a connection with a
-row for each direction. A click on empty space, or on a level's plate, goes up as on the map: to the
-parent stop, or home from the station. It waits for a second click first,
-which zooms. When the map is uncovered it highlights the open object again,
-and moves to it if it is out of sight and auto-zoom is on, or if it is the
-stop that was just moved.
+click targets the map would have (`targetsOfFocus`) and goes through the map's
+own handling: the page of a lone connection, or the "At this place" list for a
+line of several pathways. What is pointed at in a drawing, on the open
+station's part of the map or in a row of the page (`src/modules/hover-rows.ts`)
+is marked in the others too. While a stop or pathway is open, what it does not
+touch fades in every view; on the map `stopSpotlight`
+(`src/utils/stop-spotlight.ts`) joins that with the route spotlight, and the
+open station's stops follow the former. A click on empty space, or on a level's
+plate, goes up as on the map: to the parent stop, or home from the station. It
+waits for a second click first, which zooms. When the map is uncovered it
+highlights the open object again, and moves to it if it is out of sight and
+auto-zoom is on, or if it is the stop that was just moved.
 
 **Which station.** `stationIdOfStop` (`src/utils/station-rows.ts`) climbs
 `parent_station` to the nearest row with `location_type` 1, so a boarding

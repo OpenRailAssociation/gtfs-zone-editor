@@ -67,53 +67,25 @@ describe('page and focus', () => {
 });
 
 describe('what a click in a drawing means', () => {
-  const way = (id: string, from: string, to: string, both = '0') => ({
-    pathway_id: id,
-    from_stop_id: from,
-    to_stop_id: to,
-    pathway_mode: '1',
-    is_bidirectional: both,
-  });
-  const rows = {
-    station: { stop_id: 'S' },
-    stops: [{ stop_id: 'A' }, { stop_id: 'B' }],
-    levels: [],
-    pathways: [
-      way('there', 'A', 'B'),
-      way('back', 'B', 'A'),
-      way('alone', 'A', 'B', '1'),
-      way('', 'A', 'B', '1'),
-    ],
-  };
-  const keys = (focus: StationFocus) =>
-    targetsOfFocus(focus, rows).map(({ table, key }) => `${table} ${key}`);
+  const keys = (focus: StationFocus, pathway_ids: string[] = []) =>
+    targetsOfFocus(focus, pathway_ids, 'S').map(
+      ({ table, key }) => `${table} ${key}`
+    );
 
-  it('is the stop or the pathway itself', () => {
+  it('is the stop itself', () => {
     expect(keys({ type: 'station' })).toEqual(['stops S']);
     expect(keys({ type: 'node', id: 'A' })).toEqual(['stops A']);
-    expect(keys({ type: 'pathway', id: 'alone' })).toEqual(['pathways alone']);
   });
 
-  it('is both rows of a pathway with one for each direction', () => {
-    for (const id of ['there', 'back']) {
-      expect(keys({ type: 'pathway', id })).toEqual([
-        'pathways back',
-        'pathways there',
-      ]);
-    }
-  });
-
-  it('is one of two opposite escalators, which are two machines', () => {
-    const escalators = {
-      ...rows,
-      pathways: [way('up', 'A', 'B'), way('down', 'B', 'A')].map((row) => ({
-        ...row,
-        pathway_mode: '4',
-      })),
-    };
-    expect(targetsOfFocus({ type: 'pathway', id: 'down' }, escalators)).toEqual(
-      [{ table: 'pathways', key: 'down' }]
-    );
+  it('is every pathway of the line, as on the map', () => {
+    expect(keys({ type: 'pathway', id: 'P1' }, ['P1'])).toEqual([
+      'pathways P1',
+    ]);
+    expect(keys({ type: 'pathway', id: 'P2' }, ['P1', 'P2', 'P3'])).toEqual([
+      'pathways P1',
+      'pathways P2',
+      'pathways P3',
+    ]);
   });
 
   it('is nothing for a level or a pathway without an id', () => {
