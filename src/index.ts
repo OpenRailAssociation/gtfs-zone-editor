@@ -44,6 +44,7 @@ import { showTimetableModal } from './modules/timetable-modal';
 import { showTimetableBrowserModal } from './modules/timetable-browser-modal';
 import type { ModalState, PageState } from './types/page-state';
 import { HistoryController } from './modules/history-controller';
+import { StationView } from './modules/station-view';
 import { DiffController } from './modules/diff-controller';
 import { DiffChangesList } from './modules/diff-changes-list';
 import { installPageDiff, onPageDiffChanged } from './modules/page-diff';
@@ -175,6 +176,7 @@ export class GTFSEditor {
   public pageStateManager: PageStateManager;
   public historyController: HistoryController;
   public diffController: DiffController;
+  public stationView: StationView;
   public navbarCounts: NavbarCounts;
   public tabLock: TabLockController;
   public levelsController: LevelsController;
@@ -205,6 +207,7 @@ export class GTFSEditor {
         if (payload.kind === 'entity') {
           this.focusSearchResult(payload.state);
         } else {
+          this.stationView.show('map');
           this.mapController.focusPlace(payload);
         }
       },
@@ -222,6 +225,11 @@ export class GTFSEditor {
       this.feed,
       this.pageStateManager,
       () => this.uiController.pickReference()
+    );
+    this.stationView = new StationView(
+      this.feed,
+      this.pageStateManager,
+      this.mapController
     );
     installPageDiff({ feed: this.feed, diff: this.diffController });
     installRemovedEntityView({ feed: this.feed, diff: this.diffController });
@@ -371,6 +379,7 @@ export class GTFSEditor {
           this.pageStateManager.setPageState({ type: 'home' });
         },
       });
+      this.stationView.initialize();
       this.editor.initialize(this.feed);
 
       this.uiController.initialize(
@@ -395,6 +404,7 @@ export class GTFSEditor {
       this.feed.setRenameFollower(({ keyField, from, to }) => {
         this.pageStateManager.followRename(keyField, from, to);
         this.browseNavigation.followRename(keyField, from, to);
+        this.stationView.followRename(keyField, from, to);
         this.scheduleController.followIdRename(keyField, from, to);
       });
 
@@ -608,11 +618,25 @@ export class GTFSEditor {
         bottomSheet.onDismiss(
           () => void this.pageStateManager.setPageState({ type: 'home' })
         );
-        // A full sheet hides the map the stop is moved on.
-        this.mapController.setCallbacks({
-          onStopMoveStart: () => bottomSheet.open('half'),
+        bottomSheet.onSnapChange((covered) =>
+          this.stationView.setBottomPadding(covered)
+        );
+        // A drawing needs more room than the half sheet leaves; a click in it
+        // opens the sheet again.
+        this.stationView.onPick((kind) => {
+          if (kind !== 'map') {
+            bottomSheet.close();
+          }
         });
       }
+
+      this.mapController.setCallbacks({
+        onStopMoveStart: () => {
+          this.stationView.showMap();
+          // A full sheet hides the map the stop is moved on.
+          bottomSheet?.open('half');
+        },
+      });
 
       if (window.innerWidth < 768) {
         this.mapController.setBottomPadding(
@@ -638,6 +662,7 @@ export class GTFSEditor {
       // object is validated against the rows that are actually loaded.
       await this.pageStateManager.initializeFromURL();
       changesList.syncPage();
+      this.stationView.sync();
 
       // Only when the database holds no feed at all: creating one commits a new
       // generation and clears the patch log, so a failed restore or a failed
@@ -986,8 +1011,8 @@ export class GTFSEditor {
     this.pageStateManager.addNavigationHandler((event) => {
       const { to } = event;
 
-      // Open the bottom sheet on mobile for route and stop navigation
-      if (to.type === 'route' || to.type === 'stop') {
+      // Open the bottom sheet on mobile for these pages
+      if (['route', 'stop', 'pathway'].includes(to.type)) {
         bottomSheet?.open('half');
       }
     });

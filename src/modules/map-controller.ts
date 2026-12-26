@@ -18,6 +18,7 @@ import {
   InteractionHandler,
   InteractionCallbacks,
 } from './interaction-handler';
+import type { ClickTarget } from './map-click-chooser';
 import { StopMove } from './stop-move';
 import { PageStateManager } from './page-state-manager';
 import type { EditorFeed, FeedEditEvent } from '../feed/editor-feed';
@@ -45,6 +46,7 @@ import {
   type PlacePayload,
 } from 'gtfs-zone-web-common/map/place-search';
 import { t } from '../i18n/messages';
+import type { PageState } from '../types/page-state';
 import { flushInlineEdits } from '../utils/inline-edit';
 import { stationIdOfPathway, stationIdOfStop } from '../utils/station-rows';
 import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
@@ -1447,9 +1449,9 @@ export class MapController {
   }
 
   /**
-   * Clear all highlights
+   * A click on empty space: up to the parent stop, or home without one.
    */
-  private async handleEmptyClick(): Promise<void> {
+  public async handleEmptyClick(): Promise<void> {
     const obj = this.focusedObject;
     const feed = this.feed?.isOpen ? this.feed : null;
 
@@ -1607,6 +1609,47 @@ export class MapController {
   /** Bring a stop page just rendered in line with the move mode. */
   public syncStopMove(): void {
     this.stopMove?.syncPanel();
+  }
+
+  /** Do what a click on one of these on the map does. */
+  public async openTargets(targets: ClickTarget[]): Promise<void> {
+    await this.interactionHandler?.openTargets(targets);
+  }
+
+  /**
+   * Highlight the stop or pathway of the open page, and move to it when it is
+   * out of sight: the map was covered while something else was opened.
+   */
+  public showOpenObject(state: PageState): void {
+    let stop_ids: string[] = [];
+    if (state.type === 'stop') {
+      this.highlightStop(state.stop_id);
+      stop_ids = [state.stop_id];
+    } else if (state.type === 'pathway') {
+      this.highlightPathway(state.pathway_id);
+      const pathway = this.feed?.byKey('pathways', state.pathway_id);
+      stop_ids = [pathway?.from_stop_id ?? '', pathway?.to_stop_id ?? ''];
+    }
+    if (stop_ids.some((stop_id) => this.isOutOfSight(stop_id))) {
+      this.refitFocusedObject();
+    }
+  }
+
+  /** Whether a stop is drawn outside of the uncovered part of the map. */
+  private isOutOfSight(stop_id: string): boolean {
+    const at = this.layerManager?.stopPosition(stop_id);
+    if (!at || !this.map) {
+      return false;
+    }
+    const { x, y } = this.map.project(at);
+    const { clientWidth, clientHeight } = this.map.getContainer();
+    const covered = fitPadding(this.map, 0, this.bottomPadding);
+    return (
+      x < 0 ||
+      x > clientWidth ||
+      y < covered.top! ||
+      y > clientHeight - covered.bottom!
+    );
   }
 
   // ========================================

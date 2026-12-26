@@ -26,6 +26,8 @@ export const map = {
   'map.servedBy': '{serves} of {total} trips',
   'map.servedByTitle': 'Served by {serves} of {total} trips',
   'map.routeDiagram': 'Route diagram',
+  'stationView.label': 'View of the station',
+  'stationView.map': 'Map',
   'mapChoice.title': 'At this place ({count})',
   'mapChoice.platform': 'Platform',
   'geo.noId': '(no id)',

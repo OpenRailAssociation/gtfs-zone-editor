@@ -4,12 +4,15 @@
  */
 
 import { mountAppShell } from 'gtfs-zone-web-common/ui/app-shell';
+import { diagramName } from 'gtfs-zone-web-common/gtfs/station/station-labels';
+import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { t } from './i18n/messages';
 import { introHtml } from './intro';
+import { VIEW_KINDS } from './utils/station-view';
 
 // Pointer, add-stop and add-pathway tools, beside the auto-zoom toggle.
 const MAP_TOOLS = `
-  <div class="card card-bordered bg-base-100 shadow-lg p-1 flex-shrink-0 pointer-events-auto">
+  <div id="map-tools" class="card card-bordered bg-base-100 shadow-lg p-1 flex-shrink-0 pointer-events-auto">
     <div class="join">
       <button id="pointer-btn" class="btn btn-sm btn-square join-item btn-primary" title="${t('shell.pointer')}">
         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -47,6 +50,16 @@ mountAppShell({
     { id: 'dock-changes', label: t('shell.history') },
   ],
 });
+
+// The other views of an open station, over the map and below its controls.
+document.getElementById('map')!.insertAdjacentHTML(
+  'afterend',
+  `<div id="station-diagram" class="absolute inset-0 z-10 hidden flex-col bg-base-200"></div>
+  <div id="station-view-switch" role="group" aria-label="${escapeHtml(t('stationView.label'))}" class="join absolute left-2 top-[4.25rem] z-30 hidden shadow-lg">${VIEW_KINDS.map(
+    (kind) =>
+      `<button type="button" class="btn btn-sm join-item" data-view-kind="${kind}">${escapeHtml(kind === 'map' ? t('stationView.map') : diagramName(kind))}</button>`
+  ).join('')}</div>`
+);
 
 // The static intro is the panel's content until the home page renders, and the
 // only content when the map or the app fails to start.
