@@ -239,7 +239,7 @@ export class GTFSEditor {
       } else if (e.tables.includes('routes') && this.refreshRouteColors()) {
         // The surgical map update only redraws the edited route.
         this.mapController
-          .updateMap()
+          .redrawMap()
           .catch((err: unknown) =>
             console.error('[GTFSEditor] route color redraw failed:', err)
           );

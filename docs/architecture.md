@@ -477,6 +477,16 @@ to `trips` or `stop_times` that changes which routes stop where
 (`RouteRefsIndex.onServiceChange`). A retimed trip indexes nothing.
 `tests/map-stops.test.ts` holds this.
 
+## Map camera
+
+The camera follows navigation, not edits. A page render moves it only when the
+page is not the one the map was last pointed at (`lastFocusedPageState` in
+`BrowseNavigation`), so an edit, an undo or a redo redraws the highlight and
+leaves the view alone, also when the open page's row is gone. History moves
+draw the whole map again with `MapController.redrawMap`; only `updateMap`, for
+a feed just loaded, frames the feed. `tests/camera-on-edit.test.ts` holds
+this.
+
 ## Clicks on the map
 
 A click opens one object, unless several share its spot: a station's number
