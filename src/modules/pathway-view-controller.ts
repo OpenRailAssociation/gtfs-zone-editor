@@ -2,10 +2,14 @@ import type { Pathways, Stops } from '../types/gtfs-entities';
 import type { EditorFeed } from '../feed/editor-feed';
 import { renderInlineEntityFields } from '../utils/inline-editable-field';
 import { GTFS_TABLES } from '../types/gtfs';
-import { oppositePathway } from 'gtfs-zone-web-common/gtfs/pathway-connections';
 import { ENTITY_REF_BTN, PATHWAY_REF_ROW } from '../utils/entity-references';
 import { getStopDisplay, renderOptionLabel } from '../utils/entity-display';
 import { pathwayModeLabel } from '../utils/pathway-modes';
+import {
+  directionArrow,
+  directionSwitch,
+  pathwayDirection,
+} from '../utils/pathway-direction';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { pageHeaderEyebrow } from 'gtfs-zone-web-common/ui/breadcrumb-trail';
 import { t } from '../i18n/messages';
@@ -70,8 +74,7 @@ export class PathwayViewController {
             })}
             <div class="card bg-base-100 shadow-lg">
               <div class="card-body p-4">
-                ${this.renderEndpoints(pathway, fromStop, toStop)}
-                ${this.renderOpposite(pathway_id)}
+                ${this.renderDirection(pathway, fromStop, toStop)}
                 <div class="divider my-2"></div>
                 <div class="max-w-md">
                   ${fieldsHtml}
@@ -91,20 +94,51 @@ export class PathwayViewController {
   }
 
   /** The map and its lists open one row for both directions of a pathway. */
-  private renderOpposite(pathway_id: string): string {
-    const opposite = oppositePathway(
-      this.dependencies.feed.table('pathways'),
-      pathway_id
+  private renderDirection(
+    pathway: Pathways,
+    fromStop: Stops | null,
+    toStop: Stops | null
+  ): string {
+    const { isTwoWay, rows } = pathwayDirection(
+      this.dependencies.feed.table('pathways') as Pathways[],
+      pathway
     );
-    return opposite
-      ? `<button type="button" class="link self-start text-sm ${PATHWAY_REF_ROW}" data-pathway-id="${escapeHtml(opposite.pathway_id)}">${t('view.oppositeDirection')}</button>`
-      : '';
+    const names = new Map([
+      [pathway.from_stop_id, fromStop?.stop_name],
+      [pathway.to_stop_id, toStop?.stop_name],
+    ]);
+    // Inside a station every node can have the name of the station.
+    const isNamed = new Set(names.values()).size === names.size;
+    const choices = rows.map(({ pathway_id, to_stop_id }) => ({
+      pathway_id,
+      label: t('view.directionTo', {
+        stop: (isNamed && names.get(to_stop_id)) || to_stop_id,
+      }),
+    }));
+    const about = rows.length
+      ? t('view.twoWayRows')
+      : isTwoWay
+        ? t('view.twoWay')
+        : t('view.oneWay');
+    return `
+      ${this.renderEndpoints(pathway, fromStop, toStop, isTwoWay)}
+      <p class="text-sm opacity-70">${escapeHtml(about)}</p>
+      ${
+        choices.length
+          ? directionSwitch(choices, pathway.pathway_id, {
+              name: t('view.direction'),
+              rowClass: PATHWAY_REF_ROW,
+            })
+          : ''
+      }
+    `;
   }
 
   private renderEndpoints(
     pathway: Pathways,
     fromStop: Stops | null,
-    toStop: Stops | null
+    toStop: Stops | null,
+    isTwoWay: boolean
   ): string {
     const renderCrumb = (
       typeLabel: string,
@@ -124,7 +158,7 @@ export class PathwayViewController {
     return `
       <div class="flex flex-wrap items-start gap-x-2 gap-y-2 text-sm">
         ${renderCrumb(t('view.from'), pathway.from_stop_id, fromStop)}
-        <span aria-hidden="true" class="pt-4 opacity-40 select-none">/</span>
+        <span class="pt-5">${directionArrow(isTwoWay)}</span>
         ${renderCrumb(t('view.to'), pathway.to_stop_id, toStop)}
       </div>
     `;
