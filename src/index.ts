@@ -576,7 +576,7 @@ export class GTFSEditor {
           body: '<div id="changes-panel"></div>',
           actions: [{ label: t('common.close'), onClick: () => {} }],
           escapeAction: 0,
-          boxClassName: FULL_SCREEN_MODAL_BOX,
+          boxClassName: 'max-w-xl',
           onMount: () => {
             this.historyController
               .render()
