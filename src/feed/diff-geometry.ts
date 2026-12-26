@@ -56,6 +56,17 @@ export interface DiffFeatureProps {
    * changed entity's reference geometry and on move lines.
    */
   label?: string;
+  /**
+   * JSON array of the live objects the mark is part of, each as
+   * `diffOwner(table, key)`: a shape's routes, a stop's station. MapLibre
+   * turns array properties into strings.
+   */
+  owners?: string;
+}
+
+/** An object as `owners` lists it. */
+export function diffOwner(table: string, key: string): string {
+  return `${table}:${key}`;
 }
 
 export type DiffFeature = Feature<Point | LineString, DiffFeatureProps>;
@@ -78,6 +89,8 @@ export interface DiffGeometryInput {
   trips: { key: string; entry: DiffEntry; ids: GroupIds }[];
   /** Reference stop_id to live stop_id, for comparing stop lists. */
   stopRenames: Map<string, string>;
+  /** Reference route_id to live route_id. */
+  routeRenames: Map<string, string>;
 }
 
 function collection<G extends Point | LineString>(
@@ -91,6 +104,7 @@ function props(
   key: string,
   entry: DiffEntry,
   side: DiffFeatureProps['side'],
+  owners: Iterable<string>,
   label?: string
 ): DiffFeatureProps {
   return {
@@ -100,8 +114,63 @@ function props(
     side,
     formatting: entry.formatting,
     ...(entry.renamedFrom !== undefined && { renamedFrom: entry.renamedFrom }),
+    owners: JSON.stringify([...owners]),
     ...(label !== undefined && { label }),
   };
+}
+
+/** The owners of a row of the reference or of the live feed. */
+type OwnersOf = (id: string, side: 'ref' | 'live') => Iterable<string>;
+
+/** The stations above each stop, by live stop_id. */
+function stationsOf(
+  ref: ReferenceStore,
+  live: ReferenceStore,
+  renames: Map<string, string>
+): OwnersOf {
+  const read = (s: ReferenceStore) => {
+    const parents = new Map<string, string>();
+    s.scan('stops', ['stop_id', 'parent_station'], ([id, parent]) => {
+      if (parent) {
+        parents.set(id, parent);
+      }
+    });
+    return parents;
+  };
+  const parents = { ref: read(ref), live: read(live) };
+  return (id, side) => {
+    const out = new Set<string>();
+    let at = parents[side].get(id);
+    while (at && !out.has(at)) {
+      out.add(at);
+      at = parents[side].get(at);
+    }
+    return [...out].map((stop) =>
+      diffOwner('stops', side === 'ref' ? (renames.get(stop) ?? stop) : stop)
+    );
+  };
+}
+
+/** The routes whose trips use each of the wanted shapes, by live route_id. */
+function routesOfShapes(
+  ref: ReferenceStore,
+  live: ReferenceStore,
+  input: DiffGeometryInput
+): OwnersOf {
+  const read = (s: ReferenceStore, side: keyof GroupIds) => {
+    const routes = new Map(
+      input.shapes.map(({ ids }) => [ids[side], new Set<string>()])
+    );
+    if (routes.size > 0) {
+      s.scan('trips', ['shape_id', 'route_id'], ([shape, route]) => {
+        const id = side === 'ref' ? input.routeRenames.get(route) : undefined;
+        routes.get(shape)?.add(diffOwner('routes', id ?? route));
+      });
+    }
+    return routes;
+  };
+  const routes = { ref: read(ref, 'ref'), live: read(live, 'live') };
+  return (id, side) => routes[side].get(id) ?? [];
 }
 
 /** A stop's label: its name, or `old -> new` when a changed stop's name changed. */
@@ -170,7 +239,10 @@ function shapeLine(s: ReferenceStore, id: string): Position[] {
   return s.hasTable('shapes') ? toLine(s.shapeCoords(id)) : [];
 }
 
-function stopFeatures(input: DiffGeometryInput['stops']): DiffFeature[] {
+function stopFeatures(
+  input: DiffGeometryInput['stops'],
+  ownersOf: OwnersOf
+): DiffFeature[] {
   const out: DiffFeature[] = [];
   const point = (at: Position, p: DiffFeatureProps): void => {
     out.push({
@@ -191,6 +263,7 @@ function stopFeatures(input: DiffGeometryInput['stops']): DiffFeature[] {
             key,
             entry,
             'reference',
+            ownersOf(key, 'ref'),
             stopLabel(key, entry, reference, live)
           )
         );
@@ -200,17 +273,25 @@ function stopFeatures(input: DiffGeometryInput['stops']): DiffFeature[] {
     if (!to) {
       continue;
     }
+    const owners = ownersOf(key, 'live');
     point(
       to,
-      props('stops', key, entry, 'live', stopLabel(key, entry, reference, live))
+      props(
+        'stops',
+        key,
+        entry,
+        'live',
+        owners,
+        stopLabel(key, entry, reference, live)
+      )
     );
     if (
       entry.kind === 'changed' &&
       from &&
       (from[0] !== to[0] || from[1] !== to[1])
     ) {
-      point(from, props('stops', key, entry, 'reference'));
-      out.push(line([from, to], props('stops', key, entry, 'move')));
+      point(from, props('stops', key, entry, 'reference', owners));
+      out.push(line([from, to], props('stops', key, entry, 'move', owners)));
     }
   }
   return out;
@@ -219,23 +300,30 @@ function stopFeatures(input: DiffGeometryInput['stops']): DiffFeature[] {
 function shapeFeatures(
   ref: ReferenceStore,
   live: ReferenceStore,
-  input: DiffGeometryInput['shapes']
+  input: DiffGeometryInput['shapes'],
+  ownersOf: OwnersOf
 ): Feature<LineString, DiffFeatureProps>[] {
   const out: Feature<LineString, DiffFeatureProps>[] = [];
   for (const { key, entry, ids } of input) {
+    const owners = new Set([
+      ...ownersOf(ids.ref, 'ref'),
+      ...ownersOf(ids.live, 'live'),
+    ]);
     const old = entry.kind === 'added' ? [] : shapeLine(ref, ids.ref);
     if (entry.kind === 'removed') {
       if (old.length >= 2) {
-        out.push(line(old, props('shapes', key, entry, 'reference', key)));
+        out.push(
+          line(old, props('shapes', key, entry, 'reference', owners, key))
+        );
       }
       continue;
     }
     const now = shapeLine(live, ids.live);
     if (now.length >= 2) {
-      out.push(line(now, props('shapes', key, entry, 'live', key)));
+      out.push(line(now, props('shapes', key, entry, 'live', owners, key)));
     }
     if (old.length >= 2 && !sameLine(old, now)) {
-      out.push(line(old, props('shapes', key, entry, 'reference')));
+      out.push(line(old, props('shapes', key, entry, 'reference', owners)));
     }
   }
   return out;
@@ -306,10 +394,12 @@ function stopListFeatures(
   const livePos = positionsOf(live);
   const refLabel = tripLabelsOf(ref);
   const liveLabel = tripLabelsOf(live);
-  const drawn = new Set<string>();
+  /** By line, the routes of the trips that share it. */
+  const drawn = new Map<string, { p: DiffFeatureProps; owners: Set<string> }>();
   const draw = (
     stops: string[],
     pos: Map<string, Position>,
+    route: string,
     p: DiffFeatureProps
   ): void => {
     const coords = stops.flatMap((id) => {
@@ -317,10 +407,17 @@ function stopListFeatures(
       return at ? [at] : [];
     });
     const once = `${p.side}:${p.state}:${coords.join(';')}`;
-    if (coords.length >= 2 && !drawn.has(once)) {
-      drawn.add(once);
+    if (coords.length < 2) {
+      return;
+    }
+    let shared = drawn.get(once);
+    if (!shared) {
+      shared = { p, owners: new Set() };
+      drawn.set(once, shared);
       out.push(line(coords, p));
     }
+    shared.owners.add(diffOwner('routes', route));
+    shared.p.owners = JSON.stringify([...shared.owners]);
   };
   for (const { key, entry, ids } of input.trips) {
     const before =
@@ -344,7 +441,8 @@ function stopListFeatures(
         draw(
           after,
           livePos(),
-          props('trips', key, entry, 'live', liveLabel(ids.live, trip))
+          trip?.route_id ?? '',
+          props('trips', key, entry, 'live', [], liveLabel(ids.live, trip))
         );
       }
     }
@@ -353,7 +451,13 @@ function stopListFeatures(
       if (!hasShape(ref, trip)) {
         const label =
           entry.kind === 'removed' ? refLabel(ids.ref, trip) : undefined;
-        draw(before, refPos(), props('trips', key, entry, 'reference', label));
+        const route = trip?.route_id ?? '';
+        draw(
+          before,
+          refPos(),
+          input.routeRenames.get(route) ?? route,
+          props('trips', key, entry, 'reference', [], label)
+        );
       }
     }
   }
@@ -368,8 +472,12 @@ export function diffGeometry(
 ): DiffGeometry {
   const t0 = performance.now();
   const out: DiffGeometry = {
-    stops: collection(stopFeatures(input.stops)),
-    shapes: collection(shapeFeatures(ref, live, input.shapes)),
+    stops: collection(
+      stopFeatures(input.stops, stationsOf(ref, live, input.stopRenames))
+    ),
+    shapes: collection(
+      shapeFeatures(ref, live, input.shapes, routesOfShapes(ref, live, input))
+    ),
     stopLists: collection(stopListFeatures(ref, live, input)),
   };
   const points = out.shapes.features.reduce(

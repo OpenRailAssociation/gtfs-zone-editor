@@ -7,15 +7,23 @@
  * any of its sides, and the read-only page of a removed one. A label's
  * image id names its state and text, labels without text draw nothing, and
  * colliding labels place removed, changed, added, then formatting-only.
+ * With an object open its own marks and those that are part of it stay at
+ * full strength and the others fade; a page without marks fades nothing.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0001-diff-mode.md
  */
 
 import { describe, expect, it } from 'vitest';
 import type { ExpressionSpecification } from 'maplibre-gl';
-import type { DiffFeatureProps, DiffGeometry } from '../src/feed/diff-geometry';
+import {
+  diffOwner,
+  type DiffFeatureProps,
+  type DiffGeometry,
+} from '../src/feed/diff-geometry';
+import type { PageLocation } from '../src/types/page-state';
 import {
   CURRENT_GEOMETRY_FILTER,
   FORMATTING_OPACITY,
+  UNFOCUSED_OPACITY,
   MOVE_FILTER,
   LABEL_FILTER,
   LABEL_IMAGE_EXPRESSION,
@@ -23,6 +31,7 @@ import {
   OLD_GEOMETRY_FILTER,
   diffClickTarget,
   diffColorExpression,
+  diffFocus,
   diffLabelImageId,
   diffLabelImages,
   diffLines,
@@ -49,6 +58,12 @@ function evaluate(expr: unknown, props: DiffFeatureProps): unknown {
       return args.map((_, i) => String(at(i))).join('');
     case '==':
       return at(0) === at(1);
+    case 'in':
+      return String(at(1)).includes(String(at(0)));
+    case 'coalesce':
+      return at(0) ?? at(1);
+    case '*':
+      return (at(0) as number) * (at(1) as number);
     case '!=':
       return at(0) !== at(1);
     case 'all':
@@ -104,6 +119,41 @@ describe('diff colours', () => {
     expect(evaluate(expr, props({ formatting: true }))).toBeCloseTo(
       0.8 * FORMATTING_OPACITY
     );
+  });
+});
+
+describe('diff focus', () => {
+  const opacity = (page: PageLocation, over: Partial<DiffFeatureProps>) =>
+    evaluate(diffOpacityExpression(1, diffFocus(page)), props(over));
+  const owners = JSON.stringify([diffOwner('stops', 'ST"1')]);
+
+  it('keeps the marks of the open object and fades the others', () => {
+    const page = { type: 'stop', stop_id: 'S1' } as const;
+    expect(opacity(page, { key: 'S1' })).toBe(1);
+    expect(opacity(page, { key: 'S11' })).toBe(UNFOCUSED_OPACITY);
+    expect(opacity(page, { table: 'shapes', key: 'S1' })).toBe(
+      UNFOCUSED_OPACITY
+    );
+  });
+
+  it('keeps what is part of the open object', () => {
+    expect(opacity({ type: 'stop', stop_id: 'ST"1' }, { owners })).toBe(1);
+    expect(opacity({ type: 'stop', stop_id: '1' }, { owners })).toBe(
+      UNFOCUSED_OPACITY
+    );
+  });
+
+  it('follows a removed page, and fades nothing without an object', () => {
+    const removed = { type: 'removed', table: 'stops', key: 'S1' } as const;
+    expect(opacity(removed, {})).toBe(1);
+    expect(opacity(removed, { key: 'S2' })).toBe(UNFOCUSED_OPACITY);
+    for (const page of [
+      { type: 'home' },
+      { type: 'agency', agency_id: 'S2' },
+      { type: 'service', service_id: 'S2' },
+    ] as const) {
+      expect(opacity(page, {})).toBe(1);
+    }
   });
 });
 

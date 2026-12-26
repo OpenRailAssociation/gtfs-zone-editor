@@ -1172,6 +1172,7 @@ export class FeedDiff {
       shapes: group('shapes'),
       trips: group('stop_times'),
       stopRenames: this.maps.stop_id,
+      routeRenames: this.maps.route_id,
     });
   }
 }

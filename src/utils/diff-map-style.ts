@@ -7,9 +7,14 @@
 
 import type { ExpressionSpecification } from 'maplibre-gl';
 import type { FeatureCollection, LineString, Point } from 'geojson';
-import type { DiffFeatureProps, DiffGeometry } from '../feed/diff-geometry';
+import {
+  diffOwner,
+  type DiffFeatureProps,
+  type DiffGeometry,
+} from '../feed/diff-geometry';
 import type { DiffKind } from '../feed/feed-diff';
-import type { PageState } from '../types/page-state';
+import type { PageLocation, PageState } from '../types/page-state';
+import { removedPageTarget } from './removed-page';
 
 /** DaisyUI tokens per state, and what to paint when one does not resolve. */
 export const DIFF_STATE_TOKENS: Readonly<
@@ -38,13 +43,57 @@ export function diffColorExpression(
   ];
 }
 
-/** `full` for a real change, faded for a formatting-only one. */
-export function diffOpacityExpression(full: number): ExpressionSpecification {
-  return [
+/** Opacity of the marks of other objects while one is open. */
+export const UNFOCUSED_OPACITY = 0.2;
+
+/** The open object, as a store table and its diff entry key. */
+export interface DiffFocus {
+  table: string;
+  key: string;
+}
+
+/** Page types whose objects have marks of their own on the map. */
+const FOCUS_TABLES: readonly string[] = ['routes', 'stops', 'shapes'];
+
+/** The object whose marks stay at full strength on `page`; null for all. */
+export function diffFocus(page: PageLocation): DiffFocus | null {
+  const target = page.type === 'removed' ? page : removedPageTarget(page);
+  return target && FOCUS_TABLES.includes(target.table)
+    ? { table: target.table, key: target.key }
+    : null;
+}
+
+/**
+ * `full` for a real change, faded for a formatting-only one, and faded again
+ * for a mark that is not part of `focus`.
+ */
+export function diffOpacityExpression(
+  full: number,
+  focus: DiffFocus | null = null
+): ExpressionSpecification {
+  const opacity: ExpressionSpecification = [
     'case',
     ['==', ['get', 'formatting'], true],
     full * FORMATTING_OPACITY,
     full,
+  ];
+  if (!focus) {
+    return opacity;
+  }
+  const { table, key } = focus;
+  return [
+    'case',
+    [
+      'any',
+      ['all', ['==', ['get', 'table'], table], ['==', ['get', 'key'], key]],
+      [
+        'in',
+        JSON.stringify(diffOwner(table, key)),
+        ['coalesce', ['get', 'owners'], ''],
+      ],
+    ],
+    opacity,
+    ['*', UNFOCUSED_OPACITY, opacity],
   ];
 }
 

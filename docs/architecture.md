@@ -290,9 +290,11 @@ that lands after a newer request. A veil in the base colour dims the
 basemap and the normal layers; above it each state takes its theme colour
 (success, warning, error), the old point or line of a changed element sits
 under the new one hollow or dashed, and a formatting-only change is drawn
-faint. The layers are kept on top of any added later. A click opens the
-live page of the stop, shape or trip's timetable from any side of it; a
-removed element has no page and shows a popup instead.
+faint. With a route, stop, station or shape open, its marks and those of what
+is part of it (`owners`: a shape's routes, a stop's station) stay at full
+strength and the others fade (`diffFocus`). The layers are kept on top of any added later. A click opens the
+live page of the stop, shape or trip's timetable from any side of it, and the
+read-only page of a removed element.
 `tests/diff-map-style.test.ts` holds this.
 
 **Pages.** An entity page shows the diff through `src/modules/page-diff.ts`,

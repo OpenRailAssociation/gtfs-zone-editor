@@ -28,6 +28,7 @@ import {
   OLD_GEOMETRY_FILTER,
   diffClickTarget,
   diffColorExpression,
+  diffFocus,
   diffLabelImages,
   diffLines,
   diffOpacityExpression,
@@ -70,6 +71,23 @@ const LAYER_ORDER = [
 
 const VEIL_OPACITY = 0.55;
 
+type OpacityProperty =
+  'line-opacity' | 'icon-opacity' | 'circle-opacity' | 'circle-stroke-opacity';
+
+/** What fades with the open object, and its opacity at full strength. */
+const OPACITIES: [layer: string, property: OpacityProperty, full: number][] = [
+  [LINES_OLD_LAYER, 'line-opacity', 0.7],
+  [LINES_CASING_LAYER, 'line-opacity', 0.9],
+  [LINES_LAYER, 'line-opacity', 1],
+  [LINES_LABEL_LAYER, 'icon-opacity', 1],
+  [MOVE_LAYER, 'line-opacity', 0.9],
+  [STOPS_OLD_LAYER, 'circle-opacity', 1],
+  [STOPS_OLD_LAYER, 'circle-stroke-opacity', 0.8],
+  [STOPS_LAYER, 'circle-opacity', 1],
+  [STOPS_LAYER, 'circle-stroke-opacity', 1],
+  [STOPS_LABEL_LAYER, 'icon-opacity', 1],
+];
+
 export class DiffLayers {
   private geometry: DiffGeometry | null = null;
   /** Bumped per request and on every status change, so late results drop. */
@@ -90,6 +108,7 @@ export class DiffLayers {
     // swap's re-add) would land above the veil; put ours back on top, and
     // back at all after a style swap dropped them.
     this.map.on('idle', () => this.restack());
+    this.pageStateManager.addNavigationHandler(() => this.applyFocus());
   }
 
   attach(diff: DiffController): void {
@@ -225,6 +244,7 @@ export class DiffLayers {
     if (this.labels) {
       this.addLabelImages();
     }
+    this.applyFocus();
     stops?.setData(this.geometry.stops);
     lines?.setData(diffLines(this.geometry));
     console.log(
@@ -233,6 +253,21 @@ export class DiffLayers {
         this.geometry.stopLists.features.length
       } line features`
     );
+  }
+
+  /** The marks of the open object at full strength, the others faded. */
+  private applyFocus(): void {
+    if (!this.map.getLayer(VEIL_LAYER)) {
+      return;
+    }
+    const focus = diffFocus(this.pageStateManager.getPageState());
+    for (const [layer, property, full] of OPACITIES) {
+      this.map.setPaintProperty(
+        layer,
+        property,
+        diffOpacityExpression(full, focus)
+      );
+    }
   }
 
   private ensureLayers(): void {
@@ -263,7 +298,6 @@ export class DiffLayers {
         'line-color': color,
         'line-width': 3,
         'line-dasharray': [2, 2],
-        'line-opacity': diffOpacityExpression(0.7),
       },
     });
     map.addLayer({
@@ -275,7 +309,6 @@ export class DiffLayers {
       paint: {
         'line-color': base,
         'line-width': 7,
-        'line-opacity': diffOpacityExpression(0.9),
       },
     });
     map.addLayer({
@@ -287,7 +320,6 @@ export class DiffLayers {
       paint: {
         'line-color': color,
         'line-width': 4,
-        'line-opacity': diffOpacityExpression(1),
       },
     });
     const visibility = this.labels ? 'visible' : 'none';
@@ -306,7 +338,6 @@ export class DiffLayers {
         'icon-allow-overlap': false,
         'icon-padding': 4,
       },
-      paint: { 'icon-opacity': diffOpacityExpression(1) },
     });
     map.addLayer({
       id: DIFF_LINES_CLICK_LAYER,
@@ -323,7 +354,6 @@ export class DiffLayers {
         'line-color': color,
         'line-width': 2,
         'line-dasharray': [1, 1.5],
-        'line-opacity': diffOpacityExpression(0.9),
       },
     });
     map.addLayer({
@@ -336,8 +366,6 @@ export class DiffLayers {
         'circle-color': base,
         'circle-stroke-color': color,
         'circle-stroke-width': 2,
-        'circle-opacity': diffOpacityExpression(1),
-        'circle-stroke-opacity': diffOpacityExpression(0.8),
       },
     });
     map.addLayer({
@@ -354,8 +382,6 @@ export class DiffLayers {
         'circle-color': color,
         'circle-stroke-color': base,
         'circle-stroke-width': 1.5,
-        'circle-opacity': diffOpacityExpression(1),
-        'circle-stroke-opacity': diffOpacityExpression(1),
       },
     });
     map.addLayer({
@@ -373,7 +399,6 @@ export class DiffLayers {
         'icon-allow-overlap': false,
         'icon-padding': 4,
       },
-      paint: { 'icon-opacity': diffOpacityExpression(1) },
     });
     map.addLayer({
       id: DIFF_STOPS_CLICK_LAYER,
