@@ -24,6 +24,7 @@ import {
   getStopDisplay,
   renderOptionLabel,
 } from '../utils/entity-display';
+import { stopRowIcon } from '../utils/entity-icons';
 import { formatDateRange, formatDaysOfWeek } from '../utils/entity-references';
 import { stopLocationType } from '../utils/area-hierarchy';
 import { deleteOp, insertOp } from '../feed/patch-build';
@@ -322,6 +323,7 @@ async function fareStopOptions(
       value: String(row.stop_id ?? ''),
       primary: renderOptionLabel(getStopDisplay(row as Record<string, string>)),
       secondary: String(row.stop_id ?? ''),
+      icon: stopRowIcon(row),
     }));
 }
 

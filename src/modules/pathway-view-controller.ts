@@ -2,7 +2,8 @@ import type { Pathways, Stops } from '../types/gtfs-entities';
 import type { EditorFeed } from '../feed/editor-feed';
 import { renderInlineEntityFields } from '../utils/inline-editable-field';
 import { GTFS_TABLES } from '../types/gtfs';
-import { ENTITY_REF_BTN } from '../utils/entity-references';
+import { oppositePathway } from 'gtfs-zone-web-common/gtfs/pathway-connections';
+import { ENTITY_REF_BTN, PATHWAY_REF_ROW } from '../utils/entity-references';
 import { getStopDisplay, renderOptionLabel } from '../utils/entity-display';
 import { pathwayModeLabel } from '../utils/pathway-modes';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
@@ -70,6 +71,7 @@ export class PathwayViewController {
             <div class="card bg-base-100 shadow-lg">
               <div class="card-body p-4">
                 ${this.renderEndpoints(pathway, fromStop, toStop)}
+                ${this.renderOpposite(pathway_id)}
                 <div class="divider my-2"></div>
                 <div class="max-w-md">
                   ${fieldsHtml}
@@ -86,6 +88,17 @@ export class PathwayViewController {
       );
       return this.renderError(t('view.pathwayFailed'));
     }
+  }
+
+  /** The map and its lists open one row for both directions of a pathway. */
+  private renderOpposite(pathway_id: string): string {
+    const opposite = oppositePathway(
+      this.dependencies.feed.table('pathways'),
+      pathway_id
+    );
+    return opposite
+      ? `<button type="button" class="link self-start text-sm ${PATHWAY_REF_ROW}" data-pathway-id="${escapeHtml(opposite.pathway_id)}">${t('view.oppositeDirection')}</button>`
+      : '';
   }
 
   private renderEndpoints(

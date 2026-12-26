@@ -15,7 +15,9 @@ import {
   locationIdClash,
   readNewLocationIdOwners,
 } from '../utils/location-id-owners';
-import { resolveThemeColor } from 'gtfs-zone-web-common/util/theme-color';
+import { mapAccent, mapGround } from 'gtfs-zone-web-common/map/basemap-control';
+import { stopImageId } from 'gtfs-zone-web-common/map/stop-marker-style';
+import { GRID, STATE_RING } from 'gtfs-zone-web-common/marks/tokens';
 import { GTFS_TABLES } from '../types/gtfs';
 import { fieldLabel, gtfsField } from 'gtfs-zone-web-common/gtfs/field';
 import { t, tHtml } from '../i18n/messages';
@@ -35,7 +37,9 @@ import { STATION_STACKS_LAYER } from 'gtfs-zone-web-common/map/station-internals
 
 /** The marker shown while the New stop modal is open. */
 const PENDING_STOP_SOURCE = 'pending-stop';
+const PENDING_STOP_RING_LAYER = 'pending-stop-ring';
 const PENDING_STOP_LAYER = 'pending-stop';
+const PENDING_STOP_PX = 20;
 
 export interface InteractionCallbacks {
   onRouteClick?: (route_id: string) => void;
@@ -273,7 +277,7 @@ export class InteractionHandler {
 
   /** Do what a click on one of `targets` does; the user picks from several. */
   private async chooseAndOpen(targets: ClickTarget[]): Promise<void> {
-    const target = await chooseTarget(this.map, this.feed, targets);
+    const target = await chooseTarget(this.feed, targets);
     if (!target) {
       return;
     }
@@ -349,7 +353,7 @@ export class InteractionHandler {
    */
   private showPendingStopMarker(lng: number, lat: number): void {
     this.removePendingStopMarker();
-    const accent = resolveThemeColor('--color-primary', '#3b82f6');
+    const accent = mapAccent(this.map);
     this.map.addSource(PENDING_STOP_SOURCE, {
       type: 'geojson',
       data: {
@@ -359,21 +363,35 @@ export class InteractionHandler {
       },
     });
     this.map.addLayer({
-      id: PENDING_STOP_LAYER,
+      id: PENDING_STOP_RING_LAYER,
       type: 'circle',
       source: PENDING_STOP_SOURCE,
       paint: {
-        'circle-radius': 7,
+        'circle-radius': PENDING_STOP_PX / 2 + STATE_RING.gap,
         'circle-color': accent,
-        'circle-stroke-color': '#ffffff',
-        'circle-stroke-width': 2,
+        'circle-opacity': STATE_RING.fill,
+        'circle-stroke-color': accent,
+        'circle-stroke-width': STATE_RING.selected,
+      },
+    });
+    this.map.addLayer({
+      id: PENDING_STOP_LAYER,
+      type: 'symbol',
+      source: PENDING_STOP_SOURCE,
+      layout: {
+        'icon-image': stopImageId(mapGround(this.map), 'stop', 'large'),
+        'icon-size': PENDING_STOP_PX / GRID,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
       },
     });
   }
 
   private removePendingStopMarker(): void {
-    if (this.map.getLayer(PENDING_STOP_LAYER)) {
-      this.map.removeLayer(PENDING_STOP_LAYER);
+    for (const id of [PENDING_STOP_LAYER, PENDING_STOP_RING_LAYER]) {
+      if (this.map.getLayer(id)) {
+        this.map.removeLayer(id);
+      }
     }
     if (this.map.getSource(PENDING_STOP_SOURCE)) {
       this.map.removeSource(PENDING_STOP_SOURCE);
@@ -392,7 +410,7 @@ export class InteractionHandler {
     );
     const stop_id =
       endpoints.length > 0
-        ? (await chooseTarget(this.map, this.feed, endpoints))?.key
+        ? (await chooseTarget(this.feed, endpoints))?.key
         : (this.queryFeaturesOnLayers(e.point, ['stops-clickarea'])[0]
             ?.properties?.stop_id as string | undefined);
     if (!stop_id || this.currentMode !== MapMode.ADD_PATHWAY) {

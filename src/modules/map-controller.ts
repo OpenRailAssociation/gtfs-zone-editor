@@ -385,6 +385,7 @@ export class MapController {
         void this.writeStopMove(stop_id, coords);
       },
       onEnd: () => {
+        this.layerManager?.setMovedStop(null);
         if (this.getCurrentMode() === MapMode.MOVE_STOP) {
           this.setMapMode(MapMode.NAVIGATE);
         }
@@ -444,6 +445,7 @@ export class MapController {
     onBasemapChanged(this.map, async () => {
       console.log('Re-adding GTFS layers after basemap change...');
       this.placeMarker?.redraw();
+      this.stopMove?.refreshColors();
 
       // Check if we have GTFS data loaded
       if (!this.feed?.isOpen) {
@@ -970,6 +972,7 @@ export class MapController {
     }
     this.layerManager?.refreshAccentColor();
     this.diffLayers?.refreshColors();
+    this.stopMove?.refreshColors();
     this.placeMarker?.redraw();
   }
 
@@ -1621,6 +1624,7 @@ export class MapController {
     this.setMapMode(MapMode.MOVE_STOP);
     this.callbacks.onStopMoveStart?.();
     this.stopMove.start(stop, this.layerManager?.stopPosition(stop_id) ?? null);
+    this.layerManager?.setMovedStop(stop_id);
   }
 
   public isMovingStop(): boolean {

@@ -16,13 +16,12 @@ import {
 import type { EditorFeed, FeedRow } from '../feed/editor-feed';
 import { normalizeAgencyId } from '../utils/agency-helpers';
 import { listZones, zoneName } from './zone-store';
-import {
-  neutralMarker,
-  routeMarker,
-  stopMarker,
-  type SearchEntry,
-  type SearchGroup,
+import type {
+  SearchEntry,
+  SearchGroup,
 } from 'gtfs-zone-web-common/ui/search-controller';
+import { objectIcon } from 'gtfs-zone-web-common/marks/svg';
+import { routeRowIcon, stopRowIcon } from '../utils/entity-icons';
 import { t } from '../i18n/messages';
 
 /** Non-empty values only, so the haystack has no runs of blanks to match into. */
@@ -110,7 +109,7 @@ async function buildEntries(feed: EditorFeed): Promise<GroupEntries> {
     }
     entries.stops.push({
       payload: { kind: 'entity', state: { type: 'stop', stop_id } },
-      icon: stopMarker(stop['location_type']),
+      icon: stopRowIcon(stop),
       primary: getStopDisplay(stop).primary,
       secondary: stop['stop_code'] || stop_id,
       haystack: haystack(
@@ -132,7 +131,7 @@ async function buildEntries(feed: EditorFeed): Promise<GroupEntries> {
     const display = getRouteDisplay(route);
     entries.routes.push({
       payload: { kind: 'entity', state: { type: 'route', route_id } },
-      icon: routeMarker(route['route_color']),
+      icon: routeRowIcon(route_id, route),
       primary: display.primary,
       secondary:
         route['route_long_name'] && route['route_long_name'] !== display.primary
@@ -152,7 +151,7 @@ async function buildEntries(feed: EditorFeed): Promise<GroupEntries> {
     const agency_id = normalizeAgencyId(agency['agency_id']);
     entries.agencies.push({
       payload: { kind: 'entity', state: { type: 'agency', agency_id } },
-      icon: neutralMarker(),
+      icon: objectIcon('agency'),
       primary: getAgencyDisplay(agency).primary,
       secondary: agency_id,
       haystack: haystack(agency['agency_name'], agency_id),
@@ -164,7 +163,7 @@ async function buildEntries(feed: EditorFeed): Promise<GroupEntries> {
     const name = zoneName(feature);
     entries.zones.push({
       payload: { kind: 'entity', state: { type: 'zone', location_id } },
-      icon: neutralMarker(),
+      icon: objectIcon('zone'),
       primary: name || location_id,
       secondary: location_id,
       haystack: haystack(name, location_id, t('search.zoneTerms')),
@@ -182,7 +181,7 @@ async function buildEntries(feed: EditorFeed): Promise<GroupEntries> {
         kind: 'entity',
         state: { type: 'location_group', location_group_id },
       },
-      icon: neutralMarker(),
+      icon: objectIcon('locationGroup'),
       primary: name || location_group_id,
       secondary: location_group_id,
       haystack: haystack(name, location_group_id, t('search.groupTerms')),
@@ -192,7 +191,7 @@ async function buildEntries(feed: EditorFeed): Promise<GroupEntries> {
   for (const [shape_id, summary] of Object.entries(shapeSummary)) {
     entries.shapes.push({
       payload: { kind: 'entity', state: { type: 'shape', shape_id } },
-      icon: neutralMarker(),
+      icon: objectIcon('shape'),
       primary: shape_id,
       secondary: t('shapes.pts', { count: summary.points }),
       haystack: haystack(shape_id, t('search.shapeTerms')),

@@ -12,6 +12,7 @@ import type { EditorFeed } from '../feed/editor-feed';
 import { GTFS_TABLES } from '../types/gtfs';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { getRouteDisplay, renderCardLabel } from '../utils/entity-display';
+import { routeRowIcon } from '../utils/entity-icons';
 import { renderFieldLabel, type FieldConfig } from '../utils/field-component';
 import { openInlineEditor } from '../utils/inline-edit';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
@@ -275,7 +276,7 @@ export class ZoneViewController {
         : `<span class="font-mono">${escapeHtml(route_id)}</span>`;
       rows.push(`
         <div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${ZONE_ROUTE_ROW}" data-route-id="${escapeHtml(route_id)}">
-          ${dot}<div class="flex-1 min-w-0">${label}</div>
+          ${routeRowIcon(route_id, route)}${dot}<div class="flex-1 min-w-0">${label}</div>
           <div class="badge badge-outline badge-sm">${t('count.trips', { count })}</div>
         </div>
       `);

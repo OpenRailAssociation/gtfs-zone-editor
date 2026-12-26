@@ -24,8 +24,6 @@ export interface OptionPickerItem {
   wrap?: boolean;
   /** HTML before the primary. */
   icon?: string;
-  /** Belongs to the option before it: no rule between them, except in a search. */
-  continues?: boolean;
 }
 
 export interface OptionPickerOptions {
@@ -277,9 +275,6 @@ function mountPicker(
         'flex items-center gap-2 px-3 py-2 cursor-pointer border-b border-base-200 last:border-0';
       if (!mode.closeOnPick) {
         row.classList.add('rounded-lg');
-      }
-      if (!q && shown[i + 1]?.continues) {
-        row.classList.replace('border-base-200', 'border-transparent');
       }
       row.innerHTML = `
         ${item.icon ?? ''}

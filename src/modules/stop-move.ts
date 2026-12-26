@@ -7,7 +7,11 @@
  */
 
 import type { Map as MapLibreMap, PaddingOptions } from 'maplibre-gl';
+import type { StopKind } from 'gtfs-zone-web-common/gtfs/stop-markers';
+import { mapAccent, mapGround } from 'gtfs-zone-web-common/map/basemap-control';
 import { fitPadding } from 'gtfs-zone-web-common/map/fit-padding';
+import { nodeMarkup } from 'gtfs-zone-web-common/marks/svg';
+import { GRID, GROUNDS, STATE_RING } from 'gtfs-zone-web-common/marks/tokens';
 import { modalStackDepth } from 'gtfs-zone-web-common/ui/modal-utils';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import type { FeedRow } from '../feed/editor-feed';
@@ -21,6 +25,7 @@ import {
   samePoint,
   type LngLatPoint,
 } from '../utils/stop-move';
+import { stopKind, stopMarkPx, stopRole } from '../utils/stop-marks';
 import { greatCircleM } from '../utils/stop-rules';
 import { formatDistance, getUnits } from '../utils/units';
 
@@ -30,6 +35,7 @@ const MIN_VISIBLE = 80;
 
 interface ActiveMove {
   row: FeedRow;
+  kind: StopKind;
   /** Where the map draws the stop now; null when it draws it nowhere. */
   origin: LngLatPoint | null;
   /** The opening ease has landed, so the map's centre is the new place. */
@@ -81,6 +87,7 @@ export class StopMove {
     const teardown = new AbortController();
     const move: ActiveMove = {
       row,
+      kind: stopKind(row),
       origin,
       arrived: false,
       before: {
@@ -90,7 +97,7 @@ export class StopMove {
         pitch: map.getPitch(),
         padding: map.getPadding(),
       },
-      overlay: renderOverlay(),
+      overlay: renderOverlay(stopKind(row)),
       bar: renderBar(),
       teardown,
     };
@@ -261,13 +268,35 @@ export class StopMove {
       line.setAttribute('x2', String(pin.x));
       line.setAttribute('y2', String(pin.y));
     }
-    const place = (name: string, at: { x: number; y: number }) =>
-      move.overlay
-        .querySelector(`[data-move="${name}"]`)!
-        .setAttribute('transform', `translate(${at.x} ${at.y})`);
-    place('ghost', from);
-    place('pin', pin);
+    const px = stopMarkPx(move.kind, this.map.getZoom());
+    for (const [name, at] of [
+      ['ghost', from],
+      ['pin', pin],
+    ] as const) {
+      const mark = move.overlay.querySelector(`[data-move="${name}"]`)!;
+      mark.setAttribute('transform', `translate(${at.x} ${at.y})`);
+      mark
+        .querySelector('[data-mark]')!
+        .setAttribute('transform', `scale(${px / GRID})`);
+    }
+    move.overlay
+      .querySelector('circle')!
+      .setAttribute('r', String(px / 2 + STATE_RING.gap));
+    this.refreshColors();
     this.syncPanel();
+  }
+
+  /** Take the colours of the theme and the basemap as they are now. */
+  public refreshColors(): void {
+    if (!this.move) {
+      return;
+    }
+    const { style } = this.move.overlay;
+    const ground = mapGround(this.map);
+    // The marks pick their colours by scheme, and the map has its own.
+    style.colorScheme = ground === 'light' ? 'light' : 'dark';
+    style.color = mapAccent(this.map);
+    style.setProperty('--mark-edge', GROUNDS[ground].edge);
   }
 
   /**
@@ -324,19 +353,18 @@ function coveringPanels(): HTMLElement[] {
     .filter((el) => el !== null);
 }
 
-function renderOverlay(): SVGSVGElement {
+/** `currentColor` is the accent. */
+function renderOverlay(kind: StopKind): SVGSVGElement {
+  const mark = `<g data-mark>${nodeMarkup(stopRole(kind), GRID)}</g>`;
   const holder = document.createElement('div');
   holder.innerHTML = `
     <svg class="absolute inset-0 z-10 h-full w-full pointer-events-none" aria-hidden="true">
-      <line class="stroke-white" stroke-width="4" stroke-opacity="0.7" />
-      <line class="stroke-primary" stroke-width="2" stroke-dasharray="4 4" />
-      <g data-move="ghost">
-        <circle r="8" class="stroke-white" fill="white" fill-opacity="0.6" stroke-width="5" />
-        <circle r="8" class="fill-none stroke-primary" stroke-width="2" stroke-dasharray="3 3" />
-      </g>
+      <line class="stroke-(--mark-edge)" stroke-width="4" />
+      <line stroke="currentColor" stroke-width="2" stroke-dasharray="4 4" />
+      <g data-move="ghost" opacity="0.45">${mark}</g>
       <g data-move="pin">
-        <circle r="10" class="fill-primary stroke-white" stroke-width="3" />
-        <circle r="2" class="fill-white" />
+        <circle fill="currentColor" fill-opacity="${STATE_RING.fill}" stroke="currentColor" stroke-width="${STATE_RING.selected}" />
+        ${mark}
       </g>
     </svg>`;
   return holder.querySelector('svg')!;

@@ -19,8 +19,8 @@ import {
   getStopDisplay,
   renderOptionLabel,
 } from '../utils/entity-display';
+import { routeRowIcon } from '../utils/entity-icons';
 import { renderEntityChip } from '../utils/entity-references';
-import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
 import { navigateToShape, openTimetable } from './navigation-actions';
 import { simplifyShapeRows } from '../utils/shape-simplify';
 import { formatDistance, getUnits } from '../utils/units';
@@ -687,7 +687,7 @@ function renderTimetableChip(usage: TimetableUsage): string {
     action: 'timetable',
     id: route_id,
     label,
-    color: routeColor(route_id, usage.route.route_color as string | undefined),
+    icon: routeRowIcon(route_id, usage.route),
     data: {
       'route-id': route_id,
       'service-id': usage.service_id,

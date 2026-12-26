@@ -84,13 +84,6 @@ export const CONFIG = {
   // from here every stop is drawn in full.
   NEW_STOP_ZOOM: 12.5,
 
-  // Map spotlight: opacity/width treatment applied when a route is
-  // selected. Non-matching routes dim; the matched route's line and casing get
-  // a width bump.
-  SPOTLIGHT_ROUTE_DIM: 0.2,
-  SPOTLIGHT_LINE_BUMP: 1.35,
-  SPOTLIGHT_CASING_BUMP: 1.3,
-
   // Map spotlight: zoom range over which the direction arrows on the single
   // spotlighted route fade in, and their opacity once faded in. Ends above
   // the zooms the stops fade in over, so arrows appear last.

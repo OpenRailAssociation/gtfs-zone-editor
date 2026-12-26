@@ -34,6 +34,7 @@ import type { OptionPickerItem } from './option-picker-modal';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { specStoreName } from '../utils/spec-field-edit';
 import { getStopDisplay, renderOptionLabel } from '../utils/entity-display';
+import { stopRowIcon } from '../utils/entity-icons';
 import { stopLocationType } from '../utils/area-hierarchy';
 import {
   validateBookingRuleRow,
@@ -140,6 +141,7 @@ async function groupStopOptions(
       value: String(row.stop_id ?? ''),
       primary: renderOptionLabel(getStopDisplay(row as Record<string, string>)),
       secondary: String(row.stop_id ?? ''),
+      icon: stopRowIcon(row),
     }));
 }
 

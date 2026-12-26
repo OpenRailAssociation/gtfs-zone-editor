@@ -12,8 +12,8 @@ import type { FeedStore } from 'gtfs-zone-web-common/gtfs/store/feed-store';
 import { routeSortKey } from 'gtfs-zone-web-common/gtfs/route-sort';
 import {
   routeColor,
+  routeCasings,
   routeTextColor,
-  casingColor,
 } from 'gtfs-zone-web-common/gtfs/route-colors';
 import {
   stopLine,
@@ -169,7 +169,7 @@ export class MapTiles {
         properties: {
           route_id: g.routeId,
           color,
-          colorDark: casingColor(color),
+          ...routeCasings(color),
           // line-sort-key: mode rank blended with the route's line count.
           sortKey: routeSortKey(route.type, g.lineStarts.length),
         },

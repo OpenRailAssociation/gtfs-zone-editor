@@ -12,12 +12,12 @@ import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
 import type { EditorFeed } from '../feed/editor-feed';
 import type { ShapeSequence } from '../feed/feed-worker-api';
 import type { Stops } from '../types/gtfs-entities';
-import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
 import {
   bindMoreButtons,
   renderMoreItems,
 } from 'gtfs-zone-web-common/ui/more-list';
 import { getRouteDisplay } from '../utils/entity-display';
+import { routeRowIcon } from '../utils/entity-icons';
 import { buildBrouterUrl } from '../utils/brouter';
 import { pageStateHref } from './page-state-manager';
 import { timetableModalState } from '../types/page-state';
@@ -149,8 +149,8 @@ function renderSequence(
     const display = getRouteDisplay(
       (route ?? { route_id }) as Record<string, string>
     );
-    const dot = `<span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${routeColor(route_id, route?.route_color)}"></span>`;
-    return `<span class="inline-flex items-center gap-1">${dot}${navLink(
+    const icon = routeRowIcon(route_id, route);
+    return `<span class="inline-flex items-center gap-1">${icon}${navLink(
       pageStateHref({ type: 'route', route_id }),
       escapeHtml(display.primary),
       { route: route_id },

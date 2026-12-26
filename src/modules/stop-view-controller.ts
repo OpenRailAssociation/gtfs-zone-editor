@@ -16,13 +16,13 @@ import {
   renderOptionLabel,
 } from '../utils/entity-display';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
-import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
 import {
   filterServiceDataMap,
   loadServiceData,
   renderServiceTimeline,
   type ServiceDataMap,
 } from './service-timeline';
+import { routeRowIcon } from '../utils/entity-icons';
 import { pathwayModeLabel } from '../utils/pathway-modes';
 import {
   renderPathwayReference,
@@ -376,10 +376,6 @@ export class StopViewController {
           string,
           unknown
         >;
-        const color = routeColor(
-          route_id,
-          route.route_color as string | undefined
-        );
         const via = [...viaStops.values()];
         const viaLine =
           via.length > 0
@@ -398,7 +394,7 @@ export class StopViewController {
         return `
           <div class="space-y-1">
             <div class="route-card flex items-center gap-2 min-w-0 w-fit max-w-full px-1 -mx-1 rounded cursor-pointer hover:bg-base-200 hover:underline" data-route-id="${escapeHtml(route_id)}" title="${t('view.openRoute')}">
-              <div class="w-3 h-3 rounded-full flex-shrink-0" style="background-color: ${color}"></div>
+              ${routeRowIcon(route_id, route)}
               <span class="font-medium truncate">${renderCardLabel(getRouteDisplay(route as Record<string, string>))}</span>
               ${this.diffDotOf('routes', route_id)}
             </div>

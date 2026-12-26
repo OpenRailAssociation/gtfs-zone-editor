@@ -104,6 +104,8 @@ import {
   TIMETABLE_VIEW_MODE,
 } from './timetable-selectors';
 import { getRouteDisplay, getStopDisplay } from '../utils/entity-display';
+import { stopRowIcon } from '../utils/entity-icons';
+import { objectIcon } from 'gtfs-zone-web-common/marks/svg';
 import { formatDateRange, formatDaysOfWeek } from '../utils/entity-references';
 import { showNewServiceModal } from './new-service-modal';
 import { promptNewEntity, type EntityFormField } from './entity-form-modal';
@@ -2222,6 +2224,7 @@ export class ScheduleController {
         primary: getStopDisplay(stop as unknown as Record<string, string>)
           .primary,
         secondary: stop.stop_id,
+        icon: stopRowIcon(stop),
       }));
     }
     return this.stopOptions;
@@ -2243,6 +2246,7 @@ export class ScheduleController {
           value: `location:${location_id}`,
           primary: name || location_id,
           secondary: t('sched.zoneSecondary', { id: location_id }),
+          icon: objectIcon('zone'),
         };
       });
       const groups = this.feed
@@ -2254,6 +2258,7 @@ export class ScheduleController {
             value: `location_group:${location_group_id}`,
             primary: name || location_group_id,
             secondary: t('sched.groupSecondary', { id: location_group_id }),
+            icon: objectIcon('locationGroup'),
           };
         })
         .filter((option) => option.value !== 'location_group:');

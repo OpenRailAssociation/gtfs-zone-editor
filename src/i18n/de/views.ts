@@ -57,6 +57,7 @@ export const views: Translation<typeof en> = {
   'view.createTimetable': 'Fahrplan anlegen',
   'view.createTimetableTitle': 'Fahrplan anlegen',
   'view.pathwayTitle': 'Weg: {mode}',
+  'view.oppositeDirection': 'Gegenrichtung',
   'view.pathwayNotFound': 'Weg nicht gefunden.',
   'view.pathwayFailed': 'Die Angaben zum Weg konnten nicht geladen werden.',
   'view.from': 'Von',

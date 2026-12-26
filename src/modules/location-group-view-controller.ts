@@ -15,6 +15,7 @@ import {
   renderCardLabel,
   renderOptionLabel,
 } from '../utils/entity-display';
+import { routeRowIcon, stopRowIcon } from '../utils/entity-icons';
 import type { EditorFeed, FeedRow } from '../feed/editor-feed';
 import { deleteOp, insertOp } from '../feed/patch-build';
 import { renderInlineEntityFields } from '../utils/inline-editable-field';
@@ -182,7 +183,7 @@ export class LocationGroupViewController {
         : `<span class="font-mono text-error">${tHtml('view.missingStop', { id: stop_id })}</span>`;
       rows.push(`
         <div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 transition-colors ${MEMBER_ROW}" data-stop-id="${escapeHtml(stop_id)}">
-          ${dot}<div class="flex-1 min-w-0 cursor-pointer">${label}</div>
+          ${stop ? stopRowIcon(stop) : ''}${dot}<div class="flex-1 min-w-0 cursor-pointer">${label}</div>
           <button class="btn btn-xs btn-ghost ${MEMBER_REMOVE}" data-location-group-id="${escapeHtml(location_group_id)}" data-stop-id="${escapeHtml(stop_id)}" title="${t('view.removeFromGroup')}">x</button>
         </div>
       `);
@@ -224,7 +225,7 @@ export class LocationGroupViewController {
         : `<span class="font-mono">${escapeHtml(route_id)}</span>`;
       rows.push(`
         <div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${GROUP_ROUTE_ROW}" data-route-id="${escapeHtml(route_id)}">
-          ${dot}<div class="flex-1 min-w-0">${label}</div>
+          ${routeRowIcon(route_id, route)}${dot}<div class="flex-1 min-w-0">${label}</div>
           <div class="badge badge-outline badge-sm">${t('count.trips', { count })}</div>
         </div>
       `);
@@ -287,6 +288,7 @@ export class LocationGroupViewController {
         value: String(stop.stop_id ?? ''),
         primary: renderOptionLabel(getStopDisplay(stop)),
         secondary: String(stop.stop_id ?? ''),
+        icon: stopRowIcon(stop),
       }));
 
     const stop_id = await showOptionPickerModal({

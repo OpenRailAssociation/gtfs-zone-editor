@@ -51,6 +51,7 @@ export const views = {
   'view.createTimetable': 'Create a timetable',
   'view.createTimetableTitle': 'Create timetable',
   'view.pathwayTitle': 'Pathway: {mode}',
+  'view.oppositeDirection': 'Opposite direction',
   'view.pathwayNotFound': 'Pathway not found.',
   'view.pathwayFailed': 'Failed to load pathway information.',
   'view.from': 'From',

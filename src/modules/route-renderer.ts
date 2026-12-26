@@ -2,6 +2,7 @@ import { Map as MapLibreMap } from 'maplibre-gl';
 import type { ExpressionSpecification } from 'maplibre-gl';
 import type { EditorFeed } from '../feed/editor-feed';
 import { CONFIG } from '../config';
+import { mapGround } from 'gtfs-zone-web-common/map/basemap-control';
 import { ensureMapIcons } from 'gtfs-zone-web-common/map/icons';
 import {
   routeColor as deriveRouteColor,
@@ -20,7 +21,10 @@ import {
   ROUTES_DIRECTION_LAYER,
   ROUTES_SOURCE,
   ROUTE_CASING_WIDTH_STOPS,
+  ROUTE_HIT_WIDTH,
+  ROUTE_SPOTLIGHT_BUMP,
   ROUTE_WIDTH_STOPS,
+  routeCasingColor,
   routeMatch,
   routeSortKeyExpression,
   routeSpotlightOpacity,
@@ -34,6 +38,7 @@ import {
   routeLabelLayerSpec,
   routeLabelText,
 } from 'gtfs-zone-web-common/map/route-labels';
+import { FADED } from 'gtfs-zone-web-common/marks/tokens';
 
 const ROUTE_LINE_WIDTH = zoomWidth(ROUTE_WIDTH_STOPS, null, 1);
 const ROUTE_CASING_WIDTH = zoomWidth(ROUTE_CASING_WIDTH_STOPS, null, 1);
@@ -123,7 +128,7 @@ export class RouteRenderer {
       source: ROUTES_SOURCE,
       'source-layer': ROUTES_SOURCE_LAYER,
       paint: {
-        'line-color': ['get', 'colorDark'],
+        'line-color': routeCasingColor(mapGround(this.map)),
         'line-width': ROUTE_CASING_WIDTH,
         'line-opacity': 1,
       },
@@ -204,7 +209,7 @@ export class RouteRenderer {
       'source-layer': ROUTES_SOURCE_LAYER,
       paint: {
         'line-color': 'transparent',
-        'line-width': 15,
+        'line-width': ROUTE_HIT_WIDTH,
         'line-opacity': 0,
       },
       layout: {
@@ -291,25 +296,25 @@ export class RouteRenderer {
 
   /**
    * Spotlight the given routes (or reset with null): non-matching routes dim
-   * to CONFIG.SPOTLIGHT_ROUTE_DIM opacity, matching routes get a width bump.
+   * to FADED opacity, matching routes get a width bump.
    */
   private applySpotlight(route_ids: string[] | null): void {
     if (!this.map.getLayer(ROUTES_BACKGROUND_LAYER)) {
       return;
     }
     const match = routeMatch(route_ids);
-    const opacity = routeSpotlightOpacity(match, CONFIG.SPOTLIGHT_ROUTE_DIM);
+    const opacity = routeSpotlightOpacity(match, FADED);
     this.map.setPaintProperty(ROUTES_BACKGROUND_LAYER, 'line-opacity', opacity);
     this.map.setPaintProperty(ROUTES_CASING_LAYER, 'line-opacity', opacity);
     this.map.setPaintProperty(
       ROUTES_BACKGROUND_LAYER,
       'line-width',
-      zoomWidth(ROUTE_WIDTH_STOPS, match, CONFIG.SPOTLIGHT_LINE_BUMP)
+      zoomWidth(ROUTE_WIDTH_STOPS, match, ROUTE_SPOTLIGHT_BUMP)
     );
     this.map.setPaintProperty(
       ROUTES_CASING_LAYER,
       'line-width',
-      zoomWidth(ROUTE_CASING_WIDTH_STOPS, match, CONFIG.SPOTLIGHT_CASING_BUMP)
+      zoomWidth(ROUTE_CASING_WIDTH_STOPS, match, ROUTE_SPOTLIGHT_BUMP)
     );
 
     // Lift the spotlighted routes above everything else. line-sort-key is a
@@ -377,7 +382,7 @@ export class RouteRenderer {
     }
     this.applySpotlight(null);
     for (const id of [ROUTES_BACKGROUND_LAYER, ROUTES_CASING_LAYER]) {
-      this.map.setPaintProperty(id, 'line-opacity', CONFIG.SPOTLIGHT_ROUTE_DIM);
+      this.map.setPaintProperty(id, 'line-opacity', FADED);
     }
     if (this.map.getLayer(ROUTE_LABELS_LAYER)) {
       this.map.setFilter(ROUTE_LABELS_LAYER, routeLabelFilter([]));

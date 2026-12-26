@@ -54,6 +54,7 @@ export const views: Translation<typeof en> = {
   'view.createTimetable': 'Créer un horaire',
   'view.createTimetableTitle': 'Créer un horaire',
   'view.pathwayTitle': 'Cheminement : {mode}',
+  'view.oppositeDirection': 'Sens inverse',
   'view.pathwayNotFound': 'Cheminement introuvable.',
   'view.pathwayFailed': 'Échec du chargement des informations du cheminement.',
   'view.from': 'De',

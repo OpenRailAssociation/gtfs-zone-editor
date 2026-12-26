@@ -1,8 +1,9 @@
 /**
  * Diff marks inside a station: a pathway line or a number badge is marked when
  * any row in it differs, in the row's own state when that is all of it and as
- * changed otherwise. A removed row marks what is still drawn where it was, and
- * is drawn from the reference when nothing is. A pathway with a new end gives
+ * changed otherwise. Of two bowed lines each has its own mark. A removed row
+ * marks what is still drawn where it was, and is drawn from the reference when
+ * nothing is. A pathway with a new end gives
  * its old line too. Each mark lists its live rows and its removed ones, and
  * belongs to its pathways, their ends and the station.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
@@ -11,6 +12,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiffMergedProps } from '../src/feed/diff-station-marks';
 import { FeedDiff } from '../src/feed/feed-diff';
+import { buildStationInternals } from 'gtfs-zone-web-common/map/station-internals';
 import { importZip, zipCsvs } from './feed-io';
 
 const STOPS = [
@@ -20,7 +22,8 @@ const STOPS = [
   'C,C,47.0010,8.0020,0,ST',
   'C2,C two,47.0010,8.0020,3,ST',
 ];
-const PATHWAYS = ['P1,A,B,1,1', 'P2,B,A,1,0', 'P3,A,B,2,1', 'IN,C,C2,5,1'];
+/** P1 and P2 are the two directions of one connection. */
+const PATHWAYS = ['P1,A,B,1,0', 'P2,B,A,1,0', 'P3,A,B,2,1', 'IN,C,C2,5,1'];
 
 async function feed(pathways: string[], stops = STOPS) {
   const zip = zipCsvs({
@@ -60,12 +63,28 @@ describe('station marks', () => {
     expect(g.stacks.features).toEqual([]);
   });
 
-  it('marks a merged line for one changed row, and no other line', async () => {
-    const g = await marks(['P1,A,B,1,0', ...without('P1')]);
+  it('marks one of two bowed lines for a changed row, along its curve', async () => {
+    const g = await marks(['P1,A,B,1,', ...without('P1')]);
     expect(g.pathways.features.map((f) => row(f.properties))).toEqual([
       { state: 'changed', side: 'live', live: ['P1', 'P2'], removed: [] },
     ]);
-    const [{ properties }] = g.pathways.features;
+    const [{ properties, geometry }] = g.pathways.features;
+    const drawn = buildStationInternals(
+      STOPS.map((line) => {
+        const [stop_id, , stop_lat, stop_lon, location_type, parent_station] =
+          line.split(',');
+        return { stop_id, stop_lat, stop_lon, location_type, parent_station };
+      }),
+      PATHWAYS.map((line) => {
+        const [pathway_id, from_stop_id, to_stop_id, pathway_mode] =
+          line.split(',');
+        return { pathway_id, from_stop_id, to_stop_id, pathway_mode };
+      })
+    ).pathways.features;
+    expect(drawn.map((f) => f.properties.pathway_id)).toEqual(['P1', 'P3']);
+    expect(geometry).toEqual(drawn[0].geometry);
+    expect([properties.count, properties.differing]).toEqual([1, 1]);
+    expect(properties.twin_ids).toBe('["P3"]');
     expect([properties.key, properties.label]).toEqual(['P1', 'P1']);
     expect((JSON.parse(properties.owners!) as string[]).sort()).toEqual([
       'pathways:P1',
@@ -79,12 +98,17 @@ describe('station marks', () => {
   it('is added when all of the line is, changed when some of it is', async () => {
     const g = await marks([...PATHWAYS, 'N1,B,C,1,1', 'N2,A,B,2,1']);
     expect(g.pathways.features.map((f) => row(f.properties))).toEqual([
-      { state: 'changed', side: 'live', live: ['N2', 'P3'], removed: [] },
+      {
+        state: 'changed',
+        side: 'live',
+        live: ['N2', 'P1', 'P2', 'P3'],
+        removed: [],
+      },
       { state: 'added', side: 'live', live: ['N1'], removed: [] },
     ]);
   });
 
-  it('puts a removed row on the line still there', async () => {
+  it('puts a removed direction on the line still there', async () => {
     const g = await marks(without('P2'));
     expect(g.pathways.features.map((f) => row(f.properties))).toEqual([
       { state: 'changed', side: 'live', live: ['P1'], removed: ['P2'] },
@@ -100,10 +124,31 @@ describe('station marks', () => {
     expect(geometry.coordinates[0]).toEqual([8.0, 47.001]);
   });
 
+  it('draws a removed one of two on its own curve, not on the one left', async () => {
+    const g = await marks([...without('P3')]);
+    const [{ geometry, properties }] = g.pathways.features;
+    expect(geometry.coordinates.length).toBeGreaterThan(2);
+    expect([properties.pathway_mode, properties.count]).toEqual([2, 1]);
+  });
+
+  it('puts one removed of several on the line they share', async () => {
+    const more = [...PATHWAYS, 'P4,A,B,2,1', 'P5,A,B,5,1'];
+    const g = await marks([...PATHWAYS, 'P5,A,B,5,1'], STOPS, more);
+    const [{ properties }, ...others] = g.pathways.features;
+    expect(others).toEqual([]);
+    expect(row(properties)).toEqual({
+      state: 'changed',
+      side: 'live',
+      live: ['P1', 'P2', 'P3', 'P5'],
+      removed: ['P4'],
+    });
+    expect([properties.count, properties.is_mixed]).toEqual([3, true]);
+  });
+
   it('shows a removed pathway under a new id as one changed line', async () => {
-    const g = await marks([...without('P3'), 'NEW,A,B,2,0']);
+    const g = await marks([...without('P3'), 'P3b,A,B,2,0']);
     expect(g.pathways.features.map((f) => row(f.properties))).toEqual([
-      { state: 'changed', side: 'live', live: ['NEW'], removed: ['P3'] },
+      { state: 'changed', side: 'live', live: ['P3b'], removed: ['P3'] },
     ]);
   });
 
