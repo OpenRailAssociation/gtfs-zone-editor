@@ -7,8 +7,6 @@ import {
   MapGeoJSONFeature,
 } from 'maplibre-gl';
 import { MapMode } from './map-controller';
-import { STOPS_SOURCE_LAYER } from './map-tile-protocol';
-import { STOPS_SOURCE } from 'gtfs-zone-web-common/map/layer-specs';
 import type { EditorFeed } from '../feed/editor-feed';
 import { insertOp } from '../feed/patch-build';
 import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
@@ -568,9 +566,6 @@ export class InteractionHandler {
     this.draggedStopId = stop_id;
     this.isDragging = true;
     this.map.getCanvas().style.cursor = 'grabbing';
-
-    // Visual feedback for dragging
-    this.setStopDragState(stop_id, true);
   }
 
   /**
@@ -600,7 +595,6 @@ export class InteractionHandler {
     }
 
     // Clean up drag state
-    this.setStopDragState(this.draggedStopId, false);
     this.removeDragMarker();
     this.draggedStopId = null;
     this.isDragging = false;
@@ -635,8 +629,6 @@ export class InteractionHandler {
     this.draggedStopId = stop_id;
     this.isDragging = true;
     this.map.getCanvas().style.cursor = 'grabbing';
-
-    this.setStopDragState(stop_id, true);
   }
 
   /**
@@ -699,20 +691,6 @@ export class InteractionHandler {
     }
     if (this.map.getSource(DRAG_STOP_SOURCE)) {
       this.map.removeSource(DRAG_STOP_SOURCE);
-    }
-  }
-
-  /**
-   * Set visual feedback for stop dragging
-   */
-  private setStopDragState(stop_id: string, isDragging: boolean): void {
-    try {
-      this.map.setFeatureState(
-        { source: STOPS_SOURCE, sourceLayer: STOPS_SOURCE_LAYER, id: stop_id },
-        { dragging: isDragging }
-      );
-    } catch (error) {
-      console.debug('Could not set feature state for stop:', stop_id, error);
     }
   }
 
@@ -827,11 +805,6 @@ export class InteractionHandler {
    * Clean up event listeners and state
    */
   public destroy(): void {
-    // Clean up any active dragging
-    if (this.isDragging && this.draggedStopId) {
-      this.setStopDragState(this.draggedStopId, false);
-    }
-
     // Reset state
     this.isDragging = false;
     this.draggedStopId = null;
