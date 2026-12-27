@@ -25,7 +25,7 @@ import {
   type DiffFeatureProps,
   type DiffGeometryInput,
 } from './diff-geometry';
-import type { DiffEntry } from './feed-diff';
+import type { DiffEntry, DiffKind } from './feed-diff';
 import type { ReferenceStore } from './feed-reference';
 
 /** What the map drew merged, as a click on its mark needs it. */
@@ -60,24 +60,65 @@ export interface StationMarks {
   stacks: Feature<Point, DiffMergedProps>[];
 }
 
-/** A line or badge as one feed has it. */
-interface Drawn {
-  geometry: LineString | Point;
+/** A line or badge as one feed has it, `at` as a view draws it. */
+export interface Drawn<At> {
+  at: At;
   station_id: string;
   count: number;
-  /** Undefined for a badge. */
-  line?: PathwayLine;
+  isLine: boolean;
   rows: MergedRow[];
   /** Its pathways, by their ids. */
   pathways: ReadonlyMap<string, InternalsPathway>;
 }
 
-/** In degrees, about two metres: more than nodes of one place are apart. */
-const SAME_PLACE = 2e-5;
-/** Less than the bow of a line that is one of two. */
-const SAME_BOW = 5e-6;
+/** How a view compares what it draws of the two feeds. */
+export interface SameIn<At> {
+  /** Both have the very same position, or the same two ends. */
+  position: (a: At, b: At) => boolean;
+  /** To which side a line bows, whichever way it runs; 0 for a straight one. */
+  bow: (at: At) => number;
+}
 
-function drawnBy(s: ReferenceStore): { lines: Drawn[]; stacks: Drawn[] } {
+/** Of a drawn line or badge, what differs in it. */
+export interface MergedMark<At> {
+  drawn: Drawn<At>;
+  side: 'live' | 'reference';
+  /** Live rows. */
+  rows: MergedRow[];
+  removed: MergedRow[];
+  /** Of `rows` and `removed`, those that differ; at least one. */
+  differing: MergedRow[];
+  state: DiffKind;
+  formatting: boolean;
+  /** Of a line: the name of the first row that differs, and how many more. */
+  label?: string;
+  /** What it belongs to, each as `diffOwner`. */
+  owners: string[];
+  count: number;
+  /** Of a line in the reference, whose other rows are not drawn there. */
+  mode?: ReturnType<typeof sharedMode>;
+}
+
+export type MarkInput = {
+  stops: readonly { key: string; entry: DiffEntry }[];
+  pathways: readonly { key: string; entry: DiffEntry }[];
+  /** Reference stop_id to live stop_id. */
+  stopRenames: ReadonlyMap<string, string>;
+};
+
+interface OnMap {
+  geometry: LineString | Point;
+  /** Undefined for a badge. */
+  line?: PathwayLine;
+}
+
+/** In degrees, a centimetre: what rounding does to a position. */
+const SAME_POSITION = 1e-7;
+
+function drawnBy(s: ReferenceStore): {
+  lines: Drawn<OnMap>[];
+  stacks: Drawn<OnMap>[];
+} {
   const rows = (table: string) =>
     s.hasTable(table) ? s.rows(table).map(({ row }) => row) : [];
   const pathways = rows('pathways') as InternalsPathway[];
@@ -87,17 +128,17 @@ function drawnBy(s: ReferenceStore): { lines: Drawn[]; stacks: Drawn[] } {
     pathways
   );
   const drawn = (
-    geometry: Drawn['geometry'],
+    geometry: OnMap['geometry'],
     props: { station_id: string; count: number; pathway_ids: string },
     stop_ids: string[],
     line?: PathwayLine
-  ): Drawn => {
+  ): Drawn<OnMap> => {
     const ids = JSON.parse(props.pathway_ids) as string[];
     return {
-      geometry,
+      at: { geometry, line },
       station_id: props.station_id,
       count: props.count,
-      line,
+      isLine: !!line,
       rows: [
         ...stop_ids.map((key) => ({ table: 'stops' as const, key })),
         ...ids.map((key) => ({ table: 'pathways' as const, key })),
@@ -121,13 +162,14 @@ const referenceDrawn = new WeakMap<
   ReturnType<typeof drawnBy>
 >();
 
-function samePlace(a: Drawn, b: Drawn): boolean {
-  const ends = ({ geometry }: Drawn): Position[] =>
+function samePosition(a: OnMap, b: OnMap): boolean {
+  const ends = ({ geometry }: OnMap): Position[] =>
     geometry.type === 'Point'
       ? [geometry.coordinates]
       : [geometry.coordinates[0], geometry.coordinates.at(-1)!];
   const near = (p: Position, q: Position) =>
-    Math.abs(p[0] - q[0]) < SAME_PLACE && Math.abs(p[1] - q[1]) < SAME_PLACE;
+    Math.abs(p[0] - q[0]) < SAME_POSITION &&
+    Math.abs(p[1] - q[1]) < SAME_POSITION;
   const [from, to] = [ends(a), ends(b)];
   return (
     from.every((p, i) => near(p, to[i])) ||
@@ -135,36 +177,27 @@ function samePlace(a: Drawn, b: Drawn): boolean {
   );
 }
 
-/** How far the middle of a line is off the straight one between its ends. */
-function bowOf({ geometry }: Drawn): Position {
-  const at = geometry.coordinates as Position[];
-  const middle = at[at.length >> 1];
-  const [from, to] = [at[0], at.at(-1)!];
-  return at.length < 3
-    ? [0, 0]
-    : [0, 1].map((axis) => middle[axis] - (from[axis] + to[axis]) / 2);
-}
+const ON_MAP: SameIn<OnMap> = {
+  position: samePosition,
+  // Of two, the one whose first id comes first is on the same side always.
+  bow: ({ line }) =>
+    line?.twin_ids
+      ? Math.sign(
+          Number(line.pathway_id < JSON.parse(line.twin_ids)[0]) - 0.5
+        ) / 2
+      : 0,
+};
 
-/** Whether two lines cover each other, or two badges are at one place. */
-function samePath(a: Drawn, b: Drawn): boolean {
-  if (!samePlace(a, b)) {
-    return false;
-  }
-  if (!a.line || !b.line) {
-    return true;
-  }
-  const [one, two] = [bowOf(a), bowOf(b)];
-  return one.every((offset, axis) => Math.abs(offset - two[axis]) < SAME_BOW);
-}
-
-export function stationMarks(
-  ref: ReferenceStore,
-  live: ReferenceStore,
-  input: Pick<DiffGeometryInput, 'stops' | 'pathways' | 'stopRenames'>
-): StationMarks {
-  if (input.pathways.length + input.stops.length === 0) {
-    return { lines: [], stacks: [] };
-  }
+/**
+ * What differs in what a view draws of one or all stations. The one rule for the
+ * map and the layers, which join pathways and stops in their own ways.
+ */
+export function mergedMarks<At>(
+  before: readonly Drawn<At>[],
+  now: readonly Drawn<At>[],
+  same: SameIn<At>,
+  input: MarkInput
+): MergedMark<At>[] {
   const entries = new Map<string, DiffEntry>();
   for (const table of ['stops', 'pathways'] as const) {
     for (const { key, entry } of input[table]) {
@@ -176,26 +209,51 @@ export function stationMarks(
   const isRemoved = (row: MergedRow) => entryOf(row)?.kind === 'removed';
   const liveStop = (id: string) => input.stopRenames.get(id) ?? id;
 
+  /**
+   * By the stops there, since one without coordinates is drawn elsewhere once
+   * its neighbours change; or by the position, for a stop that is another now.
+   */
+  const samePlace = (old: Drawn<At>, drawn: Drawn<At>): boolean => {
+    const endsOf = (
+      { rows, pathways, isLine }: Drawn<At>,
+      idOf: (id: string) => string
+    ) =>
+      isLine
+        ? [...pathways.values()].map(({ from_stop_id, to_stop_id }) =>
+            [from_stop_id, to_stop_id]
+              .map((id) => idOf(String(id)))
+              .sort()
+              .join('\u0000')
+          )
+        : rows.flatMap(({ table, key }) =>
+            table === 'stops' ? [idOf(key)] : []
+          );
+    const here = new Set(endsOf(drawn, (id) => id));
+    return (
+      endsOf(old, liveStop).some((end) => here.has(end)) ||
+      same.position(old.at, drawn.at)
+    );
+  };
+  const samePath = (old: Drawn<At>, drawn: Drawn<At>): boolean =>
+    same.bow(old.at) === same.bow(drawn.at) && samePlace(old, drawn);
+
   /** `rows` are the live rows of the mark; `removed` are gone from it. */
   const mark = (
-    at: Drawn,
+    drawn: Drawn<At>,
     side: 'live' | 'reference',
     rows: MergedRow[],
     removed: MergedRow[]
-  ): Merged => {
+  ): MergedMark<At> => {
     const changed = rows.filter((row) => entryOf(row) && !isRemoved(row));
     const differing = [...changed, ...removed];
     const kinds = new Set(differing.map((row) => entryOf(row)!.kind));
     const all = changed.length === rows.length && kinds.size === 1;
-    const [{ table, key }] = differing;
     const isOld = side === 'reference' && rows.length > 0;
-    const ids = (of: string) =>
-      JSON.stringify(rows.filter((r) => r.table === of).map((r) => r.key));
     const more = differing.length > 1 ? ` +${differing.length - 1}` : '';
     const stops = [
-      at.station_id,
+      drawn.station_id,
       ...new Set(
-        [...at.pathways.values()].flatMap(({ from_stop_id, to_stop_id }) => [
+        [...drawn.pathways.values()].flatMap(({ from_stop_id, to_stop_id }) => [
           String(from_stop_id),
           String(to_stop_id),
         ])
@@ -203,110 +261,141 @@ export function stationMarks(
     ];
     // Of a line in the reference only the differing rows are drawn.
     const old =
-      at.line && side === 'reference'
-        ? differing.map((row) => at.pathways.get(row.key)!)
+      drawn.isLine && side === 'reference'
+        ? differing.map((row) => drawn.pathways.get(row.key)!)
         : null;
     return {
-      type: 'Feature',
-      geometry: at.geometry,
-      properties: {
-        table,
-        key,
-        state: all ? [...kinds][0] : 'changed',
-        side,
-        formatting: differing.every((row) => entryOf(row)!.formatting),
-        ...(at.line && !isOld && { label: key + more }),
-        owners: JSON.stringify([
-          ...[...rows, ...removed].map((r) => diffOwner(r.table, r.key)),
-          ...(side === 'live' ? stops : stops.map(liveStop)).map((id) =>
-            diffOwner('stops', id)
-          ),
-        ]),
-        station_id: at.station_id,
-        count: old
-          ? pathwayConnections(old).length
-          : side === 'live'
-            ? at.count
-            : removed.length,
-        differing: differing.length,
-        ...(old && sharedMode(old)),
-        ...(at.line &&
-          side === 'live' && {
-            pathway_mode: at.line.pathway_mode,
-            is_mixed: at.line.is_mixed,
-            ...(at.line.twin_ids && {
-              twin_ids: at.line.twin_ids,
-              twin_gap_m: at.line.twin_gap_m,
-            }),
-          }),
-        stop_ids: ids('stops'),
-        pathway_ids: ids('pathways'),
-        removed: JSON.stringify(removed),
-      },
+      drawn,
+      side,
+      rows,
+      removed,
+      differing,
+      state: all ? [...kinds][0] : 'changed',
+      formatting: differing.every((row) => entryOf(row)!.formatting),
+      ...(drawn.isLine && !isOld && { label: differing[0].key + more }),
+      owners: [
+        ...[...rows, ...removed].map((r) => diffOwner(r.table, r.key)),
+        ...(side === 'live' ? stops : stops.map(liveStop)).map((id) =>
+          diffOwner('stops', id)
+        ),
+      ],
+      count: old
+        ? pathwayConnections(old).length
+        : side === 'live'
+          ? drawn.count
+          : removed.length,
+      ...(old && { mode: sharedMode(old) }),
     };
   };
 
-  const marksOf = (before: Drawn[], now: Drawn[]): Merged[] => {
-    const byStation = new Map<string, Drawn[]>();
-    const byPathway = new Map<string, Drawn>();
-    for (const drawn of now) {
-      const { station_id, rows } = drawn;
-      byStation.set(station_id, [...(byStation.get(station_id) ?? []), drawn]);
-      for (const { table, key } of rows) {
-        if (table === 'pathways') {
-          byPathway.set(key, drawn);
-        }
+  const byStation = new Map<string, Drawn<At>[]>();
+  const byPathway = new Map<string, Drawn<At>>();
+  for (const drawn of now) {
+    const { station_id, rows } = drawn;
+    byStation.set(station_id, [...(byStation.get(station_id) ?? []), drawn]);
+    for (const { table, key } of rows) {
+      if (table === 'pathways') {
+        byPathway.set(key, drawn);
       }
     }
-    const out: Merged[] = [];
-    const removedFrom = new Map<Drawn, MergedRow[]>();
-    for (const old of before) {
-      const rerouted = old.rows.filter((row) => {
-        const entry = row.table === 'pathways' ? entryOf(row) : undefined;
-        const at = byPathway.get(row.key);
-        return (
-          old.line &&
-          entry?.kind === 'changed' &&
-          ['from_stop_id', 'to_stop_id'].some((col) =>
-            entry.changed.includes(col)
-          ) &&
-          !(at && samePlace(old, at))
-        );
-      });
-      if (rerouted.length > 0) {
-        out.push(mark(old, 'reference', rerouted, []));
-      }
-      const removed = old.rows.filter(isRemoved);
-      if (removed.length === 0) {
-        continue;
-      }
-      const left = byStation
-        .get(liveStop(old.station_id))
-        ?.find((drawn) => samePath(old, drawn));
-      if (left) {
-        removedFrom.set(left, [...(removedFrom.get(left) ?? []), ...removed]);
-      } else if (removed.some(({ table }) => table === 'pathways')) {
-        // Removed stops alone have marks of their own.
-        out.push(mark(old, 'reference', [], removed));
-      }
+  }
+  const out: MergedMark<At>[] = [];
+  const removedFrom = new Map<Drawn<At>, MergedRow[]>();
+  for (const old of before) {
+    const rerouted = old.rows.filter((row) => {
+      const entry = row.table === 'pathways' ? entryOf(row) : undefined;
+      const drawn = byPathway.get(row.key);
+      return (
+        old.isLine &&
+        entry?.kind === 'changed' &&
+        ['from_stop_id', 'to_stop_id'].some((col) =>
+          entry.changed.includes(col)
+        ) &&
+        !(drawn?.isLine && samePlace(old, drawn))
+      );
+    });
+    if (rerouted.length > 0) {
+      out.push(mark(old, 'reference', rerouted, []));
     }
-    for (const drawn of now) {
-      const removed = removedFrom.get(drawn) ?? [];
-      if (removed.length > 0 || drawn.rows.some(entryOf)) {
-        out.push(mark(drawn, 'live', drawn.rows, removed));
-      }
+    const removed = old.rows.filter(isRemoved);
+    if (removed.length === 0) {
+      continue;
     }
-    return out;
-  };
+    const left = byStation
+      .get(liveStop(old.station_id))
+      ?.find((drawn) => samePath(old, drawn));
+    if (left) {
+      removedFrom.set(left, [...(removedFrom.get(left) ?? []), ...removed]);
+    } else if (removed.some(({ table }) => table === 'pathways')) {
+      // Removed stops alone have marks of their own.
+      out.push(mark(old, 'reference', [], removed));
+    }
+  }
+  for (const drawn of now) {
+    const removed = removedFrom.get(drawn) ?? [];
+    if (removed.length > 0 || drawn.rows.some(entryOf)) {
+      out.push(mark(drawn, 'live', drawn.rows, removed));
+    }
+  }
+  return out;
+}
 
+/** A mark as the map draws it. */
+function featureOf(mark: MergedMark<OnMap>): Merged {
+  const { drawn, side, rows, removed, differing, state, label } = mark;
+  const { geometry, line } = drawn.at;
+  const ids = (of: string) =>
+    JSON.stringify(rows.filter((r) => r.table === of).map((r) => r.key));
+  const [{ table, key }] = differing;
+  return {
+    type: 'Feature',
+    geometry,
+    properties: {
+      table,
+      key,
+      state,
+      side,
+      formatting: mark.formatting,
+      ...(label !== undefined && { label }),
+      owners: JSON.stringify(mark.owners),
+      station_id: drawn.station_id,
+      count: mark.count,
+      differing: differing.length,
+      ...mark.mode,
+      ...(line &&
+        side === 'live' && {
+          pathway_mode: line.pathway_mode,
+          is_mixed: line.is_mixed,
+          ...(line.twin_ids && {
+            twin_ids: line.twin_ids,
+            twin_gap_m: line.twin_gap_m,
+          }),
+        }),
+      stop_ids: ids('stops'),
+      pathway_ids: ids('pathways'),
+      removed: JSON.stringify(removed),
+    },
+  };
+}
+
+export function stationMarks(
+  ref: ReferenceStore,
+  live: ReferenceStore,
+  input: Pick<DiffGeometryInput, 'stops' | 'pathways' | 'stopRenames'>
+): StationMarks {
+  if (input.pathways.length + input.stops.length === 0) {
+    return { lines: [], stacks: [] };
+  }
   let before = referenceDrawn.get(ref);
   if (!before) {
     before = drawnBy(ref);
     referenceDrawn.set(ref, before);
   }
   const now = drawnBy(live);
+  const featuresOf = (kind: 'lines' | 'stacks') =>
+    mergedMarks(before[kind], now[kind], ON_MAP, input).map(featureOf);
   return {
-    lines: marksOf(before.lines, now.lines) as StationMarks['lines'],
-    stacks: marksOf(before.stacks, now.stacks) as StationMarks['stacks'],
+    lines: featuresOf('lines') as StationMarks['lines'],
+    stacks: featuresOf('stacks') as StationMarks['stacks'],
   };
 }

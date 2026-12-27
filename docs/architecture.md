@@ -284,8 +284,8 @@ once per distinct line. A zone gives its polygon, and its old outline when it
 was redrawn. Pathways are marked along the merged lines and number badges the
 map draws in a station (`src/feed/diff-station-marks.ts`): one is marked when
 any row in it differs, so of two bowed lines each has its own mark. A removed
-row marks what is still drawn along its path, and is drawn where the reference
-has it when nothing is. It is built on demand
+row marks what is still drawn between the same stops, or along the same path, and
+is drawn where the reference has it when nothing is. It is built on demand
 from the current entries and both stores, so it follows every update; only the
 reference's own lines and badges are kept.
 `tests/diff-geometry.test.ts` and `tests/diff-station-marks.test.ts` hold this.
@@ -304,6 +304,14 @@ pathway line's rows and ends) stay at full strength and the others fade
 (`diffFocus`). The layers are kept on top of any added later. A click opens the
 live page of the element, or the trip's timetable, from any side of it, and the
 read-only page of a removed element.
+
+**Layers of a station.** The same marks go over the layers of an open station.
+`StationDiffs` (`src/modules/station-diff.ts`) reads the station's rows from the
+reference, `stationDiff` (`src/utils/station-overlay.ts`) runs the rule of
+`mergedMarks` over what the layers draw, where stops above each other are places
+of their own, and `StationPane` gets the result as its `overlay`. The page of a
+removed row that is drawn there keeps the station open.
+`tests/station-overlay.test.ts` holds this.
 `tests/diff-map-style.test.ts` holds this.
 
 **Pages.** An entity page shows the diff through `src/modules/page-diff.ts`,
@@ -364,7 +372,7 @@ gives it the rows and the open page. It covers the map, which keeps its size.
 the page's stop or pathway (`focusOfPage`), and a click in one becomes the
 click targets the map would have and goes through the map's
 own handling: the page of a lone connection, or the "At this place" list for a
-line of several pathways. What is pointed at in a drawing, on the open
+line of several pathways and for a number. What is pointed at in a drawing, on the open
 station's part of the map or in a row of the page (`STATION_REF_ROWS`)
 is marked in the others too. While a stop or pathway is open, what it does not
 touch fades in every view; on the map `stopSpotlight`
@@ -552,7 +560,7 @@ this.
 A click opens one object, unless several share its spot: a station's number
 badge (its stops and the pathways inside it), a line that three or more pathways
 share (its rows), two bowed pathways less than 10 px apart, pathways at the point
-where they cross, or stops drawn within 2 px of each other at the present zoom.
+where they cross, or stops drawn on the very same spot.
 web-common's `station-choice` then opens the option picker over them, and
 a pick takes the same path as a click on that object. Otherwise the nearest
 pathway counts, and a stop comes before a pathway only where its marker is hit.

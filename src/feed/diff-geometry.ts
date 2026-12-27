@@ -198,7 +198,7 @@ function routesOfShapes(
 }
 
 /** A stop's label: its name, or `old -> new` when a changed stop's name changed. */
-function stopLabel(
+export function stopLabel(
   key: string,
   entry: DiffEntry,
   reference: Row | null,

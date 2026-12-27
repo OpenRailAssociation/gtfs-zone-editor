@@ -20,7 +20,9 @@ import {
   FADED,
   GRID,
   HIT_PX,
+  OVERLAY,
   PAPER,
+  STACK_AWAY,
   type MapGround,
 } from 'gtfs-zone-web-common/marks/tokens';
 import type { FeatureCollection } from 'geojson';
@@ -75,7 +77,12 @@ export const diffCasingExpression = (
 
 /** Width of a line and, with `extra`, of its casing: a real change is wide. */
 const lineWidth = (extra: number): ExpressionSpecification =>
-  expr(['case', IS_FORMATTING, 2 + extra, 4 + extra]);
+  expr([
+    'case',
+    IS_FORMATTING,
+    OVERLAY.slightLine + extra,
+    OVERLAY.line + extra,
+  ]);
 export const DIFF_LINE_WIDTH = lineWidth(0);
 export const DIFF_CASING_WIDTH = lineWidth(CASING_PX);
 
@@ -140,7 +147,7 @@ export const diffOldMarkImage = (
       stopImageId(ground, 'unlocated', 'large', { fill: colors[state] })
     )
   );
-export const DIFF_OLD_MARK_SIZE = 14 / GRID;
+export const DIFF_OLD_MARK_SIZE = OVERLAY.oldStop / GRID;
 
 /** The sign that says the state without the colour. */
 export const diffSignImage = (ground: MapGround): ExpressionSpecification =>
@@ -149,8 +156,8 @@ export const diffSignImage = (ground: MapGround): ExpressionSpecification =>
 /** The `icon-size` of a sign of `px`. */
 export const signSize = (px: number): number => px / GRID;
 
-export const DIFF_LINE_SIGN_PX = 13;
-export const DIFF_STOP_SIGN_PX = 12;
+export const DIFF_LINE_SIGN_PX = OVERLAY.lineSign;
+export const DIFF_STOP_SIGN_PX = OVERLAY.stopSign;
 
 /** An `icon-offset` in px on the screen for a sign of `px`. */
 export const signOffset = (x: number, y: number, px: number): unknown[] => [
@@ -159,34 +166,35 @@ export const signOffset = (x: number, y: number, px: number): unknown[] => [
 ];
 
 /** At the upper right of a stop's mark. */
-export const DIFF_STOP_SIGN_OFFSET = bySize((px) =>
-  signOffset(px * 0.35 + 2, -px * 0.35 - 2, DIFF_STOP_SIGN_PX)
-);
+export const DIFF_STOP_SIGN_OFFSET = bySize((px) => {
+  const away = px * OVERLAY.stopSignAway.share + OVERLAY.stopSignAway.more;
+  return signOffset(away, -away, DIFF_STOP_SIGN_PX);
+});
 /** A label is right of the mark and its sign. */
 export const DIFF_STOP_LABEL_OFFSET = bySize((px) => [
   'literal',
   [px * 0.35 + 14, 0],
 ]);
 
+const stackSignOffset = (away: number): unknown[] =>
+  signOffset(
+    away + OVERLAY.stackSignAway.x,
+    -away - OVERLAY.stackSignAway.y,
+    DIFF_STOP_SIGN_PX
+  );
+
 /** At the upper right of a station's number badge, which has an offset itself. */
 export const DIFF_STACK_SIGN_OFFSET = expr([
   'case',
   ['in', ['concat', '"', ['get', 'station_id'], '"'], ['get', 'stop_ids']],
-  signOffset(27, -25, DIFF_STOP_SIGN_PX),
-  signOffset(22, -20, DIFF_STOP_SIGN_PX),
+  stackSignOffset(STACK_AWAY.station),
+  stackSignOffset(STACK_AWAY.stop),
 ]);
 
-/** On a pathway, or beside its icon from the zoom that draws one. */
-export const diffPathwaySignOffset = (
-  iconZoom: number
-): ExpressionSpecification =>
-  expr([
-    'step',
-    ['zoom'],
-    ['literal', [0, 0]],
-    iconZoom,
-    signOffset(9, -9, DIFF_LINE_SIGN_PX),
-  ]);
+/** Beside the icon of a pathway. */
+export const DIFF_PATHWAY_SIGN_OFFSET = expr(
+  signOffset(OVERLAY.lineSignAway, -OVERLAY.lineSignAway, DIFF_LINE_SIGN_PX)
+);
 
 /** The open object, as a store table and its diff entry key. */
 export interface DiffFocus {
@@ -353,6 +361,17 @@ export const LINE_CLICK_FILTER: ExpressionSpecification = [
 export function emptyDiffCollection(): FeatureCollection {
   return { type: 'FeatureCollection', features: [] };
 }
+
+/** What a mark of a removed row opens. */
+export const removedProps = (
+  row: Pick<DiffFeatureProps, 'table' | 'key'>
+): DiffFeatureProps => ({
+  table: row.table,
+  key: row.key,
+  state: 'removed',
+  side: 'reference',
+  formatting: false,
+});
 
 /** What a click on a diff feature does. */
 export type DiffClickTarget =

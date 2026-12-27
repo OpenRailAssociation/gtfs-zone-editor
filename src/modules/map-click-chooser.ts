@@ -25,6 +25,7 @@ import {
   DIFF_STACKS_LAYER,
   DIFF_STOPS_CLICK_LAYER,
   readDiffProps,
+  removedProps,
 } from '../utils/diff-map-style';
 import { diffEntries, removedEntities } from './page-diff';
 
@@ -53,13 +54,7 @@ const DIFF_OVERLAY: StationOverlay<ClickTarget> = {
       ({ table, key }) => ({
         table,
         key,
-        removed: {
-          table,
-          key,
-          state: 'removed',
-          side: 'reference',
-          formatting: false,
-        },
+        removed: removedProps({ table, key }),
       })
     ),
   onlyKeyOf: ({ differing, key }) => (differing === 1 ? String(key) : null),

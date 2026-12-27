@@ -18,7 +18,8 @@ import {
   InteractionHandler,
   InteractionCallbacks,
 } from './interaction-handler';
-import { stationRing } from '../utils/stop-lines';
+import type { StopMarker } from 'gtfs-zone-web-common/gtfs/stop-markers';
+import { stationMarker } from '../utils/stop-lines';
 import type { ClickTarget } from './map-click-chooser';
 import { StopMove } from './stop-move';
 import { PageStateManager } from './page-state-manager';
@@ -1212,18 +1213,18 @@ export class MapController {
     this.callbacks.onMapHover?.([...stops, ...pathways]);
   }
 
-  /** The colours of the lines at a station, as in its marker. */
-  public stationRing(station_id: string): string[] {
+  /** The lines at a station, as its marker has them; null until known. */
+  public stationMarker(station_id: string): StopMarker | null {
     const { feed, routeRefs } = this;
     if (!feed?.isOpen || !routeRefs) {
-      return [];
+      return null;
     }
     const route_ids = new Set(
       this.stationMembers(station_id).flatMap((id) =>
         routeRefs.routesAtStop(id)
       )
     );
-    return stationRing(
+    return stationMarker(
       feed.table('routes').filter(({ route_id }) => route_ids.has(route_id))
     );
   }

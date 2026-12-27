@@ -18,6 +18,7 @@ import {
   type StationObject,
   type ViewKind,
 } from 'gtfs-zone-web-common/gtfs/station/station-views';
+import { ringColors } from 'gtfs-zone-web-common/gtfs/stop-markers';
 import type { EditorFeed } from '../feed/editor-feed';
 import { hasLiveEditor } from '../utils/inline-edit';
 import {
@@ -25,7 +26,10 @@ import {
   stationIdOfPage,
   stationRows,
 } from '../utils/station-rows';
+import type { ClickTarget } from './map-click-chooser';
 import { MapMode, type MapController } from './map-controller';
+import { StationDiffs } from './station-diff';
+import type { DiffController } from './diff-controller';
 import type { PageStateManager } from './page-state-manager';
 
 /** Tables whose rows are drawn. */
@@ -45,6 +49,7 @@ export class StationView {
   private left: { kind: ViewKind; station_id: string } | null = null;
   private hoverListener: (targets: readonly StationObject[]) => void = () => {};
   private pickListener: (kind: ViewKind) => void = () => {};
+  private readonly diffs: StationDiffs;
 
   constructor(
     private feed: EditorFeed,
@@ -55,11 +60,12 @@ export class StationView {
       | 'showOpenObject'
       | 'openTargets'
       | 'handleEmptyClick'
-      | 'stationRing'
+      | 'stationMarker'
     >
   ) {
     // Read before anything rewrites the hash, as diff mode's params are.
     this.kind = viewInParams(hashParams());
+    this.diffs = new StationDiffs(feed, () => this.redraw());
     this.setViewParam();
   }
 
@@ -74,7 +80,8 @@ export class StationView {
         this.show(kind);
         this.pickListener(kind);
       },
-      onOpen: (targets) => void this.map.openTargets(targets),
+      // What is removed comes from `StationDiffs`.
+      onOpen: (targets) => void this.map.openTargets(targets as ClickTarget[]),
       onEmpty: () => void this.map.handleEmptyClick(),
       onHover: (targets) => this.hoverListener(targets),
       isDismissal: hasLiveEditor,
@@ -184,8 +191,15 @@ export class StationView {
     this.pane?.setHovered(object);
   }
 
-  /** The lines at the station can have other colours, or be known only now. */
-  refreshRing(): void {
+  attachDiff(diff: DiffController): void {
+    this.diffs.attach(diff);
+  }
+
+  /**
+   * What is drawn beside the rows is another: the lines at the station, its
+   * diff, or the colours of the theme.
+   */
+  redraw(): void {
     if (this.kind !== 'map') {
       this.render();
     }
@@ -242,9 +256,14 @@ export class StationView {
   }
 
   private openStationId(): string | null {
-    return this.feed.isOpen
-      ? stationIdOfPage(this.feed, this.pageStateManager.getPageState())
-      : null;
+    if (!this.feed.isOpen) {
+      return null;
+    }
+    const page = this.pageStateManager.getPageState();
+    // What is removed is still in the station that shows it.
+    return this.diffs.isIn(this.station_id, page)
+      ? this.station_id
+      : stationIdOfPage(this.feed, page);
   }
 
   private render(): void {
@@ -264,12 +283,19 @@ export class StationView {
       this.rowsStale = false;
     }
 
+    const marker =
+      station_id && !isMap ? this.map.stationMarker(station_id) : null;
     const isUncovered = this.pane?.show({
       station_id,
       kind,
       rows: this.rows,
       key: String(this.stationKey),
-      ring: station_id && !isMap ? this.map.stationRing(station_id) : [],
+      ring: ringColors(marker ?? {}),
+      badges: marker?.badges,
+      overlay:
+        station_id && this.rows && kind === 'layers'
+          ? this.diffs.overlay(station_id, this.rows, page)
+          : null,
       focus: station_id ? focusOfPage(page, station_id) : { type: 'station' },
     });
     if (isUncovered && station_id) {

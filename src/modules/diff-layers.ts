@@ -21,21 +21,18 @@ import {
   PATHWAYS_ICONS_LAYER,
   STATION_STACKS_LAYER,
 } from 'gtfs-zone-web-common/map/station-internals';
-import {
-  STATION_INTERNALS_ZOOM_MAX,
-  STATION_INTERNALS_ZOOM_MIN,
-} from 'gtfs-zone-web-common/map/layer-specs';
-import { contrastTextColor } from 'gtfs-zone-web-common/gtfs/route-colors';
-import {
-  clearThemeColorCache,
-  resolveThemeColor,
-} from 'gtfs-zone-web-common/util/theme-color';
+import { STATION_INTERNALS_ZOOM_MIN } from 'gtfs-zone-web-common/map/layer-specs';
+import { clearThemeColorCache } from 'gtfs-zone-web-common/util/theme-color';
 import { mapGround } from 'gtfs-zone-web-common/map/basemap-control';
-import { CASING_PX, GROUNDS, HIT_PX } from 'gtfs-zone-web-common/marks/tokens';
+import {
+  CASING_PX,
+  GROUNDS,
+  HIT_PX,
+  OVERLAY,
+} from 'gtfs-zone-web-common/marks/tokens';
 import { MAP_MAX_ZOOM } from 'gtfs-zone-web-common/map/basemap-styles';
 import type { DiffGeometry, DiffFeatureProps } from '../feed/diff-geometry';
 import type { EditorFeed } from '../feed/editor-feed';
-import type { DiffKind } from '../feed/feed-diff';
 import {
   CURRENT_GEOMETRY_FILTER,
   DIFF_CASING_WIDTH,
@@ -69,7 +66,7 @@ import {
   diffColorExpression,
   diffFocus,
   diffLabelImages,
-  diffPathwaySignOffset,
+  DIFF_PATHWAY_SIGN_OFFSET,
   diffLines,
   diffMarkImage,
   diffOldMarkImage,
@@ -78,7 +75,7 @@ import {
   emptyDiffCollection,
   signSize,
 } from '../utils/diff-map-style';
-import { DIFF_STATE_TOKENS } from '../utils/diff-state-tokens';
+import { diffColors } from '../utils/diff-colors';
 import { diffLabelImage } from '../utils/diff-label-image';
 import type { DiffController, DiffView } from './diff-controller';
 import { openTimetable } from './navigation-actions';
@@ -131,8 +128,6 @@ const LAYER_ORDER = [
   DIFF_STACKS_LAYER,
   STACKS_SIGN_LAYER,
 ];
-
-const VEIL_OPACITY = 0.55;
 
 type OpacityProperty = 'fill-opacity' | 'line-opacity' | 'icon-opacity';
 
@@ -217,7 +212,7 @@ export class DiffLayers {
       return;
     }
     const t0 = performance.now();
-    const colors = this.colors();
+    const colors = diffColors();
     const { edge } = GROUNDS[mapGround(this.map)];
     let added = 0;
     for (const [id, { state, text }] of diffLabelImages(this.geometry)) {
@@ -225,11 +220,9 @@ export class DiffLayers {
         continue;
       }
       const fill = colors[state];
-      this.map.addImage(
-        id,
-        diffLabelImage(state, text, fill, contrastTextColor(fill), edge),
-        { pixelRatio: 2 }
-      );
+      this.map.addImage(id, diffLabelImage(state, text, fill, edge), {
+        pixelRatio: 2,
+      });
       this.labelImages.add(id);
       added++;
     }
@@ -291,15 +284,6 @@ export class DiffLayers {
     } finally {
       this.fetching = false;
     }
-  }
-
-  private colors(): Record<DiffKind, string> {
-    const out = {} as Record<DiffKind, string>;
-    for (const state of Object.keys(DIFF_STATE_TOKENS) as DiffKind[]) {
-      const { token, fallback } = DIFF_STATE_TOKENS[state];
-      out[state] = resolveThemeColor(token, fallback);
-    }
-    return out;
   }
 
   private draw(): void {
@@ -370,7 +354,7 @@ export class DiffLayers {
       return;
     }
     const ground = mapGround(map);
-    const colors = this.colors();
+    const colors = diffColors();
     const color = diffColorExpression(colors);
     const casing = diffCasingExpression(colors, ground);
     const sign = diffSignImage(ground);
@@ -398,7 +382,7 @@ export class DiffLayers {
       type: 'background',
       paint: {
         'background-color': GROUNDS[ground].halo,
-        'background-opacity': VEIL_OPACITY,
+        'background-opacity': OVERLAY.veil,
       },
     });
     map.addLayer({
@@ -410,12 +394,12 @@ export class DiffLayers {
     });
     line(LINES_OLD_CASING_LAYER, LINES_SOURCE, OLD_GEOMETRY_FILTER, {
       'line-color': casing,
-      'line-width': 3 + CASING_PX,
+      'line-width': OVERLAY.oldLine + CASING_PX,
     });
     line(LINES_OLD_LAYER, LINES_SOURCE, OLD_GEOMETRY_FILTER, {
       'line-color': color,
-      'line-width': 3,
-      'line-dasharray': [2, 2],
+      'line-width': OVERLAY.oldLine,
+      'line-dasharray': [OVERLAY.dash, OVERLAY.dash],
     });
     line(LINES_CASING_LAYER, LINES_SOURCE, CURRENT_GEOMETRY_FILTER, {
       'line-color': casing,
@@ -429,14 +413,14 @@ export class DiffLayers {
       id: DIFF_PATHWAY_ICONS_LAYER,
       type: 'symbol',
       source: LINES_SOURCE,
-      minzoom: STATION_INTERNALS_ZOOM_MAX,
+      minzoom: STATION_INTERNALS_ZOOM_MIN,
       filter: PATHWAY_MARK_FILTER,
       layout: {
         'symbol-placement': 'line-center',
         'icon-image': map.getLayoutProperty(PATHWAYS_ICONS_LAYER, 'icon-image'),
         'icon-size': map.getLayoutProperty(PATHWAYS_ICONS_LAYER, 'icon-size'),
         'icon-rotation-alignment': 'viewport',
-        'icon-padding': 0,
+        ...ALWAYS,
       },
     });
     map.addLayer({
@@ -463,7 +447,7 @@ export class DiffLayers {
         'symbol-placement': 'line-center',
         'icon-image': sign,
         'icon-size': signSize(DIFF_LINE_SIGN_PX),
-        'icon-offset': diffPathwaySignOffset(STATION_INTERNALS_ZOOM_MAX),
+        'icon-offset': DIFF_PATHWAY_SIGN_OFFSET,
         'icon-rotation-alignment': 'viewport',
         ...ALWAYS,
       },
@@ -500,12 +484,12 @@ export class DiffLayers {
     }
     line(MOVE_CASING_LAYER, STOPS_SOURCE, MOVE_FILTER, {
       'line-color': casing,
-      'line-width': 2 + CASING_PX,
+      'line-width': OVERLAY.move + CASING_PX,
     });
     line(MOVE_LAYER, STOPS_SOURCE, MOVE_FILTER, {
       'line-color': color,
-      'line-width': 2,
-      'line-dasharray': [2, 2],
+      'line-width': OVERLAY.move,
+      'line-dasharray': [OVERLAY.dash, OVERLAY.dash],
     });
     map.addLayer({
       id: STOPS_OLD_LAYER,
@@ -586,6 +570,7 @@ export class DiffLayers {
           STATION_STACKS_LAYER,
           'icon-offset'
         ),
+        'icon-allow-overlap': true,
         'icon-padding': 0,
       },
     });

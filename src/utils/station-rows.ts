@@ -75,6 +75,10 @@ export function focusOfPage(
   if (state.type === 'pathway') {
     return { type: 'pathway', id: state.pathway_id };
   }
+  if (state.type === 'removed') {
+    // Not among the live rows, so nothing of them is lit or dimmed.
+    return { type: 'node', id: '' };
+  }
   return state.type === 'stop' && state.stop_id !== station_id
     ? { type: 'node', id: state.stop_id }
     : { type: 'station' };

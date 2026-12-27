@@ -9,12 +9,12 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { STOP_KIND } from 'gtfs-zone-web-common/gtfs/stop-markers';
+import { ringColors, STOP_KIND } from 'gtfs-zone-web-common/gtfs/stop-markers';
 import { roleOf } from 'gtfs-zone-web-common/marks/glyphs';
 import { stopIcon } from 'gtfs-zone-web-common/marks/svg';
 import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
 import { routeRowIcon } from '../src/utils/entity-icons';
-import { stationRing } from '../src/utils/stop-lines';
+import { stationMarker } from '../src/utils/stop-lines';
 import { stopSpotlight } from '../src/utils/stop-spotlight';
 import { stopMarkPx, stopRole } from 'gtfs-zone-web-common/gtfs/stop-mark';
 import { stopKind } from '../src/utils/stop-marks';
@@ -63,23 +63,23 @@ describe('the mark of a stop', () => {
   });
 });
 
-describe('the ring of a station in its drawing', () => {
+describe('the marker of a station in its drawing', () => {
   const route = (route_id: string, route_color: string, route_type = '1') => ({
     route_id,
     route_color,
     route_type,
   });
 
-  it('is that of its marker: each colour once, no buses beside trains', () => {
-    expect(
-      stationRing([
-        route('R', 'DA291C'),
-        route('R2', 'DA291C'),
-        route('B', '003DA5'),
-        route('BUS', 'FFC72C', '3'),
-      ])
-    ).toEqual(['#003DA5', '#DA291C']);
-    expect(stationRing([])).toEqual([]);
+  it('is that of the map: each colour once, no buses beside trains', () => {
+    const marker = stationMarker([
+      route('R', 'DA291C'),
+      route('R2', 'DA291C'),
+      route('B', '003DA5'),
+      route('BUS', 'FFC72C', '3'),
+    ]);
+    expect(ringColors(marker)).toEqual(['#003DA5', '#DA291C']);
+    expect(marker.badges).toBe('B~003DA5|R~DA291C|R2~DA291C|BUS~FFC72C');
+    expect(ringColors(stationMarker([]))).toEqual([]);
   });
 });
 

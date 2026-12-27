@@ -56,7 +56,7 @@ function open(rows = STOPS) {
     showOpenObject: () => {},
     openTargets: async () => {},
     handleEmptyClick: async () => {},
-    stationRing: () => [],
+    stationMarker: () => null,
   });
   view.initialize();
   const go = (page: PageState) => pages.navigateTo(page);

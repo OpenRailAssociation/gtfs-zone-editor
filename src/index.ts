@@ -384,6 +384,7 @@ export class GTFSEditor {
           this.pageStateManager.setPageState({ type: 'home' });
         },
       });
+      this.stationView.attachDiff(this.diffController);
       this.stationView.initialize();
       this.editor.initialize(this.feed);
 
@@ -579,9 +580,10 @@ export class GTFSEditor {
           })
       );
 
-      this.themeController.onThemeChange(() =>
-        this.mapController.refreshAccentColor()
-      );
+      this.themeController.onThemeChange(() => {
+        this.mapController.refreshAccentColor();
+        this.stationView.redraw();
+      });
 
       // The Changes panel renders into the modal body, so it is filled on mount
       // and torn down with the modal.
@@ -656,7 +658,7 @@ export class GTFSEditor {
       followRowHover(pageRows, STATION_REF_ROWS, (object) =>
         this.mapController.hoverObject(object)
       );
-      this.routeRefs.onChange(() => this.stationView.refreshRing());
+      this.routeRefs.onChange(() => this.stationView.redraw());
 
       if (window.innerWidth < 768) {
         this.mapController.setBottomPadding(

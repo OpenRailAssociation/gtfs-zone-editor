@@ -43,6 +43,7 @@ import type {
   DiffGroupEntity,
 } from './feed-diff';
 import type { DiffGeometry } from './diff-geometry';
+import type { StationRows } from 'gtfs-zone-web-common/gtfs/station/station-rows';
 import type { DiffFileEntity } from './diff-files';
 import type { DiffRowCursor, DiffRowPage } from './diff-rows';
 import type { DiffRevert, RevertRequest } from './diff-revert';
@@ -712,6 +713,11 @@ export class EditorFeed {
    */
   diffGeometry(): Promise<DiffGeometry> {
     return this.requireClient().call('diffGeometry');
+  }
+
+  /** The rows of one station of the reference; null when it has none. */
+  referenceStation(station_id: string): Promise<StationRows | null> {
+    return this.requireClient().call('referenceStation', station_id);
   }
 
   history(): Promise<(FeedPatchRecord & { applied: boolean })[]> {

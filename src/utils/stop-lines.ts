@@ -5,10 +5,10 @@ import {
   routeTextColor,
 } from 'gtfs-zone-web-common/gtfs/route-colors';
 import {
-  ringColors,
   StopMarkerKeys,
   stopLine,
   type StopLine,
+  type StopMarker,
 } from 'gtfs-zone-web-common/gtfs/stop-markers';
 
 /** A route as a line, coloured as the map draws it. */
@@ -27,13 +27,13 @@ export function routeStopLine(
   });
 }
 
-/** The colours of the ring of a station that these routes stop at. */
-export function stationRing(
+/** The marker of a station that these routes stop at. */
+export function stationMarker(
   routes: readonly Readonly<Record<string, string>>[]
-): string[] {
+): StopMarker {
   const markers = new StopMarkerKeys(
     routes.map((route) => [route.route_id, routeStopLine(route)] as const)
   );
   const route_ids = routes.map(({ route_id }) => route_id);
-  return ringColors(markers.marker(1, false, route_ids));
+  return markers.marker(1, false, route_ids);
 }
