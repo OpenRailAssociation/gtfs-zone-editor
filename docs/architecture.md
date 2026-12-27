@@ -382,6 +382,19 @@ or raised on no field) is marked on the row's key field (`service_id`,
 field (shapes.txt, feed_info.txt). `tests/whole-row-markers.test.ts` holds
 this.
 
+## Map stops
+
+Stops and stations are drawn by web-common's `StopMarkerLayers`, which owns
+every size, colour and zoom; the editor only gives it data and states.
+`MapTiles.buildStops` cuts the data in the feed worker: a stop carries its
+kind, the colours and badges of the lines that serve it, and the `station_id`
+the expanded station is filtered by. Names and badges are only in the tiles
+that draw them. The lines come from `routes.txt` and `stop_times.txt`, so the
+stops are indexed again after an edit to `stops` or `routes`, and after an edit
+to `trips` or `stop_times` that changes which routes stop where
+(`RouteRefsIndex.onServiceChange`). A retimed trip indexes nothing.
+`tests/map-stops.test.ts` holds this.
+
 ## Units
 
 Metric is the default; the navbar `units-toggle` switches to imperial and
