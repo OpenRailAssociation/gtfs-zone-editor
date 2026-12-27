@@ -433,9 +433,9 @@ export class TimetableRenderer {
     // width and collapses a column whose only content is a `w-full` control.
     // So the width is stated here as the sum of the columns the header row
     // declares, and that first row is what sizes every column below it.
-    const tableStyle = `width:${this.tableWidthRem(data)}rem`;
+    const tableStyle = `width:${this.tableWidth(data)}`;
     return `
-      <div class="relative flex-1 overflow-x-auto">
+      <div class="relative flex-1 min-h-40 overflow-x-auto">
         <table class="table table-xs table-fixed table-pin-rows table-pin-cols" style="${tableStyle}" role="grid">
           ${this.renderTimetableHeader(data)}
           ${this.renderTimetableBody(data, ctx, pendingRef)}
@@ -445,21 +445,21 @@ export class TimetableRenderer {
   }
 
   /** The declared width of every column in the header row, summed. */
-  private tableWidthRem(data: TimetableData): number {
-    return (
-      this.frozenColumnRem() +
-      data.trips.length * TRIP_COLUMN_REM +
-      NEW_TRIP_COLUMN_REM
-    );
+  private tableWidth(data: TimetableData): string {
+    const trips = data.trips.length * TRIP_COLUMN_REM + NEW_TRIP_COLUMN_REM;
+    return `calc(${this.frozenColumnWidth()} + ${trips}rem)`;
   }
 
   /** The frozen first column's width: the stop name block plus the labels. */
   private labelColumnStyle(): string {
-    return `width:${this.frozenColumnRem()}rem`;
+    return `width:${this.frozenColumnWidth()}`;
   }
 
-  private frozenColumnRem(): number {
-    return this.mode === 'compact' ? STOP_NAME_COLUMN_REM : FROZEN_COLUMN_REM;
+  /** On a phone the names alone would leave no room for a trip beside them. */
+  private frozenColumnWidth(): string {
+    return this.mode === 'compact'
+      ? `min(${STOP_NAME_COLUMN_REM}rem, 45vw)`
+      : `${FROZEN_COLUMN_REM}rem`;
   }
 
   /**

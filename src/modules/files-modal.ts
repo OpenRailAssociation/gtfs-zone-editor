@@ -11,7 +11,7 @@
 import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { t } from '../i18n/messages';
-import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
+import { READING_MODAL_BOX, RESIZING_MODAL_BOX } from '../utils/modal-box';
 
 const filesModalBody = (): string => `
   <div class="flex flex-col h-full min-h-0">
@@ -94,7 +94,7 @@ export async function showFilesModal(handlers: {
     body: filesModalBody(),
     actions: [{ label: t('common.close'), onClick: () => {} }],
     escapeAction: 0,
-    boxClassName: FULL_SCREEN_MODAL_BOX,
+    boxClassName: `${READING_MODAL_BOX} ${RESIZING_MODAL_BOX}`,
     onMount: handlers.onMount,
   });
   await handlers.onClose();

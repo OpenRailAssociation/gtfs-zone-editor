@@ -82,7 +82,7 @@ export const modals = {
     'Add one per translated value. Name what to translate either by `record_id`, or by `field_value` to translate every field holding that exact value.',
   'translations.byValue': 'By value',
   'translations.byRecord': 'By record',
-  'translations.coverage': '{lang} {done} / {total} translated',
+  'translations.coverage': '{lang}: {done} of {total} translated',
   'translations.search': 'Search text',
   'translations.untranslatedOnly': 'Untranslated only',
   'translations.addLanguage': 'Add a language',

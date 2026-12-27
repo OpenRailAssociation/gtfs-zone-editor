@@ -48,7 +48,7 @@ import { renderModalLoading } from '../utils/modal-loading';
 import { t, tHtml } from '../i18n/messages';
 import { htmlText } from '../utils/html-text';
 import { getPageStateManager, pageStateHref } from './page-state-manager';
-import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
+import { READING_MODAL_BOX } from '../utils/modal-box';
 
 const STORAGE_KEYS = {
   export: 'export',
@@ -599,7 +599,7 @@ export async function showStorageModal(
     await showModal({
       title: t('storage.title'),
       body: `<div id="${BODY_ID}" class="flex flex-col flex-1 min-h-0">${renderModalLoading()}</div>`,
-      boxClassName: FULL_SCREEN_MODAL_BOX,
+      boxClassName: READING_MODAL_BOX,
       bodyScroll: false,
       escapeAction: 0,
       actions: [{ label: t('common.close'), onClick: () => {} }],

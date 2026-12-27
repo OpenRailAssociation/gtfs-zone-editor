@@ -47,7 +47,8 @@ import {
 import { simplifyShapeRows } from '../utils/shape-simplify';
 import { formatDistance, formatLength, getUnits } from '../utils/units';
 import { getShapeTolerance } from '../utils/shape-tolerance';
-import { t, tHtml } from '../i18n/messages';
+import { t } from '../i18n/messages';
+import { renderCount } from '../utils/count-text';
 import { entityDiff, loadDiff, pageDiffOn } from './page-diff';
 import {
   diffBadge,
@@ -198,8 +199,8 @@ function renderSequence(
 
   const stopCount =
     sequence.stop_ids.length === 0
-      ? tHtml('view.shapeNoStopTimes')
-      : tHtml('count.stops', { count: sequence.stop_ids.length });
+      ? t('view.shapeNoStopTimes')
+      : t('count.stops', { count: sequence.stop_ids.length });
 
   return `
     <div class="card bg-base-100 shadow-lg">
@@ -214,10 +215,7 @@ function renderSequence(
           </div>
           ${brouter}
         </div>
-        <div class="flex flex-wrap gap-1">
-          <div class="badge badge-outline badge-sm">${stopCount}</div>
-          <div class="badge badge-outline badge-sm">${escapeHtml(t('count.trips', { count: sequence.trips.length }))}</div>
-        </div>
+        <div>${renderCount(`${stopCount}, ${t('count.trips', { count: sequence.trips.length })}`)}</div>
         <ul class="flex flex-wrap gap-x-3 gap-y-1 font-mono text-sm">
           ${renderMoreItems(trips, TRIPS_SHOWN)}
         </ul>

@@ -63,7 +63,6 @@ import {
 } from '../utils/spec-origin';
 import { googleExtension } from 'gtfs-zone-web-common/gtfs/spec/extensions/google';
 import { t, tHtml } from '../i18n/messages';
-import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
 import { onPageDiffChanged, pageDiffSummary } from './page-diff';
 import { diffFileName } from '../utils/diff-changes';
 import { diffDot } from '../utils/diff-field';
@@ -74,7 +73,8 @@ import {
 } from '../utils/files-diff';
 import { isDiffFile } from '../feed/diff-files';
 import { urlHost, type ReferenceChoice } from '../utils/diff-mode';
-import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
+import { FULL_SCREEN_MODAL_BOX, setModalWidth } from '../utils/modal-box';
+import { renderCount } from '../utils/count-text';
 
 /** Row count of a table file, or line count of a non-spec entry. */
 interface FileCounts {
@@ -1111,10 +1111,10 @@ export class UIController {
 
     // Passthrough files have no table, so count lines instead of records
     if (counts.lines !== undefined) {
-      const lineSpan = document.createElement('span');
-      lineSpan.className = 'badge badge-ghost badge-sm';
-      lineSpan.textContent = t('files.lines', { count: counts.lines });
-      link.appendChild(lineSpan);
+      link.insertAdjacentHTML(
+        'beforeend',
+        renderCount(t('files.lines', { count: counts.lines }))
+      );
     } else {
       const count =
         counts.rows ??
@@ -1122,10 +1122,10 @@ export class UIController {
           ? getZoneFeatures(this.feed!).length
           : undefined);
       if (count !== undefined) {
-        const countSpan = document.createElement('span');
-        countSpan.className = 'badge badge-neutral badge-sm';
-        countSpan.textContent = formatNumber(count);
-        link.appendChild(countSpan);
+        link.insertAdjacentHTML(
+          'beforeend',
+          renderCount(t('files.rows', { count }))
+        );
       }
     }
 
@@ -1193,6 +1193,7 @@ export class UIController {
     const editorView = document.getElementById('file-editor-view');
     if (listView && editorView) {
       listView.classList.remove('hidden');
+      setModalWidth(listView, 'reading');
       editorView.classList.add('hidden');
     }
 
@@ -1213,6 +1214,7 @@ export class UIController {
     const editorView = document.getElementById('file-editor-view');
     if (listView && editorView) {
       listView.classList.add('hidden');
+      setModalWidth(listView, 'full');
       editorView.classList.remove('hidden');
 
       await this.editor!.openFile(fileName);
