@@ -13,7 +13,7 @@
  * - stopLists: trips whose stop list differs and that have no usable shape
  *   on that side, as a line through their stops (live, and the reference as
  *   the old line). Trips sharing a line give one feature, keyed by the first.
- * - pathways, stacks: see `diff-station-marks.ts`.
+ * - pathways, spots, stacks: see `diff-station-marks.ts`.
  * - zones: added and changed polygons of locations.geojson as they are live,
  *   removed ones and the old outline of a redrawn one from the reference.
  *
@@ -94,6 +94,8 @@ export interface DiffGeometry {
   shapes: FeatureCollection<LineString, DiffFeatureProps>;
   stopLists: FeatureCollection<LineString, DiffFeatureProps>;
   pathways: FeatureCollection<LineString, DiffMergedProps>;
+  /** The icons of pathways that start and end at one place. */
+  spots: FeatureCollection<Point, DiffMergedProps>;
   /** The number badges of stations. */
   stacks: FeatureCollection<Point, DiffMergedProps>;
   zones: FeatureCollection<ZoneGeometry, DiffFeatureProps>;
@@ -539,6 +541,7 @@ export function diffGeometry(
     ),
     stopLists: collection(stopListFeatures(ref, live, input)),
     pathways: collection(marks.lines),
+    spots: collection(marks.spots),
     stacks: collection(marks.stacks),
     zones: collection(zoneFeatures(input.zones)),
   };
@@ -547,7 +550,7 @@ export function diffGeometry(
     0
   );
   console.log(
-    `[FeedDiff] geometry in ${Math.round(performance.now() - t0)}ms: ${out.stops.features.length} stop feature(s), ${out.shapes.features.length} shape line(s) (${points} point(s)), ${out.stopLists.features.length} stop list line(s), ${out.pathways.features.length} pathway line(s), ${out.zones.features.length} zone(s)`
+    `[FeedDiff] geometry in ${Math.round(performance.now() - t0)}ms: ${out.stops.features.length} stop feature(s), ${out.shapes.features.length} shape line(s) (${points} point(s)), ${out.stopLists.features.length} stop list line(s), ${out.pathways.features.length} pathway line(s), ${out.spots.features.length} pathway icon(s), ${out.zones.features.length} zone(s)`
   );
   return out;
 }

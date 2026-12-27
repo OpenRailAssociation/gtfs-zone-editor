@@ -20,6 +20,8 @@ import { STACK_IMAGE_PREFIX } from 'gtfs-zone-web-common/map/icons';
 import {
   PATHWAYS_ICONS_LAYER,
   STATION_STACKS_LAYER,
+  spotFrameImage,
+  spotIconLayout,
 } from 'gtfs-zone-web-common/map/station-internals';
 import { STATION_INTERNALS_ZOOM_MIN } from 'gtfs-zone-web-common/map/layer-specs';
 import { clearThemeColorCache } from 'gtfs-zone-web-common/util/theme-color';
@@ -44,6 +46,9 @@ import {
   DIFF_OLD_MARK_SIZE,
   DIFF_PATHWAYS_CLICK_LAYER,
   DIFF_PATHWAY_ICONS_LAYER,
+  DIFF_SPOTS_LAYER,
+  DIFF_SPOT_FRAME,
+  DIFF_SPOT_SIGN_SIZE,
   DIFF_STACKS_LAYER,
   DIFF_STOPS_CLICK_LAYER,
   DIFF_STACK_SIGN_OFFSET,
@@ -72,7 +77,9 @@ import {
   diffOldMarkImage,
   diffOpacityExpression,
   diffSignImage,
+  diffSpots,
   emptyDiffCollection,
+  offsetIn,
   signSize,
 } from '../utils/diff-map-style';
 import { diffColors } from '../utils/diff-colors';
@@ -85,7 +92,8 @@ import type { PageStateManager } from './page-state-manager';
 const STOPS_SOURCE = 'diff-stops';
 const LINES_SOURCE = 'diff-lines';
 const STACKS_SOURCE = 'diff-stacks';
-const SOURCES = [STOPS_SOURCE, LINES_SOURCE, STACKS_SOURCE];
+const SPOTS_SOURCE = 'diff-spots';
+const SOURCES = [STOPS_SOURCE, LINES_SOURCE, SPOTS_SOURCE, STACKS_SOURCE];
 
 const VEIL_LAYER = 'diff-veil';
 const LINES_OLD_CASING_LAYER = 'diff-lines-old-casing';
@@ -99,10 +107,13 @@ const MOVE_LAYER = 'diff-stops-move';
 const STOPS_OLD_LAYER = 'diff-stops-old';
 const STOPS_LAYER = 'diff-stops';
 const STOPS_SIGN_LAYER = 'diff-stops-sign';
+const SPOTS_FRAME_LAYER = 'diff-spots-frame';
+const SPOTS_SIGN_LAYER = 'diff-spots-sign';
+const SPOTS_LABEL_LAYER = 'diff-spots-label';
 const STACKS_SIGN_LAYER = 'diff-stacks-sign';
 const LINES_LABEL_LAYER = 'diff-lines-label';
 const STOPS_LABEL_LAYER = 'diff-stops-label';
-const LABEL_LAYERS = [LINES_LABEL_LAYER, STOPS_LABEL_LAYER];
+const LABEL_LAYERS = [LINES_LABEL_LAYER, STOPS_LABEL_LAYER, SPOTS_LABEL_LAYER];
 
 /** Bottom to top; every one sits above all the normal layers. */
 const LAYER_ORDER = [
@@ -125,6 +136,10 @@ const LAYER_ORDER = [
   STOPS_LABEL_LAYER,
   STOPS_SIGN_LAYER,
   DIFF_STOPS_CLICK_LAYER,
+  SPOTS_FRAME_LAYER,
+  DIFF_SPOTS_LAYER,
+  SPOTS_LABEL_LAYER,
+  SPOTS_SIGN_LAYER,
   DIFF_STACKS_LAYER,
   STACKS_SIGN_LAYER,
 ];
@@ -148,6 +163,10 @@ const OPACITIES: [layer: string, property: OpacityProperty, full: number][] = [
   [STOPS_LAYER, 'icon-opacity', 1],
   [STOPS_LABEL_LAYER, 'icon-opacity', 1],
   [STOPS_SIGN_LAYER, 'icon-opacity', 1],
+  [SPOTS_FRAME_LAYER, 'icon-opacity', 1],
+  [DIFF_SPOTS_LAYER, 'icon-opacity', 1],
+  [SPOTS_LABEL_LAYER, 'icon-opacity', 1],
+  [SPOTS_SIGN_LAYER, 'icon-opacity', 1],
   [DIFF_STACKS_LAYER, 'icon-opacity', 1],
   [STACKS_SIGN_LAYER, 'icon-opacity', 1],
 ];
@@ -310,6 +329,9 @@ export class DiffLayers {
     stops?.setData(this.geometry.stops);
     lines?.setData(diffLines(this.geometry));
     this.map
+      .getSource<GeoJSONSource>(SPOTS_SOURCE)
+      ?.setData(diffSpots(this.geometry));
+    this.map
       .getSource<GeoJSONSource>(STACKS_SOURCE)
       ?.setData(this.geometry.stacks);
     console.log(
@@ -334,7 +356,14 @@ export class DiffLayers {
     }
     // As the station's own badges, which an open station shows at any zoom.
     const inStation = focus?.table === 'stops' || focus?.table === 'pathways';
-    for (const layer of [DIFF_STACKS_LAYER, STACKS_SIGN_LAYER]) {
+    for (const layer of [
+      SPOTS_FRAME_LAYER,
+      DIFF_SPOTS_LAYER,
+      SPOTS_LABEL_LAYER,
+      SPOTS_SIGN_LAYER,
+      DIFF_STACKS_LAYER,
+      STACKS_SIGN_LAYER,
+    ]) {
       this.map.setLayerZoomRange(
         layer,
         inStation ? 0 : STATION_INTERNALS_ZOOM_MIN,
@@ -553,6 +582,49 @@ export class DiffLayers {
       source: STOPS_SOURCE,
       filter: isPoint,
       paint: { 'circle-radius': DIFF_MARK_HIT, 'circle-opacity': 0 },
+    });
+    map.addLayer({
+      id: SPOTS_FRAME_LAYER,
+      type: 'symbol',
+      source: SPOTS_SOURCE,
+      layout: {
+        ...spotIconLayout(),
+        'icon-image': spotFrameImage(color, DIFF_SPOT_FRAME),
+      },
+    });
+    map.addLayer({
+      id: DIFF_SPOTS_LAYER,
+      type: 'symbol',
+      source: SPOTS_SOURCE,
+      layout: {
+        ...spotIconLayout(),
+        'icon-image': map.getLayoutProperty(PATHWAYS_ICONS_LAYER, 'icon-image'),
+      },
+    });
+    map.addLayer({
+      id: SPOTS_LABEL_LAYER,
+      type: 'symbol',
+      source: SPOTS_SOURCE,
+      filter: LABEL_FILTER,
+      layout: {
+        visibility,
+        'symbol-sort-key': LABEL_SORT_KEY,
+        'icon-image': LABEL_IMAGE_EXPRESSION,
+        'icon-offset': offsetIn('label_offset'),
+        'icon-allow-overlap': false,
+        'icon-padding': 4,
+      },
+    });
+    map.addLayer({
+      id: SPOTS_SIGN_LAYER,
+      type: 'symbol',
+      source: SPOTS_SOURCE,
+      layout: {
+        'icon-image': sign,
+        'icon-size': DIFF_SPOT_SIGN_SIZE,
+        'icon-offset': offsetIn('sign_offset'),
+        ...ALWAYS,
+      },
     });
     map.addLayer({
       id: DIFF_STACKS_LAYER,

@@ -93,7 +93,7 @@ export class StationDiffs {
       const marks = stationDiff(before, now, { stops, pathways });
       this.shown = { station_id, marks };
       console.log(
-        `[StationDiffs] ${station_id}: ${marks.stops.length} stop, ${marks.lines.length} line and ${marks.stacks.length} badge mark(s)`
+        `[StationDiffs] ${station_id}: ${marks.stops.length} stop, ${marks.lines.length} line, ${marks.spots.length} icon and ${marks.stacks.length} badge mark(s)`
       );
       this.onReady();
     } catch (err) {

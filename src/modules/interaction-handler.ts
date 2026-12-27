@@ -33,7 +33,10 @@ import {
   clickTargetsAt,
   type ClickTarget,
 } from './map-click-chooser';
-import { STATION_STACKS_LAYER } from 'gtfs-zone-web-common/map/station-internals';
+import {
+  PATHWAY_SPOTS_LAYER,
+  STATION_STACKS_LAYER,
+} from 'gtfs-zone-web-common/map/station-internals';
 
 /** The marker shown while the New stop modal is open. */
 const PENDING_STOP_SOURCE = 'pending-stop';
@@ -154,6 +157,7 @@ export class InteractionHandler {
       'routes-clickarea',
       'routes-label',
       'zones-fill',
+      PATHWAY_SPOTS_LAYER,
       STATION_STACKS_LAYER,
       ...DIFF_CLICK_LAYERS,
     ]) {

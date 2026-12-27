@@ -281,11 +281,12 @@ gives its reference point and a move line. A changed shape gives its live
 line, and its reference line when the points differ. A trip with no usable
 shape whose stop list differs gives a line through its stops on each side,
 once per distinct line. A zone gives its polygon, and its old outline when it
-was redrawn. Pathways are marked along the merged lines and number badges the
-map draws in a station (`src/feed/diff-station-marks.ts`): one is marked when
+was redrawn. Pathways are marked along the merged lines and the icons of those
+within one place, and stops on the number badges, that the map draws in a station (`src/feed/diff-station-marks.ts`): one is marked when
 any row in it differs, so of two bowed lines each has its own mark. A removed
 row marks what is still drawn between the same stops, or along the same path, and
-is drawn where the reference has it when nothing is. It is built on demand
+is drawn where the reference has it when nothing is, an icon beside those left at
+its place. It is built on demand
 from the current entries and both stores, so it follows every update; only the
 reference's own lines and badges are kept.
 `tests/diff-geometry.test.ts` and `tests/diff-station-marks.test.ts` hold this.
@@ -558,7 +559,8 @@ this.
 ## Clicks on the map
 
 A click opens one object, unless several share its spot: a station's number
-badge (its stops and the pathways inside it), a line that three or more pathways
+badge (its stops), the icon of several pathways that start and end at one place
+(its rows), a line that three or more pathways
 share (its rows), two bowed pathways less than 10 px apart, pathways at the point
 where they cross, or stops drawn on the very same spot.
 web-common's `station-choice` then opens the option picker over them, and

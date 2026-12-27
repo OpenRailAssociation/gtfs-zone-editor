@@ -17,14 +17,19 @@ import {
 import { casingFor } from 'gtfs-zone-web-common/marks/contrast';
 import {
   CASING_PX,
+  DIAGRAM_ICON_PX,
   FADED,
   GRID,
   HIT_PX,
   OVERLAY,
   PAPER,
+  PATHWAY_ICON_PX,
+  SPOT_FRAME,
   STACK_AWAY,
   type MapGround,
 } from 'gtfs-zone-web-common/marks/tokens';
+import { spotPixels } from 'gtfs-zone-web-common/gtfs/station/places';
+import { pathwayWidth } from 'gtfs-zone-web-common/marks/shapes';
 import type { FeatureCollection } from 'geojson';
 import {
   diffOwner,
@@ -196,6 +201,55 @@ export const DIFF_PATHWAY_SIGN_OFFSET = expr(
   signOffset(OVERLAY.lineSignAway, -OVERLAY.lineSignAway, DIFF_LINE_SIGN_PX)
 );
 
+/** How far the frame of an icon in its place reaches: less for formatting. */
+export const DIFF_SPOT_FRAME = expr([
+  'case',
+  IS_FORMATTING,
+  SPOT_FRAME.slight,
+  SPOT_FRAME.normal,
+]);
+
+/** Grows with the icon, so that its offset does as well. */
+export const DIFF_SPOT_SIGN_SIZE = expr([
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  ...PATHWAY_ICON_PX.flatMap(([zoom, px]) => [
+    zoom,
+    (signSize(DIFF_LINE_SIGN_PX) * px) / DIAGRAM_ICON_PX,
+  ]),
+]);
+
+/** Between the icon of a pathway and its label below it. */
+const SPOT_LABEL_AWAY = 7;
+
+/** The icons in their places, each with where its sign and its label go. */
+export function diffSpots({ spots }: DiffGeometry): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: spots.features.map(({ properties, ...feature }) => {
+      const { x: right = 0, y: down = 0, count } = properties;
+      const { x, y } = spotPixels({ x: right, y: down });
+      const more = spotPixels({ x: (pathwayWidth(count) - GRID) / 2, y: 0 }).x;
+      const size = signSize(DIFF_LINE_SIGN_PX);
+      return {
+        ...feature,
+        properties: {
+          ...properties,
+          sign_offset: [
+            (x + more + OVERLAY.lineSignAway) / size,
+            (y - OVERLAY.lineSignAway) / size,
+          ],
+          label_offset: [x, y + DIAGRAM_ICON_PX + SPOT_LABEL_AWAY],
+        },
+      };
+    }),
+  };
+}
+
+export const offsetIn = (name: string): ExpressionSpecification =>
+  expr(['array', 'number', 2, ['get', name]]);
+
 /** The open object, as a store table and its diff entry key. */
 export interface DiffFocus {
   table: string;
@@ -306,6 +360,7 @@ export function diffLabelImages(
   for (const f of [
     ...geometry.stops.features,
     ...diffLines(geometry).features,
+    ...geometry.spots.features,
   ]) {
     const { state, label } = f.properties;
     if (label !== undefined) {
@@ -446,6 +501,7 @@ export function readDiffProps(
 
 /** Hit-test layers of the diff. */
 export const DIFF_STACKS_LAYER = 'diff-stacks';
+export const DIFF_SPOTS_LAYER = 'diff-spots';
 export const DIFF_STOPS_CLICK_LAYER = 'diff-stops-clickarea';
 export const DIFF_LINES_CLICK_LAYER = 'diff-lines-clickarea';
 export const DIFF_PATHWAYS_CLICK_LAYER = 'diff-pathways-clickarea';
@@ -453,6 +509,7 @@ export const DIFF_PATHWAY_ICONS_LAYER = 'diff-pathways-icons';
 export const DIFF_ZONES_LAYER = 'diff-zones';
 export const DIFF_CLICK_LAYERS = [
   DIFF_STACKS_LAYER,
+  DIFF_SPOTS_LAYER,
   DIFF_STOPS_CLICK_LAYER,
   DIFF_LINES_CLICK_LAYER,
   DIFF_PATHWAYS_CLICK_LAYER,

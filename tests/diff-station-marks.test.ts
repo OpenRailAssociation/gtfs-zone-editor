@@ -1,6 +1,6 @@
 /**
- * Diff marks inside a station: a pathway line or a number badge is marked when
- * any row in it differs, in the row's own state when that is all of it and as
+ * Diff marks inside a station: a pathway line, an icon in its place or a number
+ * badge is marked when any row in it differs, in the row's own state when that is all of it and as
  * changed otherwise. Of two bowed lines each has its own mark. A removed row
  * marks what is still drawn where it was, and is drawn from the reference when
  * nothing is. A pathway with a new end gives
@@ -162,24 +162,66 @@ describe('station marks', () => {
     ]);
   });
 
-  it('marks a badge for a stop or a pathway in it', async () => {
-    const renamed = STOPS.map((line) => line.replace('C two', 'C 2'));
-    const g = await marks(without('IN'), renamed);
-    expect(g.stacks.features.map((f) => row(f.properties))).toEqual([
-      { state: 'changed', side: 'live', live: ['C', 'C2'], removed: ['IN'] },
+  /** What each icon in its place is, and where it is in its row. */
+  const icons = (g: Awaited<ReturnType<typeof marks>>) =>
+    g.spots.features.map(({ properties }) => [
+      properties.pathway_mode,
+      properties.count,
+      row(properties),
     ]);
-    expect(g.stacks.features[0].properties.count).toBe(2);
+
+  it('marks the icon of a pathway whose ends are at one place', async () => {
+    const changed = await marks([...without('IN'), 'IN,C,C2,5,0']);
+    expect(changed.pathways.features).toEqual([]);
+    expect(icons(changed)).toEqual([
+      [5, 1, { state: 'changed', side: 'live', live: ['IN'], removed: [] }],
+    ]);
+    const gone = await marks(without('IN'));
+    expect(icons(gone)).toEqual([
+      [
+        5,
+        1,
+        { state: 'removed', side: 'reference', live: [], removed: ['IN'] },
+      ],
+    ]);
   });
 
-  it('keeps a badge for a removed pathway when its place is gone', async () => {
-    const g = await marks(without('IN'), STOPS.slice(0, 3));
-    expect(g.stacks.features.map((f) => row(f.properties))).toEqual([
-      {
-        state: 'removed',
-        side: 'reference',
-        live: [],
-        removed: ['C', 'C2', 'IN'],
-      },
+  it('marks what is left of an icon for one of its rows that is gone', async () => {
+    const both = [...PATHWAYS, 'UP,C2,C,5,0'];
+    const g = await marks(PATHWAYS, STOPS, both);
+    expect(icons(g)).toEqual([
+      [5, 1, { state: 'changed', side: 'live', live: ['IN'], removed: ['UP'] }],
     ]);
+  });
+
+  it('has a removed gate beside the one that is left, and none that left', async () => {
+    const gates = [...without('IN'), 'GATE,C,C2,6,0', 'EXIT,C2,C,7,0'];
+    const [entry] = gates.slice(-2);
+    const g = await marks([...without('IN'), entry], STOPS, gates);
+    expect(icons(g)).toEqual([
+      [
+        7,
+        1,
+        { state: 'removed', side: 'reference', live: [], removed: ['EXIT'] },
+      ],
+    ]);
+    // The one that is left is in the middle, and this one right of it.
+    expect(g.spots.features[0].properties.x).toBe(25);
+    const moved = await marks(
+      [...without('IN'), entry, 'EXIT,C2,B,7,0'],
+      STOPS,
+      gates
+    );
+    expect(moved.spots.features).toEqual([]);
+    expect(moved.pathways.features).toHaveLength(1);
+  });
+
+  it('marks a badge for a stop in it', async () => {
+    const live = STOPS.map((line) => line.replace('C two', 'C 2'));
+    const g = await marks(without('IN'), live, without('IN'));
+    expect(g.stacks.features.map((f) => row(f.properties))).toEqual([
+      { state: 'changed', side: 'live', live: ['C', 'C2'], removed: [] },
+    ]);
+    expect(g.stacks.features[0].properties.count).toBe(2);
   });
 });

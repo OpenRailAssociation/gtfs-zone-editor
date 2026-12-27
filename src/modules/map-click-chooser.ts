@@ -12,7 +12,10 @@ import {
   stationClickAt,
   type StationOverlay,
 } from 'gtfs-zone-web-common/map/station-click';
-import { STATION_STACKS_LAYER } from 'gtfs-zone-web-common/map/station-internals';
+import {
+  PATHWAY_SPOTS_LAYER,
+  STATION_STACKS_LAYER,
+} from 'gtfs-zone-web-common/map/station-internals';
 import type { DiffFeatureProps } from '../feed/diff-geometry';
 import type { MergedRow } from '../feed/diff-station-marks';
 import type { EditorFeed } from '../feed/editor-feed';
@@ -22,6 +25,7 @@ import {
   DIFF_LINES_CLICK_LAYER,
   DIFF_PATHWAYS_CLICK_LAYER,
   DIFF_PATHWAY_ICONS_LAYER,
+  DIFF_SPOTS_LAYER,
   DIFF_STACKS_LAYER,
   DIFF_STOPS_CLICK_LAYER,
   readDiffProps,
@@ -38,6 +42,7 @@ const STOPS_CLICK_LAYER = 'stops-clickarea';
 
 const DIFF_OVERLAY: StationOverlay<ClickTarget> = {
   stacks: DIFF_STACKS_LAYER,
+  spots: DIFF_SPOTS_LAYER,
   icons: DIFF_PATHWAY_ICONS_LAYER,
   lines: DIFF_PATHWAYS_CLICK_LAYER,
   stops: DIFF_STOPS_CLICK_LAYER,
@@ -74,7 +79,13 @@ export function clickTargetsAt(map: MapLibreMap, point: Point): ClickTarget[] {
   };
   if (
     isHit(DIFF_LINES_CLICK_LAYER) &&
-    !isHit(DIFF_STACKS_LAYER, STATION_STACKS_LAYER, DIFF_STOPS_CLICK_LAYER)
+    !isHit(
+      DIFF_STACKS_LAYER,
+      STATION_STACKS_LAYER,
+      DIFF_SPOTS_LAYER,
+      PATHWAY_SPOTS_LAYER,
+      DIFF_STOPS_CLICK_LAYER
+    )
   ) {
     return [];
   }

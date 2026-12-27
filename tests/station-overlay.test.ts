@@ -100,14 +100,26 @@ describe('the diff of a station in its layers', () => {
     expect(holdsRemoved(diff, 'pathways', 'walk')).toBe(false);
   });
 
-  it('marks the number of a level for a pathway in it', () => {
-    const { lines, stacks } = stationDiff(station(), station(), {
+  it('marks the icon of a gate on its level, and one that is gone beside it', () => {
+    const { lines, spots, stacks } = stationDiff(station(), station(), {
       stops: null,
       pathways: entries({ gate: 'changed' }, ['length']),
     });
     expect(lines).toEqual([]);
-    expect(stacks).toMatchObject([{ sign: 'changed', count: 2 }]);
-    expect(stacks[0].targets.map(({ key }) => key)).toEqual(['C', 'D', 'gate']);
+    expect(stacks).toEqual([]);
+    expect(spots).toMatchObject([
+      { sign: 'changed', mode: '6', count: 1, offset: { x: 0, y: 0 } },
+    ]);
+    expect(spots[0].targets).toEqual([{ table: 'pathways', key: 'gate' }]);
+    const before = station(STOPS, [...PATHWAYS, 'exit,D,C,7']);
+    const gone = stationDiff(before, station(), {
+      stops: null,
+      pathways: entries({ exit: 'removed' }),
+    });
+    expect(gone.spots).toMatchObject([
+      { sign: 'removed', mode: '7', offset: { x: 25, y: 0 } },
+    ]);
+    expect(holdsRemoved(gone, 'pathways', 'exit')).toBe(true);
   });
 
   it('keeps the plate of a level that is gone, and the place of a moved stop', () => {

@@ -121,6 +121,7 @@ const EMPTY: DiffGeometry = {
   shapes: none(),
   stopLists: none(),
   pathways: none(),
+  spots: none(),
   stacks: none(),
   zones: none(),
 };

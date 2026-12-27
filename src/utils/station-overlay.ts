@@ -7,6 +7,7 @@
 import {
   joinedIn,
   type DrawnLine,
+  type DrawnSpot,
   type DrawnStack,
 } from 'gtfs-zone-web-common/gtfs/station/diagram-lines';
 import {
@@ -29,6 +30,7 @@ import type {
 } from 'gtfs-zone-web-common/gtfs/station/station-rows';
 import { diffOwner, stopLabel } from '../feed/diff-geometry';
 import {
+  goneSpots,
   mergedMarks,
   type Drawn,
   type MarkInput,
@@ -61,6 +63,7 @@ export interface StationDiff {
   extra: DiagramOverlay['extra'];
   stops: Uncoloured<DiagramOverlay['stops'][number]>[];
   lines: Uncoloured<DiagramOverlay['lines'][number]>[];
+  spots: Uncoloured<DiagramOverlay['spots'][number]>[];
   stacks: Uncoloured<DiagramOverlay['stacks'][number]>[];
 }
 
@@ -87,12 +90,19 @@ type At = {
   side: Side;
   ends: PlacedNode[];
   line?: DrawnLine;
+  spot?: DrawnSpot;
   stack?: DrawnStack;
 };
 
-function drawnIn(side: Side): { lines: Drawn<At>[]; stacks: Drawn<At>[] } {
+interface DrawnMarks {
+  lines: Drawn<At>[];
+  spots: Drawn<At>[];
+  stacks: Drawn<At>[];
+}
+
+function drawnIn(side: Side): DrawnMarks {
   const { graph, layout } = side;
-  const { lines, stacks } = joinedIn(graph, layout);
+  const { lines, spots, stacks } = joinedIn(graph, layout);
   const byId = new Map(graph.rows.pathways.map((r) => [r.pathway_id, r]));
   const station_id = graph.station.stop_id;
   const pathwaysOf = (ids: readonly string[]) => ({
@@ -104,26 +114,27 @@ function drawnIn(side: Side): { lines: Drawn<At>[]; stacks: Drawn<At>[] } {
       at: { side, ends: [line.from, line.to], line },
       station_id,
       count: line.connections.length,
-      isLine: true,
+      isWay: true,
       ...pathwaysOf(line.pathway_ids),
     })),
-    stacks: stacks.map((stack) => {
-      const { rows, pathways } = pathwaysOf(stack.pathway_ids);
-      return {
-        at: { side, ends: [stack.nodes[0]], stack },
-        station_id,
-        count: stack.count,
-        isLine: false,
-        rows: [
-          ...stack.nodes.map(({ id }): MergedRow => ({
-            table: 'stops',
-            key: id,
-          })),
-          ...rows,
-        ],
-        pathways,
-      };
-    }),
+    spots: spots.map((spot) => ({
+      at: { side, ends: [spot.node], spot },
+      station_id,
+      count: spot.rows.length,
+      isWay: true,
+      ...pathwaysOf(spot.pathway_ids),
+    })),
+    stacks: stacks.map((stack) => ({
+      at: { side, ends: [stack.nodes[0]], stack },
+      station_id,
+      count: stack.count,
+      isWay: false,
+      rows: stack.nodes.map(({ id }): MergedRow => ({
+        table: 'stops',
+        key: id,
+      })),
+      pathways: new Map(),
+    })),
   };
 }
 
@@ -144,6 +155,7 @@ const samePosition = (a: At, b: At): boolean => {
 };
 
 const IN_LAYERS: SameIn<At> = {
+  modeOf: ({ spot }) => spot?.mode,
   position: samePosition,
   bow: ({ line }) => (line ? (line.of - 1) / 2 - line.nth : 0),
 };
@@ -154,7 +166,7 @@ function targetsOf({ rows, removed, differing, count, drawn }: MergedMark<At>) {
     ...rows,
     ...removed.map((row) => ({ ...row, removed: removedProps(row) })),
   ];
-  const isOneWalkway = drawn.isLine && count === 1 && removed.length === 0;
+  const isOneWalkway = drawn.isWay && count === 1 && removed.length === 0;
   return isOneWalkway && differing.length === 1 ? differing : all;
 }
 
@@ -228,6 +240,7 @@ export function stationDiff(
     extra: { stops: [], levels: [] },
     stops: [],
     lines: [],
+    spots: [],
     stacks: [],
   };
   const stationsOf = ({ graph }: Side, { stop }: PlacedNode): string[] => {
@@ -289,7 +302,7 @@ export function stationDiff(
   const drawn = drawnIn(live);
   const drawnBefore = reference
     ? drawnIn(reference)
-    : { lines: [], stacks: [] };
+    : { lines: [], spots: [], stacks: [] };
   const idIn = ({ side }: MergedMark<At>, node: PlacedNode) =>
     side === 'live' ? node.id : placeOld(node);
   for (const mark of mergedMarks(
@@ -312,6 +325,20 @@ export function stationDiff(
       isOld: mark.side === 'reference' && mark.rows.length > 0,
     });
   }
+  for (const { mark, offset } of goneSpots(
+    mergedMarks(drawnBefore.spots, drawn.spots, IN_LAYERS, input),
+    drawn.spots,
+    IN_LAYERS
+  )) {
+    const { ends, spot } = mark.drawn.at;
+    out.spots.push({
+      ...meantBy(mark),
+      stop_id: idIn(mark, ends[0]),
+      mode: spot!.mode,
+      count: mark.count,
+      offset,
+    });
+  }
   for (const mark of mergedMarks(
     drawnBefore.stacks,
     drawn.stacks,
@@ -332,17 +359,17 @@ export function stationDiff(
 
 /** Whether a removed row is drawn. */
 export const holdsRemoved = (
-  { stops, lines, stacks }: StationDiff,
+  { stops, lines, spots, stacks }: StationDiff,
   table: string,
   key: string
 ): boolean =>
-  [...stops, ...lines, ...stacks].some(({ targets }) =>
+  [...stops, ...lines, ...spots, ...stacks].some(({ targets }) =>
     targets.some((x) => x.removed && x.table === table && x.key === key)
   );
 
 /** With what fades beside the open object, by the rule of `diffOpacityExpression`. */
 export function overlayOf(
-  { extra, stops, lines, stacks }: StationDiff,
+  { extra, stops, lines, spots, stacks }: StationDiff,
   colors: DiffColors,
   { focus, labels }: { focus: DiffFocus | null; labels: boolean }
 ): DiagramOverlay {
@@ -357,6 +384,7 @@ export function overlayOf(
     extra,
     stops: stops.map(shown),
     lines: lines.map(shown),
+    spots: spots.map(shown),
     stacks: stacks.map(shown),
   };
 }
