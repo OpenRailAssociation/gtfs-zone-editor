@@ -70,7 +70,7 @@ import {
   shapeToleranceLevel,
 } from '../utils/shape-tolerance';
 import { t, tHtml } from '../i18n/messages';
-import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
+import { READING_MODAL_BOX } from '../utils/modal-box';
 
 const BODY_ID = 'check-modal-body';
 
@@ -635,7 +635,7 @@ export async function showCheckModal(
     await showModal({
       title: t('check.title'),
       body: `<div id="${BODY_ID}" class="flex flex-col flex-1 min-h-0">${renderModalLoading()}</div>`,
-      boxClassName: FULL_SCREEN_MODAL_BOX,
+      boxClassName: READING_MODAL_BOX,
       bodyScroll: false,
       escapeAction: 0,
       actions: [{ label: t('common.close'), onClick: () => {} }],

@@ -71,6 +71,7 @@ import {
 } from './page-diff';
 import { translationRecordFields } from '../utils/translation-targets';
 import { t, tHtml } from '../i18n/messages';
+import { renderCount } from '../utils/count-text';
 import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 export type TranslationsModalDeps = EditableTableDeps;
@@ -447,10 +448,15 @@ export async function showTranslationsModal(
           </div>`;
     const covered = coverage(view);
     const total = view.rows.length;
-    const chips = view.languages
-      .map(
-        (lang) =>
-          `<span class="badge badge-ghost badge-sm whitespace-nowrap">${escapeHtml(t('translations.coverage', { lang, done: covered.get(lang) ?? 0, total }))}</span>`
+    const counts = view.languages
+      .map((lang) =>
+        renderCount(
+          t('translations.coverage', {
+            lang,
+            done: covered.get(lang) ?? 0,
+            total,
+          })
+        )
       )
       .join('');
     return `
@@ -465,7 +471,7 @@ export async function showTranslationsModal(
           ${t('translations.untranslatedOnly')}
         </label>
       </div>
-      <div class="flex flex-wrap gap-1 mb-2">${chips}</div>`;
+      <div class="flex flex-wrap gap-x-3 mb-2">${counts}</div>`;
   };
 
   const renderMatrixBody = (view: MatrixView): string => {

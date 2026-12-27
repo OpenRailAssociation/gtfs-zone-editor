@@ -10,7 +10,6 @@ import type { EditorFeed } from '../feed/editor-feed';
 import { renderInlineEntityFields } from '../utils/inline-editable-field';
 import { GTFS_TABLES } from '../types/gtfs';
 import {
-  getRouteDisplay,
   getStopDisplay,
   renderCardLabel,
   renderOptionLabel,
@@ -22,10 +21,10 @@ import {
   renderServiceTimeline,
   type ServiceDataMap,
 } from './service-timeline';
-import { routeRowIcon } from '../utils/entity-icons';
 import { modeName } from 'gtfs-zone-web-common/gtfs/station/station-labels';
 import {
   renderPathwayReference,
+  renderRouteHeading,
   renderStopReference,
   STOP_REF_ROW,
 } from '../utils/entity-references';
@@ -394,11 +393,7 @@ export class StopViewController {
 
         return `
           <div class="space-y-1">
-            <div class="route-card flex items-center gap-2 min-w-0 w-fit max-w-full px-1 -mx-1 rounded cursor-pointer hover:bg-base-200 hover:underline" data-route-id="${escapeHtml(route_id)}" title="${t('view.openRoute')}">
-              ${routeRowIcon(route_id, route)}
-              <span class="font-medium truncate">${renderCardLabel(getRouteDisplay(route as Record<string, string>))}</span>
-              ${this.diffDotOf('routes', route_id)}
-            </div>
+            ${renderRouteHeading(route_id, route, this.diffDotOf('routes', route_id))}
             ${viaLine}
             ${renderServiceTimeline(filterServiceDataMap(serviceData, service_ids), { route_id, tripCounts })}
           </div>

@@ -85,7 +85,7 @@ export const modals: Translation<typeof en> = {
     "Ajoutez-en une par valeur traduite. Désignez ce qu'il faut traduire soit par `record_id`, soit par `field_value` pour traduire chaque champ contenant exactement cette valeur.",
   'translations.byValue': 'Par valeur',
   'translations.byRecord': 'Par enregistrement',
-  'translations.coverage': '{lang} {done} / {total} traduits',
+  'translations.coverage': '{lang} : {done} sur {total} traduits',
   'translations.search': 'Rechercher du texte',
   'translations.untranslatedOnly': 'Non traduits uniquement',
   'translations.addLanguage': 'Ajouter une langue',

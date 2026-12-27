@@ -86,7 +86,7 @@ export const modals: Translation<typeof en> = {
     'Legen Sie eine pro übersetztem Wert an. Benennen Sie das zu Übersetzende entweder über `record_id` oder über `field_value`, um jedes Feld mit genau diesem Wert zu übersetzen.',
   'translations.byValue': 'Nach Wert',
   'translations.byRecord': 'Nach Datensatz',
-  'translations.coverage': '{lang} {done} / {total} übersetzt',
+  'translations.coverage': '{lang}: {done} von {total} übersetzt',
   'translations.search': 'Text suchen',
   'translations.untranslatedOnly': 'Nur unübersetzte',
   'translations.addLanguage': 'Sprache hinzufügen',

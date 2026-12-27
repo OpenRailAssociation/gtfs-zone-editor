@@ -23,9 +23,9 @@ export const CONFIG = {
   // Long lists (home services, top-bar modals): rows a lazy list appends per
   // page as it scrolls.
   MODAL_LIST_ROWS: 50,
-  // Timetable browser: services above which a section lists each route's
-  // timetables instead of drawing a route x service matrix.
-  TIMETABLE_BROWSER_MAX_COLUMNS: 30,
+  // Timetable browser: routes, each with the timeline of its services, a page
+  // appends.
+  TIMETABLE_BROWSER_ROUTES: 25,
   // Timetable opened on a trip: how long its column highlight holds before
   // fading, and how long the fade takes.
   TRIP_HIGHLIGHT_MS: 1_200,

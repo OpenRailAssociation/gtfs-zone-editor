@@ -74,6 +74,8 @@ export interface ServiceTimelineOptions {
   keepOrder?: boolean;
   /** The table is the page's `.scroll-rows` region, with a pinned header. */
   scrollRows?: boolean;
+  /** Months and weeks share the width left over by the other columns. */
+  fillWidth?: boolean;
   /** service_id -> HTML shown after the service's name in place of its own
    * diff dot, so a row never carries two. */
   labelMarks?: ReadonlyMap<string, string>;
@@ -890,7 +892,9 @@ export function timelineFrame(
   for (const id of ids) {
     maxIdLen = Math.max(maxIdLen, id.length);
   }
-  const labelColPx = Math.min(300, Math.max(80, maxIdLen * 7 + 32));
+  // The color dot and the padding, and in diff mode the sign after the id.
+  const besideId = pageDiffOn() ? 54 : 32;
+  const labelColPx = Math.min(300, Math.max(80, maxIdLen * 7 + besideId));
 
   return {
     weeks,
@@ -902,13 +906,39 @@ export function timelineFrame(
   };
 }
 
+/** Columns before the weeks: label, weekdays, trips when counted, edit. */
+const LABEL_COLUMNS = 3;
+
+/** How many columns a row that spans the whole timeline covers. */
+export function timelineColumns(
+  frame: TimelineFrame,
+  options: Pick<ServiceTimelineOptions, 'tripCounts'>
+): number {
+  return LABEL_COLUMNS + (options.tripCounts ? 1 : 0) + frame.weeks.length;
+}
+
+/** The pinned column leaves a phone room for the ones that scroll. */
+function labelColumnWidth(frame: TimelineFrame): string {
+  return `min(${frame.labelColPx}px, 40vw)`;
+}
+
+/** Width at which every week is as wide as in a timeline that does not fill. */
+function timelineMinWidth(
+  frame: TimelineFrame,
+  options: Pick<ServiceTimelineOptions, 'tripCounts'>
+): string {
+  const others = 56 + 32 + (options.tripCounts ? 48 : 0);
+  return `calc(${labelColumnWidth(frame)} + ${others + frame.weeks.length * 20}px)`;
+}
+
 /** Timeline rows for `entries`, in the order given, against `frame`. */
 export function renderServiceTimelineRows(
   frame: TimelineFrame,
   entries: Array<[string, ServiceData]>,
   options: ServiceTimelineOptions = {}
 ): string {
-  const { weeks, todayWeekIndex, todayDayIndex, labelColPx } = frame;
+  const { weeks, todayWeekIndex, todayDayIndex } = frame;
+  const labelWidth = labelColumnWidth(frame);
   const routeAttr = options.route_id
     ? ` data-route-id="${escapeHtml(options.route_id)}"`
     : '';
@@ -1039,7 +1069,7 @@ export function renderServiceTimelineRows(
         .join('');
 
       const removed = sd.diff?.kind === 'removed';
-      const labelCell = `<td class="sticky left-0 z-10 bg-base-200 px-2 py-1 border-b border-base-300/30" style="width:${labelColPx}px;min-width:${labelColPx}px;max-width:${labelColPx}px">
+      const labelCell = `<td class="sticky left-0 z-10 bg-base-200 px-2 py-1 border-b border-base-300/30" style="width:${labelWidth};min-width:${labelWidth};max-width:${labelWidth}">
         <span class="inline-flex items-center gap-1 overflow-hidden max-w-full">
           <span class="w-2 h-2 rounded-full flex-shrink-0" style="background-color:${escapeHtml(sd.color)}"></span>
           <span class="truncate field-tooltip-trigger${removed ? ' line-through opacity-60' : ''}" tabindex="0" data-tooltip-content="${escapeHtml(sid)}">${escapeHtml(sid)}</span>
@@ -1074,7 +1104,7 @@ export function renderServiceTimelineRows(
         const emptyEdit = `<td class="w-8 min-w-8 px-1 py-1 border-b border-base-300/30"></td>`;
         return `<tr data-diff-removed data-service-id="${escapeHtml(sid)}">${labelCell}${dotCell}${tripCell}${emptyEdit}${cells}</tr>`;
       }
-      return `<tr class="timeline-row cursor-pointer hover:bg-base-300/20" data-service-id="${escapeHtml(sid)}"${routeAttr}>${labelCell}${dotCell}${tripCell}${editCell}${cells}</tr>`;
+      return `<tr class="timeline-row cursor-pointer hover:bg-base-300/20" tabindex="0" data-service-id="${escapeHtml(sid)}"${routeAttr}>${labelCell}${dotCell}${tripCell}${editCell}${cells}</tr>`;
     })
     .join('');
 }
@@ -1088,7 +1118,8 @@ export function renderServiceTimelineFrame(
   options: ServiceTimelineOptions = {},
   rowsHtml = ''
 ): string {
-  const { weeks, todayWeekIndex, todayDayIndex, labelColPx } = frame;
+  const { weeks, todayWeekIndex, todayDayIndex } = frame;
+  const labelWidth = labelColumnWidth(frame);
 
   // Group weeks into month header spans. A column is labeled by its first day
   // on the span, so a span starting mid-week is not labeled by the month before.
@@ -1149,10 +1180,10 @@ export function renderServiceTimelineFrame(
       ${hintHtml}
       ${warningHtml}
       <div class="${options.scrollRows ? 'scroll-rows' : 'overflow-x-auto'}">
-        <table class="text-xs border-collapse">
+        <table class="text-xs border-collapse${options.fillWidth ? ' table-fixed w-full' : ''}"${options.fillWidth ? ` style="min-width:${timelineMinWidth(frame, options)}"` : ''}>
           <thead class="${options.scrollRows ? 'sticky top-0 z-20 bg-base-100' : ''}">
             <tr>
-              <th class="sticky left-0 z-10 bg-base-200 border-b border-base-300" style="width:${labelColPx}px;min-width:${labelColPx}px"></th>
+              <th class="sticky left-0 z-10 bg-base-200 border-b border-base-300" style="width:${labelWidth};min-width:${labelWidth}"></th>
               <th class="w-14 min-w-14 px-1 py-0.5 border-b border-base-300 text-center whitespace-nowrap"><span class="font-mono tracking-tight text-base-content/50 text-xs">${WEEKDAY_INITIALS}</span></th>
               ${tripHeader}
               ${editHeader}
@@ -1210,10 +1241,18 @@ export function attachServiceTimelineListeners(
   onRowClick: (service_id: string, route_id?: string) => void
 ): void {
   selfAndBelow(root, '.timeline-row').forEach((row) => {
-    row.addEventListener('click', () => {
+    const open = () => {
       const sid = row.dataset.serviceId;
       if (sid) {
         onRowClick(sid, row.dataset.routeId);
+      }
+    };
+    row.addEventListener('click', open);
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target === row) {
+        // A modal around the timeline would run its own action on it.
+        e.preventDefault();
+        open();
       }
     });
   });

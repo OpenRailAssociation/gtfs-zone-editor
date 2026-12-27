@@ -13,6 +13,7 @@ import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
 import type { HoverRows } from 'gtfs-zone-web-common/gtfs/station/hover-rows';
 import { routeRowIcon } from './entity-icons';
 import { normalizeAgencyId } from './agency-helpers';
+import { renderCount } from './count-text';
 import { t } from '../i18n/messages';
 import { weekdayName } from 'gtfs-zone-web-common/i18n/fmt';
 
@@ -152,6 +153,31 @@ export function renderEntityChip(opts: EntityChipOpts): string {
     </button>`;
 }
 
+export const ROUTE_HEADING = 'route-card';
+
+/**
+ * A route over the timeline of its services: mark, name and id on one line,
+ * as a link to the route's page. `marks` is HTML after the name.
+ */
+export function renderRouteHeading(
+  route_id: string,
+  route: Record<string, unknown>,
+  marks = ''
+): string {
+  const { primary, secondary } = getRouteDisplay(
+    route as Record<string, string>
+  );
+  const id = secondary
+    ? `<span class="shrink-[4] truncate text-xs opacity-60">${escapeHtml(secondary)}</span>`
+    : '';
+  return `<button type="button" class="${ROUTE_HEADING} flex items-center gap-2 min-w-0 w-fit max-w-full cursor-pointer text-left hover:underline" data-route-id="${escapeAttr(route_id)}" title="${escapeAttr(`${renderOptionLabel({ primary, secondary })}\n${t('view.openRoute')}`)}">
+    ${routeRowIcon(route_id, route)}
+    <span class="font-medium truncate">${escapeHtml(primary)}</span>
+    ${id}
+    ${marks}
+  </button>`;
+}
+
 export function renderRouteReference(
   route: Record<string, unknown>,
   opts: RouteReferenceOpts
@@ -166,9 +192,9 @@ export function renderRouteReference(
     ? `<div class="text-xs opacity-60">${opts.agencyName}</div>`
     : '';
 
-  const badge =
+  const count =
     opts.tripCount !== undefined
-      ? `<div class="badge badge-outline badge-sm">${t('count.trips', { count: opts.tripCount })}</div>`
+      ? renderCount(t('count.trips', { count: opts.tripCount }))
       : '';
 
   const viewBtn = opts.service_id
@@ -185,7 +211,7 @@ export function renderRouteReference(
     ${label}
     ${agencyLine}
   </div>
-  ${badge}
+  ${count}
   ${viewBtn}
 </div>`;
 }
@@ -215,8 +241,7 @@ export function renderShapeReference(
   return `<div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${SHAPE_REF_ROW}" data-shape-id="${escapeAttr(shape_id)}">
   ${objectIcon('shape')}
   <div class="flex-1 min-w-0 font-mono text-sm break-all">${escapeHtml(shape_id)}</div>
-  <div class="badge badge-outline badge-sm">${t('shapes.points', { count: opts.points })}</div>
-  <div class="badge badge-outline badge-sm">${t('count.trips', { count: opts.trips })}</div>
+  ${renderCount(`${t('shapes.points', { count: opts.points })}, ${t('count.trips', { count: opts.trips })}`)}
 </div>`;
 }
 
@@ -329,9 +354,9 @@ export function renderTimetableReference(
     .filter(Boolean)
     .join(' · ');
 
-  const tripBadge =
+  const count =
     opts.tripCount !== undefined
-      ? `<div class="badge badge-outline badge-sm">${t('count.trips', { count: opts.tripCount })}</div>`
+      ? renderCount(t('count.trips', { count: opts.tripCount }))
       : '';
 
   const routeBtn =
@@ -353,7 +378,7 @@ export function renderTimetableReference(
     <div class="text-xs opacity-60 truncate">${serviceLine}</div>
     <div class="text-xs opacity-60 truncate">${scheduleLine}</div>
   </div>
-  ${tripBadge}
+  ${count}
   <div class="flex items-center gap-1 flex-shrink-0">
     ${routeBtn}
     ${serviceBtn}

@@ -22,6 +22,7 @@ import { deleteOp, insertOp } from '../feed/patch-build';
 import { renderInlineEntityFields } from '../utils/inline-editable-field';
 import { showOptionPickerModal } from 'gtfs-zone-web-common/ui/option-picker';
 import { t, tHtml } from '../i18n/messages';
+import { renderCount } from '../utils/count-text';
 import { diffBadge, diffDot, diffHeaderActions } from '../utils/diff-field';
 import { entityHeader } from '../utils/entity-header';
 import { diffRowKey, matchDiffKeys } from '../utils/diff-table';
@@ -227,7 +228,7 @@ export class LocationGroupViewController {
       rows.push(`
         <div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${GROUP_ROUTE_ROW}" data-route-id="${escapeHtml(route_id)}">
           ${routeRowIcon(route_id, route)}${dot}<div class="flex-1 min-w-0">${label}</div>
-          <div class="badge badge-outline badge-sm">${t('count.trips', { count })}</div>
+          ${renderCount(t('count.trips', { count }))}
         </div>
       `);
     }

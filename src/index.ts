@@ -131,7 +131,7 @@ import { batch, deleteOp, insertOp, updateOp } from './feed/patch-build';
 import { checkStoredFormat, resetFeedStorage } from './feed/feed-boot';
 import { RouteRefsIndex } from './feed/route-refs';
 import { deleteDatabaseWithTimeout } from './utils/idb-request';
-import { FULL_SCREEN_MODAL_BOX } from './utils/modal-box';
+import { READING_MODAL_BOX } from './utils/modal-box';
 
 // Reference anchors resolve against the schedule reference, and the three
 // diagrams it embeds are bundled here.
@@ -576,7 +576,7 @@ export class GTFSEditor {
         'click',
         () =>
           void showHelpModal(undefined, {
-            boxClassName: FULL_SCREEN_MODAL_BOX,
+            boxClassName: READING_MODAL_BOX,
           })
       );
 
