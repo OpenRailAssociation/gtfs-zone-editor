@@ -1,36 +1,14 @@
 /**
- * An edit changes as few `stop_sequence` values as it can: kept values stay
- * as written, an inserted stop takes a free number between its neighbours and
- * shifts rows only up to the next gap, and only a trip whose values are not
- * strictly ascending non-negative integers is numbered again from 0.
+ * Only an added stop changes `stop_sequence` values, and as few as it can: it
+ * takes a free whole number between its neighbours and shifts rows only up to
+ * the next gap, whatever the trip's values are (repeated, negative, decimal,
+ * empty or text). A row before it changes only when it has no number.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#stop-sequence-numbers
  */
 
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import {
-  adoptSequences,
-  insertSequence,
-  keepSequences,
-} from '../src/utils/stop-sequence';
-
-describe('keepSequences', () => {
-  it('keeps gaps, a first number other than 0 and zero padding', () => {
-    expect(keepSequences(['01', '5', '70'])).toEqual(['01', '5', '70']);
-  });
-
-  it.each([
-    ['a duplicate', ['1', '1', '2']],
-    ['a padded duplicate', ['1', '01']],
-    ['a negative', ['-1', '2']],
-    ['a non-number', ['1', 'x']],
-    ['an empty value', ['', '2']],
-    ['a decimal', ['1', '1.5']],
-    ['a descending pair', ['3', '2']],
-  ])('numbers again from 0 with %s', (_, sequences) => {
-    expect(keepSequences(sequences)).toEqual(sequences.map((_v, i) => `${i}`));
-  });
-});
+import { adoptSequences, insertSequence } from '../src/utils/stop-sequence';
 
 describe('insertSequence', () => {
   it.each([
@@ -51,7 +29,22 @@ describe('insertSequence', () => {
     [['10', '20'], 0, ['5', '10', '20']],
     [['0', '1', '5'], 0, ['0', '1', '2', '5']],
     [['0', '10'], 0, ['0', '1', '10']],
-    [['1', '1'], 1, ['0', '1', '2']],
+    // Repeated numbers: apart only where the stop goes between them.
+    [['1', '1', '2'], 3, ['1', '1', '2', '3']],
+    [['1', '1', '5', '5'], 1, ['1', '2', '3', '5', '5']],
+    [['4', '4'], 0, ['2', '4', '4']],
+    [['0', '0', '4'], 0, ['0', '1', '2', '4']],
+    // Negative and decimal ones stay; the added one is a valid number.
+    [['-3', '1', '2'], 3, ['-3', '1', '2', '3']],
+    [['-3', '1', '2'], 1, ['-3', '0', '1', '2']],
+    [['-3', '5'], 0, ['0', '1', '5']],
+    [['1', '1.5', '7'], 1, ['1', '2', '3', '7']],
+    [['1.5', '7'], 1, ['1.5', '4', '7']],
+    // Rows with no number come last, and get one only before the added stop.
+    [['1', 'x'], 1, ['1', '2', 'x']],
+    [['1', 'x', ''], 2, ['1', '2', '3', '']],
+    [['', ''], 0, ['0', '', '']],
+    [['4', '', ''], 3, ['4', '5', '6', '7']],
   ])('%j at %i gives %j', (sequences, slot, expected) => {
     expect(insertSequence(sequences, slot)).toEqual(expected);
   });
@@ -60,6 +53,7 @@ describe('insertSequence', () => {
     expect(insertSequence(['1', '5'], 1, '4')).toEqual(['1', '4', '5']);
     expect(insertSequence(['1', '5'], 1, '5')).toEqual(['1', '3', '5']);
     expect(insertSequence(['1', '5'], 1, 'x')).toEqual(['1', '3', '5']);
+    expect(insertSequence(['-1', 'x'], 1, '4')).toEqual(['-1', '4', 'x']);
   });
 
   it('always gives ascending numbers and moves only one run of rows', () => {
@@ -71,8 +65,9 @@ describe('insertSequence', () => {
           const before = numbers.sort((a, b) => a - b).map(String);
           const slot = at % (before.length + 1);
           const after = insertSequence(before, slot);
-          expect(keepSequences(after)).toEqual(after);
-          expect(new Set(after).size).toBe(before.length + 1);
+          expect(
+            after.every((s, i) => i === 0 || Number(s) > Number(after[i - 1]))
+          ).toBe(true);
           expect(after.slice(0, slot)).toEqual(before.slice(0, slot));
           const moved = before
             .slice(slot)

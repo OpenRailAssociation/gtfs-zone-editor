@@ -51,12 +51,10 @@ export class GTFSRouteSource implements RouteSource {
     });
     const patterns = await Promise.all(
       stopLists.map(async (_stops, list) =>
-        (await feed.read('stopTimesForTrip', firstTrip[list]))
-          .map((st) => ({
-            ref: stopTimeRef(st as StopTimes),
-            stop_sequence: Number(st.stop_sequence),
-          }))
-          .sort((a, b) => a.stop_sequence - b.stop_sequence)
+        (await feed.read('stopTimesForTrip', firstTrip[list])).map((st) => ({
+          ref: stopTimeRef(st as StopTimes),
+          stop_sequence: Number(st.stop_sequence),
+        }))
       )
     );
     const stopTimes = new Map<string, RouteSourceStopTime[]>();

@@ -43,13 +43,23 @@ them with row ops.
 ## Stop sequence numbers
 
 A `stop_sequence` is an identity: stop_times are keyed on it and translations
-name a row by it, so an edit changes as few as it can
-(`src/utils/stop-sequence.ts`). Time edits, clears and deletes keep every
-number. An added stop takes a free number between its neighbours, or after the
-last goes on with the trip's step; with none free, the rows after it shift up
-to the next gap. Sort and reverse deal the trip's own numbers out again in the
-new order. Only a trip whose numbers are not ascending non-negative integers
-(a duplicate, a negative, text) is numbered again from 0, on any edit.
+name a row by it, so only an added stop changes any, and as few as it can
+(`src/utils/stop-sequence.ts`). Time and field edits, clears, shifts and deletes
+keep every number, whatever it is: repeated, negative, decimal, empty or text.
+Sort and reverse deal the trip's own numbers out again in the new order. An
+added stop takes a free whole number between its neighbours, or after the last
+goes on with the trip's step; with none free, the rows after it shift up to the
+next gap. So rows sharing a number come apart only when a stop goes between
+them, and a row without a number, which sorts last, gets one only when a stop
+goes after it.
+
+Trip order is the store's: by number, rows without one last, equal ones in file
+order. Do not sort a trip's rows again, `Number('')` is 0. A cell names its row
+by number and by its index in that order (`StopTimeAt`), so an edit reaches the
+right one of several rows sharing a number. The key cannot tell those apart, so
+an edit of such a trip deletes and inserts all its rows in one patch
+(`stopTimeUpdateOps`, `tripRewriteOps`), which undoes to the same rows in the
+same order. The diff shows only what differs, as it compares content.
 
 `tripRewriteOps` (`src/feed/stop-time-ops.ts`) turns a trip's rows before and
 after into one patch. The translations naming a row by `record_sub_id` move

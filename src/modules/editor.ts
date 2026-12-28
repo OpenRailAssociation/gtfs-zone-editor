@@ -3,6 +3,7 @@ import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
 import type { EditorFeed } from '../feed/editor-feed';
 import { updateOp } from '../feed/patch-build';
+import { stopTimeUpdateOps } from '../feed/stop-time-ops';
 import { gtfsSpec } from 'gtfs-zone-web-common/gtfs/spec/gtfs-spec';
 import { fileOrigin, renderSpecNotes } from '../utils/spec-origin';
 import {
@@ -1444,9 +1445,21 @@ export class Editor {
 
     try {
       // One update per edited row, all as one undo step.
-      const ops = [...rows.values()].map(({ before, after }) =>
-        updateOp(tableName, before, after)
-      );
+      const edits = [...rows.values()];
+      const ops =
+        tableName === 'stop_times'
+          ? stopTimeUpdateOps(
+              await feed.where(tableName, [
+                {
+                  col: 'trip_id',
+                  in: edits.map(({ before }) => String(before.trip_id)),
+                },
+              ]),
+              edits
+            )
+          : edits.map(({ before, after }) =>
+              updateOp(tableName, before, after)
+            );
       await feed.apply(ops);
 
       for (const [key, update] of taken) {

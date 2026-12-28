@@ -60,6 +60,22 @@ const NONE = new Map<string, string>();
 const OWN = (stop_id: string) => stop_id;
 
 describe('stopTimeCellDiffs', () => {
+  it('marks only the changed row among ones sharing a number', () => {
+    const old = st('B', '1');
+    const cells = stopTimeCellDiffs(
+      entity([
+        pair('unchanged', st('A', '1'), st('A', '1')),
+        pair('changed', old, st('B', '1', '08:05:00'), ['arrival_time']),
+        pair('unchanged', st('C', '1'), st('C', '1')),
+      ]),
+      editable([0, '1'], [1, '1'], [2, '1']),
+      strip('A', 'B', 'C'),
+      NONE,
+      OWN
+    );
+    expect([...cells.keys()]).toEqual([1]);
+  });
+
   it('places a changed time on its live row', () => {
     const old = st('A', '2', '08:00:00');
     const cells = stopTimeCellDiffs(

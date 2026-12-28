@@ -1,7 +1,8 @@
 /**
- * Timetable edits keep `stop_sequence` values where they can (time edits,
- * clears and deletes keep every one, sort and reverse deal the trip's own out
- * again), each applies as one patch that undoes and redoes exactly, and
+ * Timetable edits that add no stop keep every `stop_sequence` value, whatever
+ * it is (time edits, clears, shifts and deletes in place, sort and reverse
+ * dealt out again), and write the row meant when several share a number. Each
+ * edit applies as one patch that undoes and redoes exactly, and
  * translations naming a row by `record_sub_id` follow it to its new number,
  * with no key used twice, or go when it is deleted.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#stop-sequence-numbers
@@ -11,14 +12,16 @@ import type { FeedStore } from 'gtfs-zone-web-common/gtfs/store/feed-store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EditorFeed } from '../src/feed/editor-feed';
 import { applyPatch } from '../src/feed/patch-apply';
-import { batch } from '../src/feed/patch-build';
+import { batch, deleteOp } from '../src/feed/patch-build';
 import {
   needsTranslations,
+  stopTimeUpdateOps,
   tripRewriteOps,
   type TripRewrite,
 } from '../src/feed/stop-time-ops';
 import {
   TimetableDatabase,
+  type StopTimeAt,
   type StopTimeEditPlan,
 } from '../src/modules/timetable-database';
 import { importZip, zipCsvs } from './feed-io';
@@ -63,6 +66,19 @@ function stops(store: FeedStore): string {
   return store
     .stopTimesForTrip('T')
     .map((r) => `${r.stop_id}@${r.stop_sequence}`)
+    .join(' ');
+}
+
+/** A stored row by its number, and its index where several share it. */
+function at(stop_sequence: string, row = 0): StopTimeAt {
+  return { stop_sequence, row };
+}
+
+/** The trip's rows as `stop@sequence@arrival`. */
+function timed(store: FeedStore): string {
+  return store
+    .stopTimesForTrip('T')
+    .map((r) => `${r.stop_id}@${r.stop_sequence}@${r.arrival_time.slice(3, 5)}`)
     .join(' ');
 }
 
@@ -117,15 +133,18 @@ describe('timetable edits', () => {
       'B',
       'arrival',
       '08:09:00',
-      '10'
+      at('10')
     );
     expect(plan.resultRow).toMatchObject({ stop_id: 'B', stop_sequence: '10' });
     commit(store, plan);
     expect(store.stopTimesForTrip('T')[1].arrival_time).toBe('08:09:00');
-    commit(store, await db.planStopTimeEdit('T', 'B', 'arrival', null, '10'));
+    commit(
+      store,
+      await db.planStopTimeEdit('T', 'B', 'arrival', null, at('10'))
+    );
     expect(stops(store)).toBe('A@1 B@10 C@20');
     expect(translated(store)).toEqual(['10:b']);
-    commit(store, await db.planStopTimeDelete('T', '10'));
+    commit(store, await db.planStopTimeDelete('T', at('10')));
     expect(stops(store)).toBe('A@1 C@20');
   });
 
@@ -140,7 +159,7 @@ describe('timetable edits', () => {
         .rows('translations')
         .map(({ row }) => row.translation)
         .sort();
-    commit(store, await db.planStopTimeDelete('T', '2'));
+    commit(store, await db.planStopTimeDelete('T', at('2')));
     expect(translated(store)).toEqual(['1:a', '4:nobody']);
     // Another trip's, another table's and the ones by value stay.
     expect(others()).toEqual(['Autre', 'Gare', 'Valeur', 'a', 'nobody']);
@@ -219,23 +238,129 @@ describe('timetable edits', () => {
     expect(await db.planTripResort('T')).toBeNull();
   });
 
-  it.each([
-    ['duplicate', 'A@1@00 B@1@10 C@2@20'],
+  // In trip order, so the row index of each token is its place here.
+  const ODD: [string, string][] = [
+    ['repeated', 'A@1@00 B@1@10 C@2@20'],
+    ['repeated at one stop', 'A@1@00 A@1@10 C@2@20'],
     ['negative', 'A@-3@00 B@1@10 C@2@20'],
+    ['decimal', 'A@1@00 B@1.5@10 C@2@20'],
     ['non-numeric', 'A@1@00 B@2@10 C@x@20'],
-  ])('numbers a trip with a %s value again', async (_, rows) => {
+    ['empty', 'A@1@00 B@@10 C@@20'],
+  ];
+
+  it.each(ODD)(
+    'keeps %s numbers when a time or a field changes',
+    async (_, rows) => {
+      for (const row of [0, 1, 2]) {
+        const { store, db } = await feed(rows);
+        const read = store.stopTimesForTrip('T');
+        const token = rows.split(' ')[row];
+        const { stop_id, stop_sequence } = read[row];
+        const wanted = rows.replace(token, `${token.slice(0, -2)}59`);
+        const plan = await db.planStopTimeEdit(
+          'T',
+          stop_id,
+          'arrival',
+          '08:59:00',
+          at(stop_sequence, row)
+        );
+        expect(plan.isInsert).toBe(false);
+        commit(store, plan);
+        expect(timed(store)).toBe(wanted);
+
+        const other = await feed(rows);
+        const patch = batch(
+          stopTimeUpdateOps(read, [
+            {
+              before: read[row],
+              after: { ...read[row], arrival_time: '08:59:00' },
+            },
+          ])
+        )!;
+        applyPatch(other.store, patch, 'forward');
+        expect(timed(other.store)).toBe(wanted);
+        applyPatch(other.store, patch, 'inverse');
+        expect(timed(other.store)).toBe(rows);
+      }
+    }
+  );
+
+  it.each(ODD)('keeps %s numbers when a stop is removed', async (_, rows) => {
+    for (const row of [0, 1, 2]) {
+      const { store, db } = await feed(rows);
+      const { stop_sequence } = store.stopTimesForTrip('T')[row];
+      commit(store, await db.planStopTimeDelete('T', at(stop_sequence, row)));
+      expect(timed(store)).toBe(
+        rows
+          .split(' ')
+          .filter((_token, i) => i !== row)
+          .join(' ')
+      );
+    }
+  });
+
+  it.each(ODD)('deals %s numbers out again on a reverse', async (_, rows) => {
     const { store, db } = await feed(rows);
-    const [first] = store.stopTimesForTrip('T');
+    const numbers = store.stopTimesForTrip('T').map((r) => r.stop_sequence);
+    const stopIds = store.stopTimesForTrip('T').map((r) => r.stop_id);
+    commit(store, await db.planTripShift('T', 60));
+    commit(store, await db.planTripReverse('T'));
+    const after = store.stopTimesForTrip('T');
+    expect(after.map((r) => r.stop_sequence)).toEqual(numbers);
+    expect(after.map((r) => r.stop_id)).toEqual(stopIds.reverse());
+  });
+
+  it('moves only the repeated number an added stop goes before', async () => {
+    const { store, db } = await feed('A@1@00 B@1@10 C@5@20 D@5@30', ['1:a']);
     commit(
       store,
       await db.planStopTimeEdit(
         'T',
-        first.stop_id,
+        'N',
         'arrival',
-        '08:00:30',
-        first.stop_sequence
+        '08:05:00',
+        undefined,
+        true,
+        1
       )
     );
-    expect(stops(store)).toBe('A@0 B@1 C@2');
+    expect(stops(store)).toBe('A@1 N@2 B@3 C@5 D@5');
+    expect(translated(store)).toEqual(['1:a']);
+  });
+
+  it('refuses a repeated number whose row it cannot tell', async () => {
+    const { db } = await feed('A@1@00 B@1@10 C@2@20');
+    await expect(db.planStopTimeDelete('T', at('1', 2))).rejects.toThrow(
+      'none is row 2'
+    );
+  });
+
+  it('takes back exactly the row that got a number already used', async () => {
+    const { store } = await feed('A@1@00 B@2@10');
+    const rows = store.stopTimesForTrip('T');
+    const patch = batch(
+      stopTimeUpdateOps(rows, [
+        { before: rows[1], after: { ...rows[1], stop_sequence: '1' } },
+      ])
+    )!;
+    applyPatch(store, patch, 'forward');
+    expect(timed(store)).toBe('A@1@00 B@1@10');
+    applyPatch(store, patch, 'inverse');
+    expect(timed(store)).toBe('A@1@00 B@2@10');
+  });
+
+  it('deletes the row meant among repeats, and undoes in order', async () => {
+    const { store } = await feed('A@1@00 B@1@10 C@2@20');
+    const [, b] = store.stopTimesForTrip('T');
+    applyPatch(store, deleteOp('stop_times', b), 'forward');
+    expect(timed(store)).toBe('A@1@00 C@2@20');
+
+    const whole = await feed('A@1@00 B@1@10 C@2@20');
+    const patch = batch(
+      whole.store.stopTimesForTrip('T').map((r) => deleteOp('stop_times', r))
+    )!;
+    applyPatch(whole.store, patch, 'forward');
+    applyPatch(whole.store, patch, 'inverse');
+    expect(timed(whole.store)).toBe('A@1@00 B@1@10 C@2@20');
   });
 });

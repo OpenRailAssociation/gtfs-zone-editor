@@ -46,6 +46,77 @@ export function needsTranslations({
   );
 }
 
+function repeats(rows: readonly Values[]): boolean {
+  return new Set(rows.map(sequenceOf)).size < rows.length;
+}
+
+function byTrip<T>(items: readonly T[], rowOf: (item: T) => Values) {
+  const out = new Map<string, T[]>();
+  for (const item of items) {
+    const trip = String(rowOf(item).trip_id ?? '');
+    const list = out.get(trip);
+    if (list) {
+      list.push(item);
+    } else {
+      out.set(trip, [item]);
+    }
+  }
+  return out;
+}
+
+function sameValues(a: Values, b: Values): boolean {
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(
+    (col) => String(a[col] ?? '') === String(b[col] ?? '')
+  );
+}
+
+/** A row as it was read, and as it is wanted. */
+export interface StopTimeUpdate {
+  before: Values;
+  after: Values;
+}
+
+/**
+ * Ops writing single rows, where
+ * `rows` is every row of their trips, in trip order. An update names its row
+ * by number, so a trip that repeats one, before or after, is written whole.
+ */
+export function stopTimeUpdateOps(
+  rows: readonly Values[],
+  edits: readonly StopTimeUpdate[]
+): SingleGTFSPatch[] {
+  const trips = byTrip(rows, (row) => row);
+  const ops: (SingleGTFSPatch | null)[] = [];
+  for (const [trip, own] of byTrip(edits, (edit) => edit.before)) {
+    const before = trips.get(trip) ?? [];
+    const after = [...before];
+    const missing = own.filter((edit) => {
+      const at = before.findIndex(
+        (row, i) => after[i] === row && sameValues(row, edit.before)
+      );
+      if (at >= 0) {
+        after[at] = edit.after;
+      }
+      return at < 0;
+    });
+    if (!repeats(before) && !repeats(after)) {
+      ops.push(
+        ...own.map((edit) => updateOp('stop_times', edit.before, edit.after))
+      );
+      continue;
+    }
+    if (missing.length > 0) {
+      throw new Error(
+        `[StopTimeOps] trip ${trip} repeats a stop_sequence and no longer has the edited row`
+      );
+    }
+    const origins = before.map((_, i) => i);
+    const { deletes, inserts } = stopTimeOps({ before, after, origins });
+    ops.push(...deletes, ...inserts);
+  }
+  return ops.filter((op) => op !== null);
+}
+
 function blank(row: Values): Values {
   return Object.fromEntries(Object.keys(row).map((col) => [col, '']));
 }
@@ -53,11 +124,10 @@ function blank(row: Values): Values {
 function stopTimeOps({ before, after }: TripRewrite): TripRewriteOps {
   const keyed = new Map(before.map((row) => [sequenceOf(row), row]));
   const kept = new Set(after.map(sequenceOf));
-  if (keyed.size < before.length || kept.size < after.length) {
-    // A repeated key names no single row. Deleted last to first, so that an
-    // undo inserts them again in their order.
+  if (repeats(before) || repeats(after)) {
+    // A repeated key names no single row.
     return {
-      deletes: before.map((row) => deleteOp('stop_times', row)).reverse(),
+      deletes: before.map((row) => deleteOp('stop_times', row)),
       updates: [],
       inserts: after.map((row) => insertOp('stop_times', row)),
     };

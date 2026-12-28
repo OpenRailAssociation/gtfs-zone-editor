@@ -546,6 +546,7 @@ export class TimetableCellRenderer {
         data-field="${escapeHtml(field)}"
         data-field-kind="${stopTimeFieldKind(field)}"
         data-stop-sequence="${escapeHtml(stopSequence)}"
+        data-stop-row="${record?.row ?? ''}"
         data-value="${escapeHtml(valueOf(field))}"
         data-windowed="${isWindowed}"`;
 
@@ -662,6 +663,7 @@ export class TimetableCellRenderer {
         data-field="${escapeHtml(field)}"
         data-field-kind="${kind}"
         data-stop-sequence="${escapeHtml(stopSequence)}"
+        data-stop-row="${record?.row ?? ''}"
         data-value="${escapeHtml(value)}"
         data-pending="${isPendingRow}"
         data-windowed="${isWindowed}"
