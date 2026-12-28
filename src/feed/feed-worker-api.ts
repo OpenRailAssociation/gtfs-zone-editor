@@ -61,6 +61,9 @@ import type { DiffGeometry } from './diff-geometry';
 import type { DiffFileEntity } from './diff-files';
 import type { DiffRevert, RevertRequest } from './diff-revert';
 import { FeedReference, type ReferenceStore } from './feed-reference';
+import { readServiceCalendar } from './service-calendar';
+import type { ServiceCalendar } from '../utils/service-calendar';
+import type { HolidayRegion } from '../utils/holidays';
 import { MapTiles, type MapRoutesBuilt, type MapTileLayer } from './map-tiles';
 import {
   FeedDb,
@@ -930,6 +933,7 @@ export function feedWorkerApi(
         bridgeLength: 0,
         networksMode: mode,
         extensionColumns: {},
+        holidayRegion: null,
         importedAt: Date.now(),
         importFeedVersion: feedVersion,
         lastOpened: Date.now(),
@@ -1300,6 +1304,12 @@ export function feedWorkerApi(
       state = next;
     },
 
+    setHolidayRegion: async (region: HolidayRegion | null): Promise<void> => {
+      const next = { ...requireState(), holidayRegion: region };
+      await (await getLog()).saveState(next);
+      state = next;
+    },
+
     /** Rows of `table` whose columns satisfy every condition (copies). */
     where: (table: string, conds: Cond[]): Row[] =>
       where(ctx.store(), table, conds),
@@ -1314,6 +1324,15 @@ export function feedWorkerApi(
     /** calendar_dates date bounds per service_id. */
     exceptionBounds: (): Record<string, ExceptionBounds> =>
       exceptionBounds(ctx.store()),
+
+    /**
+     * Every service's dates and trip count, in the live feed or in the open
+     * reference with its renamed services under their live ids.
+     */
+    serviceCalendar: (side: 'live' | 'reference'): ServiceCalendar =>
+      side === 'live'
+        ? readServiceCalendar(ctx.store())
+        : readServiceCalendar(reference.store(), requireDiff().liveServiceIds),
 
     /** Point and trip counts of every shape. */
     shapeSummary: (): Record<string, ShapeSummary> => shapeSummary(ctx.store()),

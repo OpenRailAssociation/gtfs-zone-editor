@@ -628,6 +628,11 @@ export class FeedDiff {
     return this.renames.maps;
   }
 
+  /** Live service_id by reference service_id, for every renamed service. */
+  get liveServiceIds(): ReadonlyMap<string, string> {
+    return this.maps.service_id;
+  }
+
   constructor(private readonly ref: ReferenceStore) {
     this.files = new FileDiff(ref);
   }
