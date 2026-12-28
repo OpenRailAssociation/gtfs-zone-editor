@@ -68,6 +68,11 @@ countries and their states offline.
   has, so we pass our own adapter over `Intl`.
 - The chosen region is in the feed state in this browser, not in the GTFS,
   which has no field for it, and not in the patch log, since it is no edit.
+- Excluding holidays from a service replaces the button for US federal
+  holidays, whose hand-written list is gone. It shows the dates first and any
+  can be left out. Only days the service runs are listed, on the holiday and
+  on its substitute, and only those get a row: the old button also wrote rows
+  for days outside the weekly pattern, which changed nothing.
 - Licence: the package's code is ISC and its data CC BY-SA 4.0. Nothing of it
   is copied into this repo, so `LICENSES/` and `REUSE.toml` do not change. The
   About page credits it, with its licence and its list of sources.

@@ -396,6 +396,24 @@ hold this. Holidays are drawn when they arrive and never waited for
 (`HolidayRegionPicker`). The grid itself (`src/utils/calendar-grid.ts`) knows
 nothing of services. `e2e/service-calendar.spec.ts` covers the whole.
 
+### Editing a service's days
+
+`ServiceDaysView` (`src/modules/service-days-view.ts`) draws one service on
+its page, on the same grid, with each day a switch. `setDayOps`
+(`src/utils/service-day-edit.ts`) turns a day on or off by writing or deleting
+its `calendar_dates` row, never the `calendar` row, and leaves the date with
+the one row it needs: none when the weekly pattern already says so, never one
+that repeats the pattern (an imported one is turned round or deleted), never
+two for the same date. Edits run one after the other, each on the rows the
+last one left. `tests/service-day-edit.test.ts` holds this from any state.
+
+Excluding holidays takes the picked dates off in one patch through the same
+function. It lists what runs between start and end, on the day of a holiday
+and on the date it is observed, so a weekday service loses only the observed
+date and a daily one both
+([ADR 0003](adr/0003-service-day-types-and-holidays.md#holidays)).
+`e2e/service-page.spec.ts` covers the page.
+
 ## Check issues
 
 Every issue the Check pass raises names its row as a `ValidationEntity`
