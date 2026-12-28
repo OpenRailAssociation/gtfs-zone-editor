@@ -894,6 +894,13 @@ export class GTFSEditor {
             service_id,
           });
         },
+        onRemovedServiceClick: (service_id) => {
+          void this.pageStateManager.setPageState({
+            type: 'removed',
+            table: 'calendar',
+            key: service_id,
+          });
+        },
       })
     );
 

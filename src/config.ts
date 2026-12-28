@@ -18,7 +18,7 @@ export const CONFIG = {
   CLUSTERIZE_ROWS_IN_BLOCK: 50,
   CLUSTERIZE_BLOCKS_IN_CLUSTER: 4,
 
-  // Long lists (home services, top-bar modals): rows a lazy list appends per
+  // Long lists (top-bar modals): rows a lazy list appends per
   // page as it scrolls.
   MODAL_LIST_ROWS: 50,
   // Timetable browser: services above which a section lists each route's
@@ -28,8 +28,9 @@ export const CONFIG = {
   // fading, and how long the fade takes.
   TRIP_HIGHLIGHT_MS: 1_200,
   TRIP_HIGHLIGHT_FADE_MS: 1_000,
-  // Calendar month grid: service chips a day appends per page as it scrolls.
-  CALENDAR_DAY_CHIPS: 12,
+  // Service calendar: groups of services with the same dates its service list
+  // shows, and adds per "Show more".
+  CALENDAR_SERVICE_GROUPS: 20,
 
   // Enum menus: option count above which the searchable modal opens instead.
   ENUM_MODAL_THRESHOLD: 15,
@@ -111,7 +112,7 @@ export const CONFIG = {
   // above every other route. Far above any natural key (max ~90999).
   SPOTLIGHT_SORT_KEY: 1_000_000,
 
-  // Which day a week starts on in the calendar input and the month grid, 0 for
+  // Which day a week starts on in the calendar input and the service calendar, 0 for
   // Sunday through 6 for Saturday. The other gtfs.zone apps answer this
   // differently, so `calendar-input.ts` takes it as an argument rather than
   // holding an opinion.

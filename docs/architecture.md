@@ -384,6 +384,18 @@ the feed state, next to the patch log: it is kept in this browser, goes with
 the feed, is no edit and is never exported. Null follows
 `agency.agency_timezone`. `tests/holidays.test.ts` holds what is listed.
 
+`ServiceCalendarView` (`src/modules/service-calendar-view.ts`) draws it, as
+Month and Year in the Service Calendar modal and as one month on the feed page.
+`loadCalendarModel` gathers what it draws: the day types, each service's routes
+and, in diff mode, `dayChanges` (`src/utils/service-day-changes.ts`), the
+services that gained or lost each date against the reference. A changed day is
+marked as such, next to its type: an edit to one service often also turns a
+date into a special day, which alone would not say what changed.
+`tests/service-calendar-model.test.ts` and `tests/service-day-changes.test.ts`
+hold this. Holidays are drawn when they arrive and never waited for
+(`HolidayRegionPicker`). The grid itself (`src/utils/calendar-grid.ts`) knows
+nothing of services. `e2e/service-calendar.spec.ts` covers the whole.
+
 ## Check issues
 
 Every issue the Check pass raises names its row as a `ValidationEntity`
