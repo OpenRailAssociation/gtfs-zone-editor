@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { StationRows } from 'gtfs-zone-web-common/gtfs/station/station-rows';
+import { SPOT_ICONS } from 'gtfs-zone-web-common/marks/tokens';
 import type { DiffEntry, DiffKind } from '../src/feed/feed-diff';
 import {
   holdsRemoved,
@@ -108,7 +109,12 @@ describe('the diff of a station in its layers', () => {
     expect(lines).toEqual([]);
     expect(stacks).toEqual([]);
     expect(spots).toMatchObject([
-      { sign: 'changed', mode: '6', count: 1, offset: { x: 0, y: 0 } },
+      {
+        sign: 'changed',
+        mode: '6',
+        count: 1,
+        offset: { x: 0, y: SPOT_ICONS.below.stop },
+      },
     ]);
     expect(spots[0].targets).toEqual([{ table: 'pathways', key: 'gate' }]);
     const before = station(STOPS, [...PATHWAYS, 'exit,D,C,7']);
@@ -117,7 +123,11 @@ describe('the diff of a station in its layers', () => {
       pathways: entries({ exit: 'removed' }),
     });
     expect(gone.spots).toMatchObject([
-      { sign: 'removed', mode: '7', offset: { x: 25, y: 0 } },
+      {
+        sign: 'removed',
+        mode: '7',
+        offset: { x: 25, y: SPOT_ICONS.below.stop },
+      },
     ]);
     expect(holdsRemoved(gone, 'pathways', 'exit')).toBe(true);
   });

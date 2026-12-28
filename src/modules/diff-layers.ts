@@ -127,6 +127,10 @@ const LAYER_ORDER = [
   LINES_SIGN_LAYER,
   PATHWAYS_SIGN_LAYER,
   LINES_LABEL_LAYER,
+  SPOTS_FRAME_LAYER,
+  DIFF_SPOTS_LAYER,
+  SPOTS_LABEL_LAYER,
+  SPOTS_SIGN_LAYER,
   DIFF_LINES_CLICK_LAYER,
   DIFF_PATHWAYS_CLICK_LAYER,
   MOVE_CASING_LAYER,
@@ -136,10 +140,6 @@ const LAYER_ORDER = [
   STOPS_LABEL_LAYER,
   STOPS_SIGN_LAYER,
   DIFF_STOPS_CLICK_LAYER,
-  SPOTS_FRAME_LAYER,
-  DIFF_SPOTS_LAYER,
-  SPOTS_LABEL_LAYER,
-  SPOTS_SIGN_LAYER,
   DIFF_STACKS_LAYER,
   STACKS_SIGN_LAYER,
 ];
@@ -499,6 +499,49 @@ export class DiffLayers {
         'icon-padding': 4,
       },
     });
+    map.addLayer({
+      id: SPOTS_FRAME_LAYER,
+      type: 'symbol',
+      source: SPOTS_SOURCE,
+      layout: {
+        ...spotIconLayout(),
+        'icon-image': spotFrameImage(color, DIFF_SPOT_FRAME),
+      },
+    });
+    map.addLayer({
+      id: DIFF_SPOTS_LAYER,
+      type: 'symbol',
+      source: SPOTS_SOURCE,
+      layout: {
+        ...spotIconLayout(),
+        'icon-image': map.getLayoutProperty(PATHWAYS_ICONS_LAYER, 'icon-image'),
+      },
+    });
+    map.addLayer({
+      id: SPOTS_LABEL_LAYER,
+      type: 'symbol',
+      source: SPOTS_SOURCE,
+      filter: LABEL_FILTER,
+      layout: {
+        visibility,
+        'symbol-sort-key': LABEL_SORT_KEY,
+        'icon-image': LABEL_IMAGE_EXPRESSION,
+        'icon-offset': offsetIn('label_offset'),
+        'icon-allow-overlap': false,
+        'icon-padding': 4,
+      },
+    });
+    map.addLayer({
+      id: SPOTS_SIGN_LAYER,
+      type: 'symbol',
+      source: SPOTS_SOURCE,
+      layout: {
+        'icon-image': sign,
+        'icon-size': DIFF_SPOT_SIGN_SIZE,
+        'icon-offset': offsetIn('sign_offset'),
+        ...ALWAYS,
+      },
+    });
     for (const [id, filter] of [
       [DIFF_LINES_CLICK_LAYER, LINE_CLICK_FILTER],
       [DIFF_PATHWAYS_CLICK_LAYER, PATHWAY_CLICK_FILTER],
@@ -582,49 +625,6 @@ export class DiffLayers {
       source: STOPS_SOURCE,
       filter: isPoint,
       paint: { 'circle-radius': DIFF_MARK_HIT, 'circle-opacity': 0 },
-    });
-    map.addLayer({
-      id: SPOTS_FRAME_LAYER,
-      type: 'symbol',
-      source: SPOTS_SOURCE,
-      layout: {
-        ...spotIconLayout(),
-        'icon-image': spotFrameImage(color, DIFF_SPOT_FRAME),
-      },
-    });
-    map.addLayer({
-      id: DIFF_SPOTS_LAYER,
-      type: 'symbol',
-      source: SPOTS_SOURCE,
-      layout: {
-        ...spotIconLayout(),
-        'icon-image': map.getLayoutProperty(PATHWAYS_ICONS_LAYER, 'icon-image'),
-      },
-    });
-    map.addLayer({
-      id: SPOTS_LABEL_LAYER,
-      type: 'symbol',
-      source: SPOTS_SOURCE,
-      filter: LABEL_FILTER,
-      layout: {
-        visibility,
-        'symbol-sort-key': LABEL_SORT_KEY,
-        'icon-image': LABEL_IMAGE_EXPRESSION,
-        'icon-offset': offsetIn('label_offset'),
-        'icon-allow-overlap': false,
-        'icon-padding': 4,
-      },
-    });
-    map.addLayer({
-      id: SPOTS_SIGN_LAYER,
-      type: 'symbol',
-      source: SPOTS_SOURCE,
-      layout: {
-        'icon-image': sign,
-        'icon-size': DIFF_SPOT_SIGN_SIZE,
-        'icon-offset': offsetIn('sign_offset'),
-        ...ALWAYS,
-      },
     });
     map.addLayer({
       id: DIFF_STACKS_LAYER,
