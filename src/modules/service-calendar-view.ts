@@ -379,7 +379,12 @@ export class ServiceCalendarView {
     switch (button.dataset.cal) {
       case 'tab':
         if (this.tab === 'page') {
-          this.deps.onTab(value as 'month' | 'year', this.month);
+          // The whole year goes on from the month shown; the calendar opens
+          // on today, as it does from the navbar.
+          this.deps.onTab(
+            value as 'month' | 'year',
+            value === 'month' ? monthStart(todayDay()) : this.month
+          );
         } else {
           this.deps.onTab(value as 'month' | 'year', this.month);
           this.focus(`tab-${value}`);

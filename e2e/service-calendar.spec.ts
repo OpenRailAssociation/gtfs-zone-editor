@@ -71,6 +71,14 @@ test.describe('service calendar', () => {
     await expect(page).toHaveURL(/service=Spring/);
   });
 
+  test('the feed page opens it on the month of today', async ({ page }) => {
+    const card = page.locator('[data-service-calendar]');
+    await card.getByRole('button', { name: 'Next month' }).click();
+    await expect(card.locator('[aria-live]')).toHaveText('November 2026');
+    await card.getByRole('button', { name: 'Open calendar' }).click();
+    await expect(modal(page).locator('[aria-live]')).toHaveText('October 2026');
+  });
+
   test('a type highlights its dates and leads to those off screen', async ({
     page,
   }) => {
