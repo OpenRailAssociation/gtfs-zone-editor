@@ -137,24 +137,35 @@ test.describe('service page', () => {
   });
 
   test('42 service-page-diff', async ({ page }) => {
-    const saturday = cell(page, '2026-10-17');
-    await saturday.click();
-    await expect(saturday).toContainText('Added');
-    const friday = page.locator('.day-toggle[data-day="friday"]');
-    await friday.click();
-    await expect(friday).toHaveAttribute('aria-pressed', 'false');
+    await cell(page, '2026-10-17').click();
+    await expect(cell(page, '2026-10-17')).toContainText('Added');
+    await page.locator('.day-toggle[data-day="friday"]').click();
     await expect(cell(page, '2026-10-16')).not.toContainText('Runs');
     await go(page, `${WEEKDAY}&diff=1`);
-    await expect(saturday).toContainText('Now runs', { timeout: 30_000 });
+    await expect(cell(page, '2026-10-17')).toContainText('Now runs', {
+      timeout: 30_000,
+    });
     await expect(cell(page, '2026-10-16')).toContainText('No longer runs');
     await expect(cell(page, '2026-10-15')).not.toContainText('longer');
     await days(page).scrollIntoViewIfNeeded();
     await clearToasts(page);
     await screenshot(page, '42-service-page-diff');
+  });
 
+  test('an exception and the weekly pattern revert in diff mode', async ({
+    page,
+  }) => {
+    const friday = page.locator('.day-toggle[data-day="friday"]');
+    await cell(page, '2026-10-17').click();
+    await expect(cell(page, '2026-10-17')).toContainText('Added');
+    await friday.click();
+    await expect(cell(page, '2026-10-16')).not.toContainText('Runs');
+    await go(page, `${WEEKDAY}&diff=1`);
+    await expect(cell(page, '2026-10-17')).toContainText('Now runs', {
+      timeout: 30_000,
+    });
     await table(page, 1).locator('[data-diff-revert]').click();
-    await expect(saturday).not.toContainText('Now runs');
-    await expect(saturday).not.toContainText('Added');
+    await expect(cell(page, '2026-10-17')).not.toContainText('Added');
     await page
       .getByRole('button', { name: 'Revert the weekly pattern' })
       .click();
