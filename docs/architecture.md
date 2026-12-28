@@ -359,6 +359,31 @@ open, its log replayed. Use the pull side (`feed.feedGeneration` as part of
 the memo key) for anything recomputable synchronously; use `onFeedReplaced`
 only when the invalidation needs imperative or async work.
 
+## Service calendar
+
+`EditorFeed.serviceCalendar(side)` gives every service's dates and trip count
+for the live feed or the open diff reference, read in the worker in one scan
+of `calendar`, `calendar_dates` and `trips` (`src/feed/service-calendar.ts`).
+On the reference side a renamed service has its live id, as everywhere in the
+[diff](#diff-core). Each side is read once and shared by its callers. An edit
+or history move of one of the three tables drops the live side. Any edit drops
+the reference side, since any table can change which services pair as renamed,
+and so does opening, closing or swapping the reference. An edit that fails
+drops both. `tests/service-calendar.test.ts` holds this.
+
+`serviceDayTypes` (`src/utils/service-day-types.ts`) groups the dates by the
+exact set of services with trips running on them
+([ADR 0003](adr/0003-service-day-types-and-holidays.md)). It is pure and gives
+name parts, not text. `tests/service-day-types.test.ts` holds that the types
+partition the dates and that no two have the same name parts.
+
+Holidays come from the `date-holidays` package through `loadHolidays`
+(`src/utils/holidays.ts`), the only import of the package, so that it stays
+out of the initial bundle. The region the user picked is `holidayRegion` in
+the feed state, next to the patch log: it is kept in this browser, goes with
+the feed, is no edit and is never exported. Null follows
+`agency.agency_timezone`. `tests/holidays.test.ts` holds what is listed.
+
 ## Check issues
 
 Every issue the Check pass raises names its row as a `ValidationEntity`
