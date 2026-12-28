@@ -7,9 +7,11 @@
 import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
+import type { EpochDay } from 'gtfs-zone-web-common/gtfs/service-rule';
 import type { EditorFeed } from '../feed/editor-feed';
 import { t } from '../i18n/messages';
 import { renderModalLoading } from '../utils/modal-loading';
+import { openModal } from './navigation-actions';
 import { onPageDiffChanged } from './page-diff';
 import { ServiceCalendarView } from './service-calendar-view';
 
@@ -17,6 +19,20 @@ export interface CalendarModalDeps {
   feed: EditorFeed;
   onServiceClick: (service_id: string) => void;
   onRemovedServiceClick: (service_id: string) => void;
+}
+
+interface CalendarStart {
+  tab: 'month' | 'year';
+  month: EpochDay;
+}
+
+/** Where the next modal opens; the URL only says that it is open. */
+let nextStart: CalendarStart | null = null;
+
+/** Open the modal on a tab and month instead of on today's month. */
+export function openCalendar(tab: 'month' | 'year', month: EpochDay): void {
+  nextStart = { tab, month };
+  void openModal({ type: 'calendar' });
 }
 
 // The year takes the whole window: a wider box shows more months at once.
@@ -27,6 +43,8 @@ export async function showCalendarModal(
   deps: CalendarModalDeps
 ): Promise<void> {
   const t0 = performance.now();
+  const start = nextStart;
+  nextStart = null;
   let unsubscribe = (): void => {};
   try {
     await showModal({
@@ -59,9 +77,10 @@ export async function showCalendarModal(
               view.setTab(tab);
             },
           },
-          'month'
+          start?.tab ?? 'month',
+          start?.month
         );
-        box.dataset.tab = 'month';
+        box.dataset.tab = start?.tab ?? 'month';
 
         const load = async (): Promise<boolean> => {
           try {

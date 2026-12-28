@@ -63,6 +63,8 @@ import {
 import { renderNavIcon } from 'gtfs-zone-web-common/ui/nav-icons';
 import { promptNewEntity } from './entity-form-modal';
 import { showNewServiceModal } from './new-service-modal';
+import { openCalendar } from './calendar-modal';
+import { ServiceCalendarView } from './service-calendar-view';
 import { installRenameAction } from '../utils/rename-action';
 import { showOptionPickerModal } from './option-picker-modal';
 import {
@@ -71,6 +73,7 @@ import {
 } from '../utils/picker-trigger';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { renderMoreText } from 'gtfs-zone-web-common/ui/more-list';
+import { getPageStateManager } from './page-state-manager';
 import {
   getCurrentPageState,
   navigateToHome,
@@ -85,29 +88,9 @@ import { getZoneFeatures, zoneFileChange } from './zone-store';
 import {
   attachServiceTimelineListeners,
   filterServiceDataMap,
-  isServiceActive,
-  loadRemovedServices,
   loadServiceData,
-  loadTripCounts,
-  NO_DATE,
-  renderNoTimeline,
   renderServiceTimeline,
-  renderServiceTimelineFrame,
-  renderServiceTimelineRows,
-  serviceDateBounds,
-  sortServiceEntries,
-  timelineFrame,
-  timelineSpan,
-  type ServiceData,
-  type TimelineFrame,
 } from './service-timeline';
-import {
-  bindListSearch,
-  mountLazyList,
-  type LazyList,
-} from 'gtfs-zone-web-common/ui/lazy-list';
-import { formatGtfsDateRange, todayGtfsDate } from '../utils/gtfs-date';
-import { CONFIG } from '../config';
 import { normalizeAgencyId } from '../utils/agency-helpers';
 import {
   renderAgencyReference,
@@ -140,22 +123,7 @@ import {
 } from '../utils/diff-lists';
 import { t, tHtml } from '../i18n/messages';
 
-/** The home panel's issues section; `data-pending` until validation lands. */
-const HOME_SERVICES_LIST_ID = 'home-services-list';
-const HOME_SERVICES_FILTER_ID = 'home-services-filter';
-
-/** The home services list: every service, and what the list shows of it. */
-interface HomeServices {
-  /** Running today first, then `sortServiceEntries` order. */
-  entries: Array<[string, ServiceData]>;
-  tripCounts: Map<string, number>;
-  /** Null when no service has a date. */
-  frame: TimelineFrame | null;
-  filter: string;
-  /** Rows the last list drew, redrawn after an edit's re-render. */
-  shown: number;
-  list: LazyList<[string, ServiceData]> | null;
-}
+const HOME_CALENDAR_ID = 'home-service-calendar';
 
 /** Marks the route page's network picker. */
 const ROUTE_NETWORK_FIELD = 'route-network-field';
@@ -223,8 +191,7 @@ export class PageContentRenderer {
   // Time the last focusMap took, folded into the renderHome timing line.
   private lastMapFocusMs = 0;
 
-  // The services list of the last home render, filtered and paged in place.
-  private homeServices: HomeServices | null = null;
+  private homeCalendar: ServiceCalendarView | null = null;
 
   // List boxes of the page being rendered, mounted in addEventListeners.
   private listBoxes = new ListBoxSlots();
@@ -551,7 +518,6 @@ export class PageContentRenderer {
     // Fresh boot renders home before any feed is open.
     if (!feed.isOpen) {
       console.log('[PageContentRenderer] renderHome: no feed open');
-      this.homeServices = null;
       return `<div class="p-4"><div class="text-center py-6 opacity-70">${t('page.noFeedOpen')}</div></div>`;
     }
     const t0 = performance.now();
@@ -561,12 +527,8 @@ export class PageContentRenderer {
     const feedInfo = this.getFeedInfo();
     const tMeta = performance.now();
 
-    const serviceData = await loadServiceData(feed);
-    const removedServices = await loadRemovedServices(serviceData);
-    const serviceCount = serviceData.size;
+    const calendar = await this.loadHomeCalendar();
     const tServices = performance.now();
-    const tripCounts = await loadTripCounts(feed);
-    const tTripCounts = performance.now();
 
     // Routes without agency_id belong to the agency when there is only one
     const routeCounts = new Map<string, number>();
@@ -642,12 +604,12 @@ export class PageContentRenderer {
       }
     );
 
-    const tTimelineStart = performance.now();
-    const servicesHtml =
-      serviceCount === 0 && removedServices.size === 0
-        ? ''
-        : this.renderHomeServices(serviceData, tripCounts, removedServices);
-    const tTimeline = performance.now();
+    const tCalendarStart = performance.now();
+    const servicesHtml = calendar.empty
+      ? ''
+      : `<p class="text-sm">${escapeHtml(calendar.summary())}</p>
+         <div id="${HOME_CALENDAR_ID}">${calendar.html()}</div>`;
+    const tCalendar = performance.now();
 
     const feedIsEmpty = !Object.values(await feed.read('counts')).some(
       (n) => n > 0
@@ -700,19 +662,14 @@ export class PageContentRenderer {
             </div>
           </div>
           ${
-            serviceCount === 0
-              ? `<div class="card bg-base-100 shadow-lg">
-                  <div class="card-body p-4">
-                    <div class="text-center py-6 opacity-70">
-                      ${t('page.noServices')}
-                    </div>
-                  </div>
-                </div>`
-              : `<div class="card bg-base-100 shadow-lg">
-                  <div class="card-body p-4">
-                    ${servicesHtml}
-                  </div>
-                </div>`
+            servicesHtml ||
+            `<div class="card bg-base-100 shadow-lg" data-diff-slot>
+              <div class="card-body p-4">
+                <div class="text-center py-6 opacity-70">
+                  ${t('page.noServices')}
+                </div>
+              </div>
+            </div>`
           }
         </div>
 
@@ -736,12 +693,11 @@ export class PageContentRenderer {
       `[PageContentRenderer] renderHome: ` +
         `meta=${Math.round(tMeta - t0)}ms ` +
         `services=${Math.round(tServices - tMeta)}ms ` +
-        `tripCounts=${Math.round(tTripCounts - tServices)}ms ` +
-        `shapes=${Math.round(tShapes - tTripCounts)}ms ` +
-        `timeline=${Math.round(tTimeline - tTimelineStart)}ms ` +
+        `shapes=${Math.round(tShapes - tServices)}ms ` +
+        `calendar=${Math.round(tCalendar - tCalendarStart)}ms ` +
         `mapFocus=${Math.round(this.lastMapFocusMs)}ms ` +
         `total=${Math.round(performance.now() - t0)}ms ` +
-        `services=${serviceCount} agencies=${agencies.length} ` +
+        `agencies=${agencies.length} ` +
         `shapes=${shapeIds.length} ` +
         `html=${Math.round(html.length / 1024)}kb`
     );
@@ -750,121 +706,35 @@ export class PageContentRenderer {
   }
 
   /**
-   * The services summary, filter and the timeline frame whose rows
-   * `attachHomeServicesListeners` appends a page at a time.
+   * The calendar of the feed's services. It keeps its month, open day and
+   * filter through an edit's re-render; `mountHomeCalendar` wires it.
    */
-  private renderHomeServices(
-    data: Map<string, ServiceData>,
-    tripCounts: Map<string, number>,
-    removed: Map<string, ServiceData>
-  ): string {
-    const today = todayGtfsDate();
-    const sorted = sortServiceEntries(data, tripCounts);
-    const active = sorted.filter(([, sd]) =>
-      isServiceActive(sd.calendar, sd.exceptions, today)
+  private async loadHomeCalendar(): Promise<ServiceCalendarView> {
+    this.homeCalendar ??= new ServiceCalendarView(
+      {
+        feed: this.dependencies.feed,
+        onServiceClick: (service_id) =>
+          this.dependencies.onServiceClick?.(service_id),
+        onRemovedServiceClick: (service_id) =>
+          void getPageStateManager().navigateTo({
+            type: 'removed',
+            table: 'calendar',
+            key: service_id,
+          }),
+        onTab: openCalendar,
+      },
+      'page'
     );
-    const activeIds = new Set(active.map(([sid]) => sid));
-    const live = [...active, ...sorted.filter(([sid]) => !activeIds.has(sid))];
-    // Removed services are ghost rows after the live ones.
-    const entries = [...live, ...sortServiceEntries(removed)];
-
-    let first = '';
-    let last = '';
-    for (const [, sd] of live) {
-      const b = serviceDateBounds(sd);
-      if (b.first !== NO_DATE && (first === '' || b.first < first)) {
-        first = b.first;
-      }
-      if (b.last !== NO_DATE && b.last > last) {
-        last = b.last;
-      }
-    }
-
-    // A filter typed before an edit's re-render carries over to the new list,
-    // and so do the rows it had drawn.
-    const previous = this.homeServices;
-    previous?.list?.destroy();
-    const shown = new Map([...data, ...removed]);
-    const span = timelineSpan(shown);
-    this.homeServices = {
-      entries,
-      tripCounts,
-      frame: span ? timelineFrame(span, shown.keys()) : null,
-      filter: previous?.filter ?? '',
-      shown: previous?.list?.shown() ?? previous?.shown ?? 0,
-      list: null,
-    };
-
-    const summary = [
-      t('count.services', { count: live.length }),
-      t('page.servicesActiveToday', { count: active.length }),
-      ...(first && last ? [formatGtfsDateRange(first, last)] : []),
-    ].join(', ');
-
-    const timeline =
-      entries.length === 0
-        ? renderNoTimeline('noData')
-        : this.homeServices.frame
-          ? renderServiceTimelineFrame(this.homeServices.frame, {
-              tripCounts,
-            })
-          : renderNoTimeline('noDates');
-
-    return `
-      <div class="space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="text-sm opacity-70">${escapeHtml(summary)}</div>
-          <input
-            type="search"
-            id="${HOME_SERVICES_FILTER_ID}"
-            class="input input-sm w-56"
-            placeholder="${escapeHtml(t('page.filterServices'))}"
-            value="${escapeHtml(this.homeServices.filter)}"
-          />
-        </div>
-        <div id="${HOME_SERVICES_LIST_ID}">${timeline}</div>
-      </div>
-    `;
+    await this.homeCalendar.load();
+    return this.homeCalendar;
   }
 
-  /** The home services lazy list and its filter, after a home render. */
-  private attachHomeServicesListeners(container: HTMLElement): void {
-    const state = this.homeServices;
-    const tbody = container.querySelector<HTMLElement>(
-      `#${HOME_SERVICES_LIST_ID} [data-timeline-rows]`
-    );
-    const input = container.querySelector<HTMLInputElement>(
-      `#${HOME_SERVICES_FILTER_ID}`
-    );
-    if (!state?.frame || !tbody || !input) {
-      return;
+  /** Wire the home page's calendar once it is in the DOM. */
+  private mountHomeCalendar(container: HTMLElement): void {
+    const root = container.querySelector<HTMLElement>(`#${HOME_CALENDAR_ID}`);
+    if (root) {
+      this.homeCalendar?.mount(root);
     }
-    const frame = state.frame;
-    const list = mountLazyList<[string, ServiceData]>(tbody, {
-      name: 'home services',
-      items: [],
-      pageSize: CONFIG.MODAL_LIST_ROWS,
-      renderPage: (slice) =>
-        renderServiceTimelineRows(frame, slice, {
-          tripCounts: state.tripCounts,
-        }),
-      afterAppend: (nodes) => {
-        for (const node of nodes) {
-          attachServiceTimelineListeners(node, (service_id) => {
-            this.dependencies.onServiceClick?.(service_id);
-          });
-        }
-      },
-      match: ([sid], needle) => sid.toLowerCase().includes(needle),
-      noMatch: (needle) => t('page.noServiceMatch', { filter: needle }),
-    });
-    state.list = list;
-    list.setNeedle(state.filter);
-    list.setItems(state.entries, { through: state.shown - 1 });
-    bindListSearch(input, (needle) => {
-      state.filter = needle;
-      list.setNeedle(needle);
-    });
   }
 
   /**
@@ -1496,7 +1366,7 @@ export class PageContentRenderer {
       });
     });
 
-    this.attachHomeServicesListeners(container);
+    this.mountHomeCalendar(container);
 
     // Route header timetable button
     const openTimetableBtn = container.querySelector('.open-timetable-btn');
