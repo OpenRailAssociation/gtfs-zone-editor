@@ -556,6 +556,17 @@ page's theme, and a theme colour passes through `mapAccent`, `onGround` or
 `HIT_PX` wide. `tests/marks.test.ts` and `tests/diff-map-style.test.ts` hold
 this.
 
+## Map style
+
+`MapController.followStyle` is the one place that watches the basemap's style.
+A feed can load before the style, and a new style drops every source and layer,
+so each `style.load` draws the feed that is open at that moment, and a map
+update waits for a style and starts over when the style changes under it.
+`isStyleLoaded()` is no test for this: it is also false while the sources of a
+usable style load. `RouteRenderer` and `LayerManager` add nothing to a map the
+feed is not drawn on; the draw reads the rows and the focus as they are then.
+`e2e/map-style.spec.ts` holds this.
+
 ## Map camera
 
 The camera follows navigation, not edits. A page render moves it only when the

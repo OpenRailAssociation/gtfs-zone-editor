@@ -56,8 +56,6 @@ export class RouteRenderer {
     string,
     { short?: string; long?: string; color: string; textColor: string }
   >();
-  private initialized: boolean = false;
-  private initializationPromise: Promise<void> | null = null;
   /** Bumped per build, so an older build that lands late is dropped. */
   private buildSeq = 0;
 
@@ -78,41 +76,11 @@ export class RouteRenderer {
           }
         : null;
     });
-
-    this.initializationPromise = new Promise((resolve) => {
-      if (this.map.isStyleLoaded() && this.map.loaded()) {
-        this.initializeMapLayers().then(resolve);
-      } else {
-        this.map.once('load', async () => {
-          await this.initializeMapLayers();
-          resolve();
-        });
-      }
-    });
   }
 
-  public async ensureInitialized(): Promise<void> {
-    if (this.initializationPromise && !this.initialized) {
-      await this.initializationPromise;
-    }
-
-    if (this.initialized && !this.map.getSource(ROUTES_SOURCE)) {
-      console.log('[RouteRenderer] Routes source missing, re-initializing...');
-      this.initialized = false;
-      this.initializationPromise = this.initializeMapLayers();
-      await this.initializationPromise;
-    }
-  }
-
-  private async initializeMapLayers(): Promise<void> {
-    console.log('[RouteRenderer] Initializing MapLibre route layers...');
-
-    if (this.initialized) {
-      return;
-    }
-
+  /** Add the source and the layers, without lines, if they are not there. */
+  public addLayers(): void {
     if (this.map.getSource(ROUTES_SOURCE)) {
-      this.initialized = true;
       return;
     }
 
@@ -229,13 +197,17 @@ export class RouteRenderer {
     });
     this.map.setFilter(ROUTE_LABELS_LAYER, null);
 
-    this.initialized = true;
-    console.log('[RouteRenderer] Layers initialized');
+    console.log('[RouteRenderer] Layers added');
   }
 
-  /** Re-index every route's lines in the worker and draw them. */
+  /**
+   * Re-index every route's lines in the worker and draw them. Without the
+   * source it does nothing: the draw that adds it reads the feed as it is then.
+   */
   public async renderRoutes(): Promise<void> {
-    await this.ensureInitialized();
+    if (!this.map.getSource(ROUTES_SOURCE)) {
+      return;
+    }
     const seq = ++this.buildSeq;
     if (!this.feed.isOpen) {
       this.setTiles(null, new Map());
@@ -245,6 +217,10 @@ export class RouteRenderer {
     const built = await this.feed.mapRoutes();
     if (seq !== this.buildSeq) {
       console.log('[RouteRenderer] build superseded');
+      return;
+    }
+    if (!this.map.getSource(ROUTES_SOURCE)) {
+      console.log('[RouteRenderer] source dropped with its style');
       return;
     }
     const labels = new Map<
@@ -266,9 +242,7 @@ export class RouteRenderer {
         textColor: routeTextColor(color, route.route_text_color),
       });
     }
-    if (this.map.style) {
-      clearRouteLabelImages(this.map);
-    }
+    clearRouteLabelImages(this.map);
     this.routeLabels = labels;
     this.setTiles('routes', bounds);
     console.log(
@@ -287,9 +261,6 @@ export class RouteRenderer {
 
   public clearRoutes(): void {
     this.buildSeq++;
-    if (this.map.style) {
-      clearRouteLabelImages(this.map);
-    }
     this.routeLabels = new Map();
     this.setTiles(null, new Map());
   }
@@ -391,9 +362,6 @@ export class RouteRenderer {
   }
 
   public clearHighlight(): void {
-    if (!this.initialized) {
-      return;
-    }
     this.applySpotlight(null);
   }
 

@@ -94,6 +94,7 @@ describe('map draws', () => {
     const frame = vi.fn();
     Object.assign(map, {
       map: {},
+      styleReady: true,
       feed: { isOpen: true, feedGeneration: 1, byKey: () => null },
       layerManager: new Proxy({}, { get: () => noop }),
       routeRenderer: new Proxy({}, { get: () => noop }),
