@@ -62,9 +62,7 @@ export class BrowseNavigation {
   public uiController: {
     showFileInEditor: (filename: string, rowId?: string) => void;
   } | null = null; // Will be set after initialization
-  public serviceDaysController: {
-    renderServiceEditor: (service_id: string) => Promise<string>;
-  } | null = null; // Will be set after initialization
+  private readonly serviceDaysController: ContentRendererDependencies['serviceDaysController'];
   public searchQuery: string = '';
   private container: HTMLElement | null = null;
   private isLoading: boolean = false;
@@ -98,12 +96,10 @@ export class BrowseNavigation {
       focusFeed: () => void;
       highlightAgencyRoutes: (agency_id: string) => void;
     },
-    serviceDaysController?: {
-      renderServiceEditor: (service_id: string) => Promise<string>;
-    }
+    serviceDaysController: ContentRendererDependencies['serviceDaysController']
   ) {
     this.mapController = mapController;
-    this.serviceDaysController = serviceDaysController ?? null;
+    this.serviceDaysController = serviceDaysController;
   }
 
   initialize(containerId: string): void {
@@ -156,10 +152,7 @@ export class BrowseNavigation {
   private initializeContentRenderer(): void {
     const dependencies: ContentRendererDependencies = {
       feed: this.feed,
-      serviceDaysController: this.serviceDaysController || {
-        renderServiceEditor: () =>
-          Promise.resolve(`<div>${t('browse.serviceEditorMissing')}</div>`),
-      },
+      serviceDaysController: this.serviceDaysController,
       mapController: {
         highlightRoute: (route_id: string) =>
           this.mapController.highlightRoute?.(route_id),
@@ -230,12 +223,6 @@ export class BrowseNavigation {
       const savedRowsScrollTop =
         contentDiv?.querySelector('.scroll-rows')?.scrollTop ?? 0;
 
-      // Capture focus before rebuild. An edit committed on blur re-renders the
-      // page while the user is already clicking the next field, so without this
-      // the rebuild drops focus on whatever they just moved to. Only elements
-      // carrying an id can be found again afterwards.
-      const savedFocus = this.captureFocus();
-
       // Get current page state from PageStateManager
       const pageState = getCurrentPageState();
 
@@ -269,6 +256,12 @@ export class BrowseNavigation {
         );
         return;
       }
+
+      // Capture focus right before the rebuild. An edit re-renders the page
+      // while the user is already on the next field or day, so without this
+      // the rebuild drops focus on whatever they just moved to. Only elements
+      // carrying an id or `data-focus` can be found again afterwards.
+      const savedFocus = this.captureFocus();
 
       const domStart = performance.now();
       this.container.innerHTML = `
@@ -315,15 +308,23 @@ export class BrowseNavigation {
   /**
    * The focused element inside the panel, as something the rebuilt DOM can be
    * searched for. Returns null when nothing in the panel has focus, or when the
-   * focused element has no id to find it by.
+   * focused element has no id or `data-focus` to find it by.
    */
-  private captureFocus(): { id: string; selectionStart: number | null } | null {
+  private captureFocus(): {
+    selector: string;
+    selectionStart: number | null;
+  } | null {
     const active = document.activeElement;
-    if (
-      !(active instanceof HTMLElement) ||
-      !active.id ||
-      !this.container?.contains(active)
-    ) {
+    if (!(active instanceof HTMLElement) || !this.container?.contains(active)) {
+      return null;
+    }
+    const { focus } = active.dataset;
+    const selector = active.id
+      ? `#${CSS.escape(active.id)}`
+      : focus
+        ? `[data-focus="${CSS.escape(focus)}"]`
+        : null;
+    if (!selector) {
       return null;
     }
     // Only text-like inputs expose a caret; date and number inputs throw.
@@ -335,18 +336,16 @@ export class BrowseNavigation {
         selectionStart = null;
       }
     }
-    return { id: active.id, selectionStart };
+    return { selector, selectionStart };
   }
 
   private restoreFocus(
-    saved: { id: string; selectionStart: number | null } | null
+    saved: { selector: string; selectionStart: number | null } | null
   ): void {
     if (!saved) {
       return;
     }
-    const el = this.container?.querySelector<HTMLElement>(
-      `#${CSS.escape(saved.id)}`
-    );
+    const el = this.container?.querySelector<HTMLElement>(saved.selector);
     if (!el) {
       return;
     }

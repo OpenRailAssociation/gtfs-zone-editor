@@ -46,7 +46,6 @@ export const shell = {
   'shortcut.redo': 'Redo last undone edit',
   'browse.errorTitle': 'Error loading content',
   'browse.errorHint': 'Please try refreshing the page',
-  'browse.serviceEditorMissing': 'Service days editor not available',
   'crumb.feed': 'Feed',
   'crumb.home': 'Home',
   'crumb.service': 'Service',

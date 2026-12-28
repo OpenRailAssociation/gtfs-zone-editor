@@ -138,9 +138,7 @@ export interface ContentRendererDependencies {
   feed: EditorFeed;
 
   // Service days controller for calendar editing
-  serviceDaysController: {
-    renderServiceEditor: (service_id: string) => Promise<string>;
-  };
+  serviceDaysController: ServiceViewDependencies['serviceDaysController'];
 
   // Map controller for visualization updates
   mapController: {

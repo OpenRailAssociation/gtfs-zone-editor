@@ -50,8 +50,6 @@ export const shell: Translation<typeof en> = {
   'shortcut.redo': 'Rétablir la dernière modification annulée',
   'browse.errorTitle': 'Erreur de chargement du contenu',
   'browse.errorHint': "Essayez d'actualiser la page",
-  'browse.serviceEditorMissing':
-    "L'éditeur des jours de service n'est pas disponible",
   'crumb.feed': 'Flux',
   'crumb.home': 'Accueil',
   'crumb.service': 'Service',

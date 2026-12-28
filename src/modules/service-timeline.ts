@@ -2,7 +2,7 @@
  * Shared services timeline: one row per service, one column per week, shaded
  * where the service runs, with exception ticks on individual days.
  *
- * Drawn on the route and stop pages, and on the service page in diff mode.
+ * Drawn on the route and stop pages.
  * The feed's services by date are `service-calendar-view.ts`.
  */
 
@@ -37,7 +37,7 @@ interface ServiceData {
 }
 
 /** How a service of the live feed differs from the reference (ADR 0001). */
-interface ServiceDiff {
+export interface ServiceDiff {
   kind: DiffKind;
   formatting: boolean;
   renamedFrom?: string;
@@ -58,8 +58,6 @@ interface ServiceTimelineOptions {
   route_id?: string;
   /** service_id -> trip count. When present, rows gain a trip count column. */
   tripCounts?: Map<string, number>;
-  /** Rows in the map's own order rather than `sortServiceEntries`. */
-  keepOrder?: boolean;
   /** service_id -> HTML shown after the service's name in place of its own
    * diff dot, so a row never carries two. */
   labelMarks?: ReadonlyMap<string, string>;
@@ -940,9 +938,7 @@ export function renderServiceTimeline(
     return renderNoTimeline('noDates');
   }
   const frame = timelineFrame(span, data.keys());
-  const entries = options.keepOrder
-    ? [...data.entries()]
-    : sortServiceEntries(data, options.tripCounts);
+  const entries = sortServiceEntries(data, options.tripCounts);
   return renderServiceTimelineFrame(
     frame,
     options,
