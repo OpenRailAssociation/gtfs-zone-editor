@@ -132,6 +132,36 @@ describe('the diff of a station in its layers', () => {
     expect(holdsRemoved(gone, 'pathways', 'exit')).toBe(true);
   });
 
+  it('has one elevator of two rows as one icon, and keeps its rows in reach', () => {
+    const both = station(STOPS, [...PATHWAYS, 'up,C,D,5', 'down,D,C,5']);
+    const spotsOf = (
+      before: StationRows,
+      now: StationRows,
+      of: Record<string, DiffKind>
+    ) =>
+      stationDiff(before, now, {
+        stops: null,
+        pathways: entries(of, ['length']),
+      }).spots.map(({ sign, count, targets }) => [
+        sign,
+        count,
+        targets.map(({ key, removed }) => (removed ? `-${key}` : key)),
+      ]);
+    expect(spotsOf(both, both, { up: 'changed' })).toEqual([
+      ['changed', 1, ['up']],
+    ]);
+    expect(spotsOf(station(), both, { up: 'added', down: 'added' })).toEqual([
+      ['added', 1, ['down', 'up']],
+    ]);
+    expect(
+      spotsOf(both, station(), { up: 'removed', down: 'removed' })
+    ).toEqual([['removed', 1, ['-down', '-up']]]);
+    const one = station(STOPS, [...PATHWAYS, 'up,C,D,5']);
+    expect(spotsOf(both, one, { down: 'removed' })).toEqual([
+      ['changed', 1, ['up', '-down']],
+    ]);
+  });
+
   it('keeps the plate of a level that is gone, and the place of a moved stop', () => {
     const before = station([
       ...STOPS.map((line) => line.replace('A,47.0010', 'A,47.0020')),
