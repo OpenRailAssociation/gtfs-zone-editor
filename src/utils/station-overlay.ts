@@ -120,7 +120,7 @@ function drawnIn(side: Side): DrawnMarks {
     spots: spots.map((spot) => ({
       at: { side, ends: [spot.node], spot },
       station_id,
-      count: spot.rows.length,
+      count: spot.connections.length,
       isWay: true,
       ...pathwaysOf(spot.pathway_ids),
     })),

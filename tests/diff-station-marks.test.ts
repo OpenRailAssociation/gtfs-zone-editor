@@ -194,6 +194,22 @@ describe('station marks', () => {
     ]);
   });
 
+  it('counts both directions of an elevator as one, live or gone', async () => {
+    const none = without('IN');
+    const live = ['IN', 'UP'];
+    const both = [...none, 'IN,C,C2,5,0', 'UP,C2,C,5,0'];
+    const changed = [...none, 'IN,C,C2,5,0', 'UP,C2,C,5,'];
+    expect(icons(await marks(changed, STOPS, both))).toEqual([
+      [5, 1, { state: 'changed', side: 'live', live, removed: [] }],
+    ]);
+    expect(icons(await marks(both, STOPS, none))).toEqual([
+      [5, 1, { state: 'added', side: 'live', live, removed: [] }],
+    ]);
+    expect(icons(await marks(none, STOPS, both))).toEqual([
+      [5, 1, { state: 'removed', side: 'reference', live: [], removed: live }],
+    ]);
+  });
+
   it('has a removed gate beside the one that is left, and none that left', async () => {
     const gates = [...without('IN'), 'GATE,C,C2,6,0', 'EXIT,C2,C,7,0'];
     const [entry] = gates.slice(-2);

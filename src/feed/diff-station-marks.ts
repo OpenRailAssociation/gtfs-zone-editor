@@ -305,12 +305,11 @@ export function mergedMarks<At>(
           diffOwner('stops', id)
         ),
       ],
-      count:
-        old && same.modeOf(drawn.at) === undefined
-          ? pathwayConnections(old).length
-          : side === 'live'
-            ? drawn.count
-            : removed.length,
+      count: old
+        ? pathwayConnections(old).length
+        : side === 'live'
+          ? drawn.count
+          : removed.length,
       ...(old && { mode: sharedMode(old) }),
     };
   };

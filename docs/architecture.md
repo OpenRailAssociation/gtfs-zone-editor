@@ -580,9 +580,9 @@ this.
 ## Clicks on the map
 
 A click opens one object, unless several share its spot: a station's number
-badge (its stops), the icon of several pathways that start and end at one place
-(its rows), a line that three or more pathways
-share (its rows), two bowed pathways less than 10 px apart, pathways at the point
+badge (its stops), the icon of several connections that start and end at one place
+(up and down of one elevator are one, and open directly), a line that three or
+more connections share, two bowed pathways less than 10 px apart, pathways at the point
 where they cross, or stops drawn on the very same spot.
 web-common's `station-choice` then opens the option picker over them, and
 a pick takes the same path as a click on that object. Otherwise the nearest
