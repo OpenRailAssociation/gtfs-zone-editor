@@ -316,39 +316,6 @@ function routeRefs(s: FeedStore): Record<string, RouteRefs> {
   return out;
 }
 
-/**
- * Date range of one service's added exceptions (exception_type 1), '' where
- * there is none.
- */
-export interface ExceptionBounds {
-  addedFirst: string;
-  addedLast: string;
-}
-
-/** calendar_dates date bounds per service_id. */
-function exceptionBounds(s: FeedStore): Record<string, ExceptionBounds> {
-  const out: Record<string, ExceptionBounds> = {};
-  if (!s.hasTable('calendar_dates')) {
-    return out;
-  }
-  s.scan(
-    'calendar_dates',
-    ['service_id', 'date', 'exception_type'],
-    ([service, date, type]) => {
-      const b = (out[service] ??= { addedFirst: '', addedLast: '' });
-      if (Number(type) === 1) {
-        if (b.addedFirst === '' || date < b.addedFirst) {
-          b.addedFirst = date;
-        }
-        if (date > b.addedLast) {
-          b.addedLast = date;
-        }
-      }
-    }
-  );
-  return out;
-}
-
 /** Point and trip counts of one shape, for the shapes modal list. */
 export interface ShapeSummary {
   points: number;
@@ -1320,10 +1287,6 @@ export function feedWorkerApi(
 
     /** Every route's stop_times references, by kind. */
     routeRefs: (): Record<string, RouteRefs> => routeRefs(ctx.store()),
-
-    /** calendar_dates date bounds per service_id. */
-    exceptionBounds: (): Record<string, ExceptionBounds> =>
-      exceptionBounds(ctx.store()),
 
     /**
      * Every service's dates and trip count, in the live feed or in the open
