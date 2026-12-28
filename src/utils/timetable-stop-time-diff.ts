@@ -88,16 +88,19 @@ export function stopTimeCellDiffs(
   stationRoot: (stop_id: string) => string
 ): Map<number, StopTimeCellDiff> {
   const { pairs } = entity;
-  const positionBySeq = new Map<number, number>();
+  // Rows sharing a number take its positions in turn: both sides are in trip
+  // order.
+  const positionsBySeq = new Map<number, number[]>();
   for (const [position, st] of editableStopTimes) {
-    positionBySeq.set(seqNumber(st.stop_sequence), position);
+    const seq = seqNumber(st.stop_sequence);
+    positionsBySeq.set(seq, [...(positionsBySeq.get(seq) ?? []), position]);
   }
   const cells = new Map<number, StopTimeCellDiff>();
   const addedRows = new Map<number, Row>();
   // Strip position of each pair placed on the grid, for removed rows' range.
   const placed = pairs.map((pair) =>
     pair.live
-      ? positionBySeq.get(seqNumber(pair.live.stop_sequence))
+      ? positionsBySeq.get(seqNumber(pair.live.stop_sequence))?.shift()
       : undefined
   );
   pairs.forEach((pair, index) => {

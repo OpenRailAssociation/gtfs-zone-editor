@@ -12,7 +12,7 @@ import type { CoupledTimes } from '../utils/stop-time-coupling';
 import { TimeFormatter } from '../utils/time-formatter';
 import { chronologicalOrder } from '../utils/stop-time-order';
 import { mirrorTripTimes, shiftRowTimes } from '../utils/stop-time-shift';
-import { insertSequence, keepSequences } from '../utils/stop-sequence';
+import { insertSequence } from '../utils/stop-sequence';
 import { t } from '../i18n/messages';
 
 /** The two ends of a stop_time's pickup/drop-off window. */
@@ -42,6 +42,31 @@ export interface StopTimeEditPlan {
   resultRow?: StopTimes;
   /** How many rows a re-sort moved. */
   movedCount?: number;
+}
+
+/**
+ * One stored stop_time of a trip. The number names it; `row`, its index in
+ * trip order, tells apart rows that share one.
+ */
+export interface StopTimeAt {
+  stop_sequence: string;
+  row: number;
+}
+
+/** The index in `rows`, a trip's in trip order, of the row at `at`, or -1. */
+export function findStopTime(
+  rows: readonly { stop_sequence?: unknown }[],
+  at: StopTimeAt
+): number {
+  const same = rows.flatMap((st, i) =>
+    String(st.stop_sequence ?? '') === at.stop_sequence ? [i] : []
+  );
+  if (same.length > 1 && !same.includes(at.row)) {
+    throw new Error(
+      `[TimetableDatabase] ${same.length} rows have stop_sequence '${at.stop_sequence}' and none is row ${at.row}`
+    );
+  }
+  return same.length > 1 ? at.row : (same[0] ?? -1);
 }
 
 /** `rows` numbered by `sequences`, one value per row. */
@@ -131,10 +156,9 @@ export class TimetableDatabase {
    * Returns the trip's complete stop_times before and after the edit so the
    * caller can diff them, write once, and record one patch.
    *
-   * The target row is located by stop_sequence, the only unambiguous key on a
-   * loop route where one stop_id appears several times in a trip. No
-   * stop_sequence means the cell has no saved row, so the edit inserts one;
-   * `forceInsert` does the same for the pending add-stop row.
+   * The target row is located by `at`, never by stop_id, which a loop route
+   * has several times in a trip. Without it the cell has no saved row, so the
+   * edit inserts one; `forceInsert` does the same for the pending add-stop row.
    *
    * `insertIndex` is where a new row lands in the trip's own stop_sequence
    * order; it defaults to the end. Passing the slot the edited cell occupies on
@@ -146,7 +170,7 @@ export class TimetableDatabase {
    * @param stop_id - GTFS stop identifier
    * @param timeType - Which field to write ('arrival' or 'departure')
    * @param newTime - New HH:MM:SS value, or null to clear the field
-   * @param stopSequence - stop_sequence of the row being edited, when known
+   * @param at - The row being edited, when the cell has one
    * @param forceInsert - Always create a new stop_time instead of editing one
    * @param insertIndex - Slot in the trip's stop_sequence order for a new row
    * @param coupled - Both time fields as coupleStopTimes resolved them; when
@@ -158,7 +182,7 @@ export class TimetableDatabase {
     stop_id: string,
     timeType: 'arrival' | 'departure',
     newTime: string | null,
-    stopSequence?: string,
+    at?: StopTimeAt,
     forceInsert = false,
     insertIndex?: number,
     coupled?: CoupledTimes
@@ -177,12 +201,7 @@ export class TimetableDatabase {
       : { [field]: newTime };
     const beforeRows = await this.readTripRows(trip_id);
 
-    const targetIndex =
-      forceInsert || !stopSequence
-        ? -1
-        : beforeRows.findIndex(
-            (st) => String(st.stop_sequence) === stopSequence
-          );
+    const targetIndex = forceInsert || !at ? -1 : findStopTime(beforeRows, at);
 
     // A row stays where the user put it. stop_sequence order is what defines a
     // strip element's occurrence, so sorting by time here would silently
@@ -211,7 +230,7 @@ export class TimetableDatabase {
         timeType,
         newTime,
         written,
-        stopSequence,
+        at,
         forceInsert,
         insertIndex,
         isInsert,
@@ -229,12 +248,8 @@ export class TimetableDatabase {
     index: number,
     fields: Record<string, string | null>
   ): StopTimeEditPlan {
-    const edited = beforeRows.map((st, i) =>
+    const afterRows = beforeRows.map((st, i) =>
       i === index ? ({ ...st, ...fields } as unknown as StopTimes) : st
-    );
-    const afterRows = withSequences(
-      edited,
-      keepSequences(sequencesOf(beforeRows))
     );
     return {
       beforeRows,
@@ -352,17 +367,15 @@ export class TimetableDatabase {
    * their numbers.
    *
    * @param trip_id - GTFS trip identifier
-   * @param stopSequence - stop_sequence of the row to remove
+   * @param at - The row to remove
    */
   async planStopTimeDelete(
     trip_id: string,
-    stopSequence: string
+    at: StopTimeAt
   ): Promise<StopTimeEditPlan | null> {
     const beforeRows = await this.readTripRows(trip_id);
 
-    const targetIndex = beforeRows.findIndex(
-      (st) => String(st.stop_sequence) === stopSequence
-    );
+    const targetIndex = findStopTime(beforeRows, at);
     if (targetIndex === -1) {
       return null;
     }
@@ -370,10 +383,9 @@ export class TimetableDatabase {
     const origins = beforeRows
       .map((_, index) => index)
       .filter((index) => index !== targetIndex);
-    const kept = origins.map((index) => beforeRows[index]);
     return {
       beforeRows,
-      afterRows: withSequences(kept, keepSequences(sequencesOf(kept))),
+      afterRows: origins.map((index) => beforeRows[index]),
       origins,
       isInsert: false,
     };
@@ -421,10 +433,7 @@ export class TimetableDatabase {
 
     return {
       beforeRows,
-      afterRows: withSequences(
-        reordered,
-        keepSequences(sequencesOf(beforeRows))
-      ),
+      afterRows: withSequences(reordered, sequencesOf(beforeRows)),
       origins,
       isInsert: false,
       movedCount,
@@ -449,10 +458,7 @@ export class TimetableDatabase {
       return null;
     }
 
-    const afterRows = withSequences(
-      beforeRows.map((st) => shiftRowTimes(st, offsetSeconds)),
-      keepSequences(sequencesOf(beforeRows))
-    );
+    const afterRows = beforeRows.map((st) => shiftRowTimes(st, offsetSeconds));
 
     console.log(
       `[TimetableDatabase] planTripShift ${JSON.stringify({
@@ -492,7 +498,7 @@ export class TimetableDatabase {
 
     const afterRows = withSequences(
       mirrorTripTimes(beforeRows),
-      keepSequences(sequencesOf(beforeRows))
+      sequencesOf(beforeRows)
     );
 
     const last = beforeRows.length - 1;
@@ -512,39 +518,30 @@ export class TimetableDatabase {
     };
   }
 
-  /** One trip's stop_times, sorted by stop_sequence. */
+  /** One trip's stop_times, in trip order as the store sorts them. */
   private async readTripRows(trip_id: string): Promise<StopTimes[]> {
-    const rows = (await this.feed.read(
+    return (await this.feed.read(
       'stopTimesForTrip',
       trip_id
     )) as unknown as StopTimes[];
-    rows.sort((a, b) => Number(a.stop_sequence) - Number(b.stop_sequence));
-    return rows;
   }
 
   /**
-   * Get one trip's stop_time by its primary key.
+   * Get one stored stop_time of a trip.
    *
-   * Addressed by stop_sequence only: a stop_id is ambiguous on loop routes,
-   * where the same stop appears at several positions of a trip. A cell with no
-   * stop_sequence has no record behind it yet, so this returns null rather than
-   * guessing at another instance of the same stop.
+   * Never addressed by stop_id, which is ambiguous on loop routes, where the
+   * same stop appears at several positions of a trip.
    *
    * @param trip_id - GTFS trip identifier
-   * @param stop_sequence - stop_sequence of the row, when the caller knows it
+   * @param at - The row, as its cell names it
    * @returns Promise resolving to StopTimes record or null if not found
    */
   async getStopTime(
     trip_id: string,
-    stop_sequence?: string
+    at: StopTimeAt
   ): Promise<StopTimes | null> {
-    if (!stop_sequence) {
-      return null;
-    }
     const rows = await this.readTripRows(trip_id);
-    return (
-      rows.find((st) => String(st.stop_sequence) === stop_sequence) ?? null
-    );
+    return rows[findStopTime(rows, at)] ?? null;
   }
 
   /**

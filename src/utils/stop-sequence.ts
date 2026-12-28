@@ -2,29 +2,15 @@
  * Numbering rules for one trip's `stop_sequence` values, given in trip order.
  *
  * A number is an identity: stop_times rows are keyed on it and translations
- * point at it, so an edit changes as few as it can. Values that are not
- * strictly ascending non-negative integers (a duplicate, a negative or a
- * non-number) name no order to keep, so any edit numbers such a trip again
- * from 0.
+ * point at it. Only an added stop changes any, and then as few as make it fit.
+ * The values can be anything a feed holds: repeated, negative, decimal, empty
+ * or text. The store sorts the last two after every number.
  */
 
-function asNumbers(sequences: readonly string[]): number[] | null {
-  const numbers = sequences.map((s) =>
-    /^\d+$/.test(s) ? Number(s) : Number.NaN
-  );
-  const usable = numbers.every(
-    (n, i) => Number.isSafeInteger(n) && (i === 0 || n > numbers[i - 1])
-  );
-  return usable ? numbers : null;
-}
-
-function renumber(count: number): string[] {
-  return Array.from({ length: count }, (_, i) => String(i));
-}
-
-/** The values as they are, or 0..n-1 when they are not usable. */
-export function keepSequences(sequences: readonly string[]): string[] {
-  return asNumbers(sequences) ? [...sequences] : renumber(sequences.length);
+/** The value as the store sorts it; one no whole number can follow is last. */
+function orderOf(sequence: string): number {
+  const n = sequence === '' ? NaN : Number(sequence);
+  return Math.abs(n) < Number.MAX_SAFE_INTEGER ? n : Infinity;
 }
 
 /** The step a trip numbered 10, 20, 30 goes on with; 1 without a pattern. */
@@ -36,50 +22,65 @@ function stepOf(numbers: readonly number[]): number {
     : 1;
 }
 
-/** Whether `value` fits between the neighbours of index `at`, exclusive. */
+/** Whether `value` is valid and fits between two neighbours, exclusive. */
 function fits(
   value: string,
   previous: string | undefined,
   next: string | undefined
 ): boolean {
   return (
-    asNumbers([previous, value, next].filter((s) => s !== undefined)) !== null
+    /^\d+$/.test(value) &&
+    orderOf(value) < Infinity &&
+    (previous === undefined || orderOf(previous) < orderOf(value)) &&
+    (next === undefined || orderOf(value) < orderOf(next))
   );
 }
 
 /**
  * The trip's values with one more at index `slot`: `wanted` when it fits
  * there, else a free number between the neighbours. With none free, the rows
- * after it shift by as little as reaches the next gap.
+ * after it shift by as little as reaches the next gap. Rows before it change
+ * only when they have no number to come after.
  */
 export function insertSequence(
   sequences: readonly string[],
   slot: number,
   wanted?: string
 ): string[] {
-  const numbers = asNumbers(sequences);
-  if (!numbers) {
-    return renumber(sequences.length + 1);
-  }
   const before = sequences.slice(0, slot);
   const after = sequences.slice(slot);
+  let last = -1;
+  before.forEach((sequence, i) => {
+    const number = orderOf(sequence);
+    if (number === Infinity) {
+      last = Math.max(0, Math.floor(last) + 1);
+      before[i] = String(last);
+    } else {
+      last = number;
+    }
+  });
   if (wanted !== undefined && fits(wanted, before.at(-1), after[0])) {
     return [...before, wanted, ...after];
   }
-  let last: number;
+  const following = after.length > 0 ? orderOf(after[0]) : Infinity;
   if (slot === 0) {
-    last = Math.floor((numbers[0] ?? 0) / 2);
+    last = following === Infinity ? 0 : Math.max(0, Math.floor(following / 2));
   } else {
-    const previous = numbers[slot - 1];
-    const next = numbers[slot] ?? previous + 2 * stepOf(numbers);
-    last = Math.max(previous + 1, Math.floor((previous + next) / 2));
+    const next =
+      following === Infinity
+        ? last + 2 * stepOf(before.map(orderOf))
+        : following;
+    last = Math.max(0, Math.floor(last) + 1, Math.floor((last + next) / 2));
   }
   const out = [...before, String(last)];
-  after.forEach((sequence, i) => {
-    const number = Math.max(numbers[slot + i], last + 1);
-    out.push(number === numbers[slot + i] ? sequence : String(number));
-    last = number;
-  });
+  let shifting = true;
+  for (const sequence of after) {
+    shifting &&= orderOf(sequence) <= last;
+    if (shifting) {
+      last = Math.floor(last) + 1;
+    }
+    out.push(shifting ? String(last) : sequence);
+  }
   return out;
 }
 

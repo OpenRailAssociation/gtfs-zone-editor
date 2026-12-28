@@ -32,8 +32,14 @@ export const GROUPED: Record<string, string> = {
 
 /** One store-level step, after the direction is resolved. */
 type Step =
-  | { kind: 'insert'; table: string; record: Row }
-  | { kind: 'delete'; table: string; key: string }
+  | {
+      kind: 'insert';
+      table: string;
+      record: Row;
+      /** Put it before the group's rows: undoing deletes goes last to first. */
+      first: boolean;
+    }
+  | { kind: 'delete'; table: string; key: string; holds: Row }
   | {
       kind: 'update';
       table: string;
@@ -42,6 +48,8 @@ type Step =
       changes: Row;
       /** Applied to a current row, gives the row `key` names. */
       toKey: Row | null;
+      /** Picks the row among several sharing `key`: values it holds now. */
+      holds: Row;
       /** Values the row must hold now (the forward change, for an inverse). */
       expect: Row | null;
       /**
@@ -79,13 +87,23 @@ function stepOf(op: SingleGTFSPatch, dir: Direction): Step {
   const what = `${op.op} ${table} ${id}`;
   if (op.op === 'insert') {
     return dir === 'forward'
-      ? { kind: 'insert', table, record: recordOf(op.forward, what) }
-      : { kind: 'delete', table, key: id };
+      ? {
+          kind: 'insert',
+          table,
+          record: recordOf(op.forward, what),
+          first: false,
+        }
+      : { kind: 'delete', table, key: id, holds: recordOf(op.forward, what) };
   }
   if (op.op === 'delete') {
     return dir === 'forward'
-      ? { kind: 'delete', table, key: id }
-      : { kind: 'insert', table, record: recordOf(op.inverse, what) };
+      ? { kind: 'delete', table, key: id, holds: recordOf(op.inverse, what) }
+      : {
+          kind: 'insert',
+          table,
+          record: recordOf(op.inverse, what),
+          first: true,
+        };
   }
   const forward = changesOf(op.forward, what);
   const inverse = changesOf(op.inverse, what);
@@ -96,6 +114,7 @@ function stepOf(op: SingleGTFSPatch, dir: Direction): Step {
       key: id,
       changes: forward,
       toKey: null,
+      holds: inverse,
       expect: null,
       firstNow: null,
     };
@@ -109,6 +128,7 @@ function stepOf(op: SingleGTFSPatch, dir: Direction): Step {
     key: id,
     changes: inverse,
     toKey: inverse,
+    holds: forward,
     expect: forward,
     firstNow: first !== undefined && first in forward ? forward[first] : null,
   };
@@ -212,13 +232,13 @@ function lookupOf(step: Extract<Step, { kind: 'delete' | 'update' }>): Lookup {
     : { key: step.key, toKey: null, expect: null, firstNow: null };
 }
 
+function holdsAll(row: Row, values: Row): boolean {
+  return Object.entries(values).every(([k, v]) => (row[k] ?? '') === v);
+}
+
 function matches(table: string, row: Row, look: Lookup): boolean {
-  if (look.expect) {
-    for (const [k, v] of Object.entries(look.expect)) {
-      if ((row[k] ?? '') !== v) {
-        return false;
-      }
-    }
+  if (look.expect && !holdsAll(row, look.expect)) {
+    return false;
   }
   const keyed = look.toKey ? { ...row, ...look.toKey } : row;
   return keyOf(table, keyed) === normalizeKey(table, look.key);
@@ -378,7 +398,8 @@ class Applier {
       if (!group) {
         throw new Error(`[FeedPatch] ${step.table} insert without ${col}`);
       }
-      this.rowsOf(step.table, group).push({ ...step.record });
+      const rows = this.rowsOf(step.table, group);
+      rows.splice(step.first ? 0 : rows.length, 0, { ...step.record });
       return;
     }
     const look = lookupOf(step);
@@ -389,7 +410,10 @@ class Applier {
       );
     }
     const rows = this.rowsOf(step.table, group);
-    const at = rows.findIndex((r) => matches(step.table, r, look));
+    const named = rows.filter((r) => matches(step.table, r, look));
+    const at = rows.indexOf(
+      named.find((r) => holdsAll(r, step.holds)) ?? named[0]
+    );
     if (at < 0) {
       throw new Error(`[FeedPatch] ${step.table} has no row ${step.key}`);
     }

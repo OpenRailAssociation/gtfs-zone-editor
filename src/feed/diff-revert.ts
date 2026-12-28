@@ -41,11 +41,7 @@ import {
   tripRewriteOps,
   type TripRewrite,
 } from './stop-time-ops';
-import {
-  adoptSequences,
-  insertSequence,
-  keepSequences,
-} from '../utils/stop-sequence';
+import { adoptSequences, insertSequence } from '../utils/stop-sequence';
 
 /**
  * Tables whose removed entity and its group-table rows share a key: a
@@ -687,8 +683,8 @@ function revertStops(
   if (written.length + removed + wanted.size === 0) {
     return 0;
   }
-  let sequences = keepSequences(
-    after.flatMap((row, i) => (origins[i] < 0 ? [] : [row.stop_sequence ?? '']))
+  let sequences = after.flatMap((row, i) =>
+    origins[i] < 0 ? [] : [row.stop_sequence ?? '']
   );
   for (const at of was.keys()) {
     sequences = insertSequence(sequences, at, after[at].stop_sequence ?? '');

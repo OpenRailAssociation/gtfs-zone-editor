@@ -219,6 +219,13 @@ describe('stop_times revert', () => {
     expect(t.diff.summary()).toEqual({});
   });
 
+  it('keeps repeated numbers when one of their rows is reverted', async () => {
+    const t = await setUp('A@1@0 B@1@5 C@4', 'A@1@0 B@1@6 C@4');
+    t.revert([{ live: '1', reference: '1' }]);
+    expect(show(t.live)).toBe('A@1 B@1 C@4');
+    expect(t.diff.summary()).toEqual({});
+  });
+
   it('keeps any trip valid, and gives the reference back whole', async () => {
     const side = fc
       .array(

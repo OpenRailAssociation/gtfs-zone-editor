@@ -19,6 +19,7 @@ import type { EditorFeed } from '../feed/editor-feed';
 import { deleteOp, insertOp, updateOp } from '../feed/patch-build';
 import {
   needsTranslations,
+  stopTimeUpdateOps,
   tripRewriteOps,
   type TripRewrite,
 } from '../feed/stop-time-ops';
@@ -67,10 +68,11 @@ import {
   FlexRowShape,
   TimeValidationError,
   assertValidTime,
+  findStopTime,
   sequencesOf,
   withSequences,
+  type StopTimeAt,
 } from './timetable-database';
-import { keepSequences } from '../utils/stop-sequence';
 import {
   openInlineEditor,
   openInlineMenu,
@@ -224,6 +226,14 @@ function shortTime(time: string | null): string {
   return (time ?? '').replace(/^(\d+:\d{2}):00$/, '$1');
 }
 
+/** The stored stop_time behind a cell's span; undefined when it has none. */
+function storedStopTime(span: HTMLElement): StopTimeAt | undefined {
+  const { stopSequence, stopRow } = span.dataset;
+  return stopRow
+    ? { stop_sequence: stopSequence ?? '', row: Number(stopRow) }
+    : undefined;
+}
+
 /** Is this sub-row one end of a pickup/drop-off window? */
 function asWindowField(field: string | undefined): FlexWindowField | null {
   return field !== undefined && WINDOW_FIELDS.includes(field)
@@ -285,13 +295,13 @@ export class ScheduleController {
   private selectionHadFocus = false;
 
   // Where the selection has to land on the next render, when the edit moved the
-  // row it was on. Keyed on stop_sequence rather than strip position: an edit
-  // that reorders the trip changes which stop sits at a given position, so the
-  // position the user typed into would select somebody else's cell.
+  // row it was on. Keyed on the trip's own row rather than strip position: an
+  // edit that reorders the trip changes which stop sits at a given position, so
+  // the position the user typed into would select somebody else's cell.
   // One-shot: consumed by the first applyTimetableSelection after the edit.
   private pendingSelection: {
     tripId: string;
-    stopSequence: string;
+    row: number;
     field: string;
   } | null = null;
 
@@ -768,15 +778,9 @@ export class ScheduleController {
 
   /** Clear a selected cell's field, recording a patch like any other edit. */
   private clearTimeCell(span: HTMLElement): void {
-    const {
-      tripId,
-      stopId,
-      stopIndex,
-      field,
-      stopSequence,
-      pending,
-      disabled,
-    } = span.dataset;
+    const { tripId, stopId, stopIndex, field, pending, disabled } =
+      span.dataset;
+    const at = storedStopTime(span);
     // The pending row has no stop_time behind it, so there is nothing to clear.
     if (pending === 'true' || disabled === 'true' || !tripId || !field) {
       return;
@@ -784,9 +788,9 @@ export class ScheduleController {
 
     const windowField = asWindowField(field);
     if (windowField) {
-      // An unserved flex cell has no stop_sequence and so no record to clear.
-      if (stopSequence) {
-        void this.updateFlexWindow(tripId, stopSequence, windowField, '');
+      // An unserved flex cell has no record to clear.
+      if (at) {
+        void this.updateFlexWindow(tripId, at, windowField, '');
       }
       return;
     }
@@ -800,15 +804,15 @@ export class ScheduleController {
         stopId,
         field === 'arrival_time' ? 'arrival' : 'departure',
         '',
-        stopSequence,
+        at,
         false,
         stopIndex === undefined ? undefined : Number(stopIndex)
       );
       return;
     }
 
-    if (stopSequence) {
-      void this.updateStopTimeField(tripId, stopSequence, field, '');
+    if (at) {
+      void this.updateStopTimeField(tripId, at, field, '');
     }
   }
 
@@ -1215,16 +1219,9 @@ export class ScheduleController {
     span: HTMLElement,
     seed?: { value: string; caret: number | null }
   ): void {
-    const {
-      tripId,
-      stopId,
-      stopIndex,
-      field,
-      stopSequence,
-      pending,
-      flexKind,
-      flexId,
-    } = span.dataset;
+    const { tripId, stopId, stopIndex, field, pending, flexKind, flexId } =
+      span.dataset;
+    const at = storedStopTime(span);
     const windowField = asWindowField(field);
     // A flex cell carries no stop_id at all - only the window fields and the
     // ref - so stop_id is required for arrival/departure editing only.
@@ -1270,7 +1267,7 @@ export class ScheduleController {
               : undefined;
           return this.updateFlexWindow(
             tripId,
-            stopSequence,
+            at,
             windowField,
             value,
             pending === 'true',
@@ -1291,7 +1288,7 @@ export class ScheduleController {
           stopId as string,
           field === 'arrival_time' ? 'arrival' : 'departure',
           value,
-          stopSequence,
+          at,
           pending === 'true',
           stopIndex === undefined ? undefined : Number(stopIndex)
         );
@@ -1369,8 +1366,9 @@ export class ScheduleController {
     span: HTMLElement,
     seed?: { value: string; caret: number | null }
   ): void {
-    const { tripId, stopIndex, field, stopSequence, value } = span.dataset;
-    if (!tripId || !field || !stopSequence) {
+    const { tripId, stopIndex, field, value } = span.dataset;
+    const at = storedStopTime(span);
+    if (!tripId || !field || !at) {
       return;
     }
 
@@ -1394,7 +1392,7 @@ export class ScheduleController {
       title: field,
       arrowNavigation: isGridCell,
       onCommit: (newValue) =>
-        this.updateStopTimeField(tripId, stopSequence, field, newValue),
+        this.updateStopTimeField(tripId, at, field, newValue),
       // Only a grid cell has neighbours; arrowing out of a popover row's editor
       // has nowhere to land.
       onNavigate: isGridCell
@@ -1414,8 +1412,9 @@ export class ScheduleController {
    * which is forbidden under a window.
    */
   private openStopTimeEnumMenu(span: HTMLElement): void {
-    const { tripId, stopSequence, field, value, windowed } = span.dataset;
-    if (!tripId || !stopSequence || !field) {
+    const { tripId, field, value, windowed } = span.dataset;
+    const at = storedStopTime(span);
+    if (!tripId || !at || !field) {
       return;
     }
 
@@ -1437,7 +1436,7 @@ export class ScheduleController {
         ? enumOptions
         : [{ value: '', label: '-' }, ...enumOptions],
       onPick: (newValue) => {
-        void this.updateStopTimeField(tripId, stopSequence, field, newValue);
+        void this.updateStopTimeField(tripId, at, field, newValue);
       },
     });
   }
@@ -1651,7 +1650,7 @@ export class ScheduleController {
     const moved = pending
       ? view.querySelector<HTMLElement>(
           `.time-span[data-trip-id="${CSS.escape(pending.tripId)}"]` +
-            `[data-stop-sequence="${CSS.escape(pending.stopSequence)}"]` +
+            `[data-stop-row="${pending.row}"]` +
             `[data-field="${CSS.escape(pending.field)}"]`
         )
       : null;
@@ -1827,12 +1826,11 @@ export class ScheduleController {
     }
     this.editingCell = null;
 
-    // The edit that caused this render may have renumbered stop_sequence and
-    // moved this row's strip position out from under cell.stopIndex - the same
-    // reason applyTimetableSelection resolves `pendingSelection` by
-    // stop_sequence instead. Peek rather than consume: applyTimetableSelection
-    // runs next and needs the same pending entry to land the roving tabindex on
-    // this cell too.
+    // The edit that caused this render may have moved this row's strip position
+    // out from under cell.stopIndex - the same reason applyTimetableSelection
+    // resolves `pendingSelection` by the trip's row instead. Peek rather than
+    // consume: applyTimetableSelection runs next and needs the same pending
+    // entry to land the roving tabindex on this cell too.
     const pending = this.pendingSelection;
     const moved =
       pending && pending.tripId === cell.tripId && pending.field === cell.field
@@ -1840,7 +1838,7 @@ export class ScheduleController {
             .getElementById('schedule-view')
             ?.querySelector<HTMLElement>(
               `.time-span[data-trip-id="${CSS.escape(pending.tripId)}"]` +
-                `[data-stop-sequence="${CSS.escape(pending.stopSequence)}"]` +
+                `[data-stop-row="${pending.row}"]` +
                 `[data-field="${CSS.escape(pending.field)}"]`
             )
         : null;
@@ -2001,8 +1999,9 @@ export class ScheduleController {
    * not an edit, so it must not be what a plain click does.
    */
   private async openBookingRulePicker(badge: HTMLElement): Promise<void> {
-    const { tripId, stopSequence, field, value } = badge.dataset;
-    if (!tripId || !stopSequence || !field) {
+    const { tripId, field, value } = badge.dataset;
+    const at = storedStopTime(badge);
+    if (!tripId || !at || !field) {
       return;
     }
 
@@ -2052,7 +2051,7 @@ export class ScheduleController {
     });
 
     if (picked !== null && picked !== currentValue) {
-      await this.updateStopTimeField(tripId, stopSequence, field, picked);
+      await this.updateStopTimeField(tripId, at, field, picked);
     }
   }
 
@@ -2304,7 +2303,7 @@ export class ScheduleController {
    * @param stop_id - GTFS stop identifier
    * @param timeType - Which time field to update ('arrival' or 'departure')
    * @param newTime - New time value or empty string to clear
-   * @param stopSequence - stop_sequence of the edited row, when the cell knows it
+   * @param at - The edited row, when the cell has one
    * @param isPendingRow - The cell belongs to the not-yet-saved add-stop row
    * @param stopIndex - Supersequence position of the edited cell on the strip
    * @throws {Error} When validation fails or database update fails
@@ -2314,7 +2313,7 @@ export class ScheduleController {
     stop_id: string,
     timeType: 'arrival' | 'departure',
     newTime: string,
-    stopSequence?: string,
+    at?: StopTimeAt,
     isPendingRow = false,
     stopIndex?: number
   ): Promise<void> {
@@ -2330,12 +2329,12 @@ export class ScheduleController {
       }
 
       // The pending row has no stop_time yet, so there is nothing to couple
-      // against and nothing to find: it always inserts. A cell with no
-      // stop_sequence is in the same position.
+      // against and nothing to find: it always inserts. A cell with no stored
+      // row is in the same position.
       const existing =
-        isPendingRow || !stopSequence
+        isPendingRow || !at
           ? null
-          : await this.database.getStopTime(trip_id, stopSequence);
+          : await this.database.getStopTime(trip_id, at);
 
       // The typed field changes; an empty partner gets the same time. In the
       // compact view an arrival equal to the departure shows as one time, so a
@@ -2375,9 +2374,9 @@ export class ScheduleController {
       // Clearing the row's last time means the trip no longer serves this stop:
       // a row with no arrival, no departure and no window has nothing left to
       // show in the grid, so it is removed rather than left behind empty.
-      if (castedTime === null && stopSequence && !isPendingRow) {
-        if (await this.clearsWholeRow(trip_id, stopSequence, timeType)) {
-          await this.deleteStopTimeRow(trip_id, stopSequence, stop_id);
+      if (castedTime === null && at && !isPendingRow) {
+        if (await this.clearsWholeRow(trip_id, at, timeType)) {
+          await this.deleteStopTimeRow(trip_id, at, stop_id);
           return;
         }
       }
@@ -2387,7 +2386,7 @@ export class ScheduleController {
         stop_id,
         timeType,
         castedTime,
-        stopSequence,
+        at,
         isPendingRow,
         await this.stopTimeInsertIndex(trip_id, stopIndex),
         coupled
@@ -2434,12 +2433,12 @@ export class ScheduleController {
       }
 
       // An insert can shift the numbers after it, so the cell the user typed
-      // into may no longer answer to the stop_sequence it was rendered with.
+      // into may no longer be the trip's row it was rendered with.
       // Carry the selection to where the edited row actually landed.
       if (plan.resultRow) {
         this.pendingSelection = {
           tripId: trip_id,
-          stopSequence: String(plan.resultRow.stop_sequence),
+          row: plan.afterRows.indexOf(plan.resultRow),
           field: timeType === 'arrival' ? 'arrival_time' : 'departure_time',
         };
       }
@@ -2460,17 +2459,17 @@ export class ScheduleController {
   /**
    * Update one end of a stop_time's pickup/drop-off window.
    *
-   * A flex row is addressed by trip_id + stop_sequence, not stop_id: it has no
-   * stop_id at all when it references a location group or zone.
+   * A flex row is not addressed by stop_id: it has none at all when it
+   * references a location group or zone.
    *
-   * Three cells reach here with no stop_sequence, and each one creates a record
+   * Three cells reach here with no stored row, and each one creates a record
    * rather than updating one: the pending row from the "Add stop or zone"
    * picker (a ref no trip on the route uses yet), and any zone row cell on a
    * trip that does not serve that zone. Clearing a window end on a flex-ref row
    * deletes the record instead, since a flex row with no window is invalid.
    *
    * @param trip_id - GTFS trip identifier
-   * @param stopSequence - stop_sequence of the edited row, when a record exists
+   * @param at - The edited row, when a record exists
    * @param field - Which end of the window to write
    * @param newTime - New time value or empty string to clear
    * @param isPendingRow - The cell belongs to the not-yet-saved pending row
@@ -2479,7 +2478,7 @@ export class ScheduleController {
    */
   public async updateFlexWindow(
     trip_id: string,
-    stopSequence: string | undefined,
+    at: StopTimeAt | undefined,
     field: FlexWindowField,
     newTime: string,
     isPendingRow = false,
@@ -2491,7 +2490,7 @@ export class ScheduleController {
       return;
     }
 
-    if (!stopSequence) {
+    if (!at) {
       // Clearing a cell with no record behind it has nothing to do.
       if (!newTime.trim()) {
         return;
@@ -2506,17 +2505,16 @@ export class ScheduleController {
         return;
       }
       console.warn(
-        `[ScheduleController] flex window edit for ${trip_id} has no stop_sequence`
+        `[ScheduleController] flex window edit for ${trip_id} has no stored row`
       );
       return;
     }
 
-    const row = (await this.feed.read('stopTimesForTrip', trip_id)).find(
-      (st) => st.stop_sequence === stopSequence
-    );
+    const rows = await this.feed.read('stopTimesForTrip', trip_id);
+    const row = rows[findStopTime(rows, at)];
     if (!row) {
       console.warn(
-        `[ScheduleController] no stop_time for ${trip_id} at stop_sequence ${stopSequence}`
+        `[ScheduleController] no stop_time for ${trip_id} at stop_sequence ${at.stop_sequence}`
       );
       return;
     }
@@ -2536,7 +2534,7 @@ export class ScheduleController {
     // the row survives its window, so that is a plain field clear.
     const isFlexRefRow = !!(row.location_id || row.location_group_id);
     if (isClear && isFlexRefRow) {
-      await this.deleteStopTimeRow(trip_id, stopSequence, rowId);
+      await this.deleteStopTimeRow(trip_id, at, rowId);
       return;
     }
 
@@ -2576,7 +2574,11 @@ export class ScheduleController {
       const label = isClear
         ? `Clear ${field} for ${trip_id}/${rowId}`
         : `Set ${field} for ${trip_id}/${rowId} to ${casted}`;
-      await this.feed.apply([updateOp('stop_times', row, { [field]: casted })]);
+      await this.feed.apply(
+        stopTimeUpdateOps(rows, [
+          { before: row, after: { ...row, [field]: casted } },
+        ])
+      );
       console.log(`[ScheduleController] ${label}`);
     } catch (error) {
       console.error('Failed to update pickup/drop-off window:', error);
@@ -2586,8 +2588,7 @@ export class ScheduleController {
 
   /**
    * Write one non-time field of an existing stop_time, addressed the same way
-   * `updateFlexWindow` addresses it: trip_id + stop_sequence, since a flex row
-   * has no stop_id.
+   * `updateFlexWindow` addresses it, since a flex row has no stop_id.
    *
    * Takes any of the grid's editable fields. There is deliberately no insert
    * path: only a time edit may bring a stop_time into existence, so a cell with
@@ -2597,23 +2598,22 @@ export class ScheduleController {
    * applied, so the grid cannot produce a row the feed validator would reject.
    *
    * @param trip_id - GTFS trip identifier
-   * @param stopSequence - stop_sequence of the edited row
+   * @param at - The edited row
    * @param field - Which field to write
    * @param value - New value, or an empty string to clear
    */
   private async updateStopTimeField(
     trip_id: string,
-    stopSequence: string,
+    at: StopTimeAt,
     field: string,
     rawValue: string
   ): Promise<void> {
     const value = rawValue.trim();
-    const row = (await this.feed.read('stopTimesForTrip', trip_id)).find(
-      (st) => st.stop_sequence === stopSequence
-    );
+    const rows = await this.feed.read('stopTimesForTrip', trip_id);
+    const row = rows[findStopTime(rows, at)];
     if (!row) {
       console.warn(
-        `[ScheduleController] no stop_time for ${trip_id} at stop_sequence ${stopSequence}`
+        `[ScheduleController] no stop_time for ${trip_id} at stop_sequence ${at.stop_sequence}`
       );
       return;
     }
@@ -2635,7 +2635,11 @@ export class ScheduleController {
     }
 
     try {
-      await this.feed.apply([updateOp('stop_times', row, { [field]: value })]);
+      await this.feed.apply(
+        stopTimeUpdateOps(rows, [
+          { before: row, after: { ...row, [field]: value } },
+        ])
+      );
       console.log(
         `[ScheduleController] Set ${field} for ${trip_id}/${rowId} to ${value || '(empty)'}`
       );
@@ -2814,15 +2818,15 @@ export class ScheduleController {
    * removes it instead of writing it.
    *
    * @param trip_id - GTFS trip identifier
-   * @param stopSequence - stop_sequence of the row being cleared
+   * @param at - The row being cleared
    * @param timeType - Which time field is being cleared
    */
   private async clearsWholeRow(
     trip_id: string,
-    stopSequence: string,
+    at: StopTimeAt,
     timeType: 'arrival' | 'departure'
   ): Promise<boolean> {
-    const row = await this.database.getStopTime(trip_id, stopSequence);
+    const row = await this.database.getStopTime(trip_id, at);
     if (!row) {
       return false;
     }
@@ -2839,22 +2843,19 @@ export class ScheduleController {
    * Delete one stop_time; the trip's other rows keep their numbers.
    *
    * @param trip_id - GTFS trip identifier
-   * @param stopSequence - stop_sequence of the row to remove
+   * @param at - The row to remove
    * @param rowId - The row's ref id, for error reporting
    */
   private async deleteStopTimeRow(
     trip_id: string,
-    stopSequence: string,
+    at: StopTimeAt,
     rowId: string
   ): Promise<void> {
     try {
-      const plan = await this.database.planStopTimeDelete(
-        trip_id,
-        stopSequence
-      );
+      const plan = await this.database.planStopTimeDelete(trip_id, at);
       if (!plan) {
         console.warn(
-          `[ScheduleController] no stop_time for ${trip_id} at stop_sequence ${stopSequence} to delete`
+          `[ScheduleController] no stop_time for ${trip_id} at stop_sequence ${at.stop_sequence} to delete`
         );
         return;
       }
@@ -3118,9 +3119,7 @@ export class ScheduleController {
     trip_id: string,
     stopIndex: number
   ): Promise<number> {
-    const rows = (await this.feed.read('stopTimesForTrip', trip_id)).sort(
-      (a, b) => Number(a.stop_sequence) - Number(b.stop_sequence)
-    );
+    const rows = await this.feed.read('stopTimesForTrip', trip_id);
     const sequence = data.sequence;
     if (!sequence) {
       return rows.length;
@@ -4083,10 +4082,15 @@ export class ScheduleController {
 
       const stopTimes = await this.feed.where('stop_times', [
         { col: 'trip_id', in: data.trips.map((trip) => trip.trip_id) },
-        { col: 'stop_id', eq: oldStopId },
       ]);
-      const ops = stopTimes.map((record) =>
-        updateOp('stop_times', record, { stop_id: newStopId })
+      const ops = stopTimeUpdateOps(
+        stopTimes,
+        stopTimes
+          .filter((row) => row.stop_id === oldStopId)
+          .map((row) => ({
+            before: row,
+            after: { ...row, stop_id: newStopId },
+          }))
       );
 
       if (ops.length === 0) {
@@ -4330,15 +4334,9 @@ export class ScheduleController {
       'stopTimesForTrip',
       trip_id
     )) as unknown as StopTimes[];
-    sourceRows.sort(
-      (a, b) => Number(a.stop_sequence) - Number(b.stop_sequence)
-    );
     let rows = sourceRows.map((st) => shiftRowTimes(st, offsetSeconds));
     if (flip && rows.length > 1) {
-      rows = withSequences(
-        mirrorTripTimes(rows),
-        keepSequences(sequencesOf(sourceRows))
-      );
+      rows = withSequences(mirrorTripTimes(rows), sequencesOf(sourceRows));
     }
     const newRows = rows.map((st) => ({ ...st, trip_id: newId }));
 
