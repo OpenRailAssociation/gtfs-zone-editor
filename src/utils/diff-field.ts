@@ -66,7 +66,8 @@ export interface RevertTarget {
   table: string;
   /** The diff entry's key. */
   key: string;
-  field: string;
+  /** Several when they were changed as one. */
+  field: string | readonly string[];
   /** Replaces the button's own title (a renamed id's "Rename back to"). */
   title?: string;
 }
@@ -108,24 +109,25 @@ export function revertFields(table: string, field: string): string[] {
 }
 
 /**
- * A button taking `field` of the diff entry `key` back to its reference
- * value, through the delegated handler in `modules/diff-revert-ui`. `title`
+ * A button taking `field`, one or several, of the diff entry `key` back to
+ * the reference, through the delegated handler in `modules/diff-revert-ui`. `title`
  * replaces the field's own. Empty while diff mode is off.
  */
 export function diffRevertButton(
   table: string,
   key: string,
-  field: string,
+  field: string | readonly string[],
   title?: string
 ): string {
   if (!pageDiffOn()) {
     return '';
   }
-  const fields = revertFields(table, field);
+  const fields =
+    typeof field === 'string' ? revertFields(table, field) : [...field];
   title ??=
     fields.length > 1 && fields.includes('stop_lat')
       ? t('diff.revertLocation')
-      : t('diff.revertField', { field });
+      : t('diff.revertField', { field: fields.join(', ') });
   return `<button type="button" class="btn btn-ghost btn-xs btn-square ml-1 size-5 min-h-0 align-middle" data-diff-revert data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}" data-fields="${escapeHtml(fields.join(','))}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${renderNavIcon('undo', { sizeClass: 'size-3' })}</button>`;
 }
 
