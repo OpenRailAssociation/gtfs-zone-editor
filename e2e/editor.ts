@@ -13,7 +13,7 @@ import {
 
 const MAP_PATH = 'gtfsEditor.mapController.map';
 
-const HELP_PAGES = [
+export const HELP_PAGES = [
   'welcome',
   'getting-started',
   'shapes',

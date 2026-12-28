@@ -308,11 +308,7 @@ export class DiffLayers {
   private draw(): void {
     // The icons and badges look as the station's own do, and those come back
     // some time after a basemap swap; the next idle draws again.
-    if (
-      !this.geometry ||
-      !this.map.isStyleLoaded() ||
-      !this.map.getLayer(STATION_STACKS_LAYER)
-    ) {
+    if (!this.geometry || !this.map.getLayer(STATION_STACKS_LAYER)) {
       return;
     }
     if (!this.map.getLayer(VEIL_LAYER)) {

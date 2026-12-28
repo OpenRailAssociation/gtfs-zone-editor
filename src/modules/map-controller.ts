@@ -32,7 +32,6 @@ import { agencyRouteFilter, normalizeAgencyId } from '../utils/agency-helpers';
 import {
   BasemapControl,
   initialMapStyle,
-  onBasemapChanged,
 } from 'gtfs-zone-web-common/map/basemap-control';
 import { AutoZoom } from 'gtfs-zone-web-common/map/auto-zoom';
 import {
@@ -136,7 +135,10 @@ export class MapController {
   // State
   private isInitialized = false;
   private resizeTimeout: NodeJS.Timeout | null = null;
-  private basemapChangeHandlerSet = false;
+  /** Whether the map has a style that layers can be added to. */
+  private styleReady = false;
+  /** Bumped when a style starts to load and when it is in. */
+  private styleSeq = 0;
   private focusedObject: FocusedObject = { type: 'none' };
   /** The shape page's line, kept to redraw it after a basemap switch. */
   private focusedShape: {
@@ -385,6 +387,7 @@ export class MapController {
       zoom: 10,
       maxZoom: MAP_MAX_ZOOM,
     });
+    this.followStyle(this.map);
   }
 
   /**
@@ -420,12 +423,6 @@ export class MapController {
     this.interactionHandler.setGetExpandedStationId(() =>
       this.getExpandedStationId()
     );
-
-    // Setup basemap change handler to re-add layers
-    this.setupBasemapChangeHandler();
-
-    // Start RouteRenderer initialization in the background, don't block UI setup.
-    // ensureInitialized() is called lazily from renderRoutes/updateMap when needed.
   }
 
   /**
@@ -458,49 +455,28 @@ export class MapController {
   }
 
   /**
-   * Setup basemap change handler to re-add GTFS layers
+   * Draw the open feed on every style that loads, since a new style drops all
+   * that was on the one before. `style.load` and not `isStyleLoaded()`, which
+   * is also false while the sources of a usable style load.
    */
-  private setupBasemapChangeHandler(): void {
-    if (!this.map || this.basemapChangeHandlerSet) {
-      return;
-    }
-
-    this.basemapChangeHandlerSet = true;
-
-    onBasemapChanged(this.map, async () => {
-      console.log('Re-adding GTFS layers after basemap change...');
-      this.placeMarker?.redraw();
-      this.stopMove?.refreshColors();
-
-      // Check if we have GTFS data loaded
-      if (!this.feed?.isOpen) {
-        console.log('[MapController] no feed open, skipping layer re-add');
-        return;
-      }
-
-      // Re-render routes and stops after basemap change
-      if (this.routeRenderer && this.layerManager) {
-        try {
-          // Wait for style to load
-          await this.routeRenderer.ensureInitialized();
-
-          // Clear existing layers first
-          this.layerManager.clearAllLayers();
-          this.routeRenderer.clearRoutes();
-
-          // Re-render routes
-          await this.routeRenderer.renderRoutes();
-
-          this.layerManager.addStopsLayer();
-
-          this.layerManager.updateZonesLayer();
-
-          this.restoreFocus();
-          console.log('GTFS layers re-added after basemap change');
-        } catch (error) {
-          console.error('Failed to re-add GTFS layers:', error);
-        }
-      }
+  private followStyle(map: MapLibreMap): void {
+    map.on('styledataloading', () => {
+      this.styleReady = false;
+      this.styleSeq++;
+    });
+    map.on('style.load', () => {
+      this.styleReady = true;
+      this.styleSeq++;
+      console.log('[MapController] style loaded, drawing the open feed');
+      // Fires inside `setStyle` for a style that needs no fetch, before
+      // BasemapControl knows the basemap that the colours are chosen for.
+      queueMicrotask(() => {
+        this.placeMarker?.redraw();
+        this.stopMove?.refreshColors();
+        this.startMapUpdate(false).catch((err: unknown) =>
+          console.error('[MapController] draw on a new style failed:', err)
+        );
+      });
     });
   }
 
@@ -554,11 +530,13 @@ export class MapController {
    * Draw a newly loaded feed: drop the focus and frame the whole feed.
    */
   public updateMap(): Promise<void> {
+    this.stopMove?.end();
     return this.startMapUpdate(true);
   }
 
   /** Draw the same feed again, with the focus and the camera left alone. */
   public redrawMap(): Promise<void> {
+    this.stopMove?.end();
     return this.startMapUpdate(false);
   }
 
@@ -570,7 +548,6 @@ export class MapController {
    * starting a competing render, which frames the feed if either asked to.
    */
   private async startMapUpdate(frame: boolean): Promise<void> {
-    this.stopMove?.end();
     const gen = this.feed?.feedGeneration ?? 0;
     const running = this.mapUpdateInFlight;
     if (running?.gen === gen) {
@@ -643,24 +620,23 @@ export class MapController {
       this.layerManager?.clearHighlights();
     }
 
-    // Ensure RouteRenderer is initialized (this waits for map style to load)
-    await this.routeRenderer!.ensureInitialized();
-    if (this.feedSuperseded(gen, 'ensureInitialized')) {
-      return;
-    }
+    // Again when the style changed under the draw, which took its layers.
+    let style: number;
+    do {
+      while (!this.styleReady) {
+        console.log('[MapController] map update waits for the style');
+        await this.map!.once('style.load');
+      }
+      if (this.feedSuperseded(gen, 'style load')) {
+        return;
+      }
+      style = this.styleSeq;
+      await this.drawRoutes();
+      if (this.feedSuperseded(gen, 'renderRoutes')) {
+        return;
+      }
+    } while (style !== this.styleSeq);
 
-    // Reset any spotlight dimming left over from a selection in the old feed
-    this.routeRenderer!.clearHighlight();
-
-    // Clear existing layers
-    this.layerManager!.clearAllLayers();
-    this.routeRenderer!.clearRoutes();
-
-    // Wait for route rendering to complete
-    await this.routeRenderer!.renderRoutes();
-    if (this.feedSuperseded(gen, 'renderRoutes')) {
-      return;
-    }
     // Invalidate cached coord resolver so it rebuilds with the current feed's stops
     this.layerManager!.invalidateCoordResolver();
 
@@ -679,6 +655,16 @@ export class MapController {
     }
 
     console.log('Map update completed');
+  }
+
+  /** Empty the map and draw the open feed's routes. */
+  private async drawRoutes(): Promise<void> {
+    this.routeRenderer!.addLayers();
+    // Reset any spotlight dimming left over from a selection in the old feed
+    this.routeRenderer!.clearHighlight();
+    this.layerManager!.clearAllLayers();
+    this.routeRenderer!.clearRoutes();
+    await this.routeRenderer!.renderRoutes();
   }
 
   /**
@@ -986,8 +972,7 @@ export class MapController {
     const basemap = this.basemapControl?.getCurrentBasemap() ?? '';
     if (getBasemapStyle(basemap)?.darkStyle) {
       // The basemap follows the theme, so its swap adds every layer again in
-      // the new colours. BasemapControl takes the next style event for the
-      // new style, and painting the old one would fire it too early.
+      // the new colours.
       return;
     }
     this.layerManager?.refreshAccentColor();

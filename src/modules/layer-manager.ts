@@ -192,7 +192,6 @@ export class LayerManager {
 
     this.stationInternals.remove();
     this.stops.remove();
-    this.stops.clearImages();
     const sourcesToRemove = [
       STOPS_SOURCE,
       TRANSFER_SOURCE,
@@ -221,6 +220,9 @@ export class LayerManager {
    * focus highlight) has to survive a string id like "zone-north".
    */
   public updateZonesLayer(): void {
+    if (!this.isDrawn()) {
+      return;
+    }
     const features: GeoJSON.Feature[] = (
       this.feed.isOpen ? listZones(this.feed) : []
     ).map((feature) => ({
@@ -459,8 +461,19 @@ export class LayerManager {
     }
   }
 
+  /**
+   * Whether the feed is on the map: `addStopsLayer` starts that, and what else
+   * the feed or the focus shows is added after it. Until then an update has
+   * nothing to change, and the draw to come reads the feed and the focus as
+   * they are.
+   */
+  private isDrawn(): boolean {
+    return !!this.map.getSource(STOPS_SOURCE);
+  }
+
   /** Add the stops' source and layers, on top of what is on the map. */
   public addStopsLayer(): void {
+    this.stops.clearImages();
     // Vector tiles cut in the feed worker (see MapTiles.buildStops), empty
     // until the re-index below lands. promoteId tells MapLibre to use the
     // stop_id property as the feature id for feature-state lookups, keeping
@@ -539,6 +552,9 @@ export class LayerManager {
     transfers: readonly FeedRow[]
   ): void {
     this.clearTransferEdges();
+    if (!this.isDrawn()) {
+      return;
+    }
 
     const stops = this.rows('stops');
     const pathways = this.rows('pathways');
@@ -767,6 +783,9 @@ export class LayerManager {
     color: string | null
   ): void {
     this.clearShapeLine();
+    if (!this.isDrawn()) {
+      return;
+    }
     const lineColor = color ?? this.accent();
     if (coordinates.length < 2) {
       console.warn(
@@ -967,7 +986,7 @@ export class LayerManager {
    * tiles. Runs in the background; a newer call supersedes an older one.
    */
   public updateStopsData(): void {
-    if (!this.map.getSource(STOPS_SOURCE) || !this.feed.isOpen) {
+    if (!this.isDrawn() || !this.feed.isOpen) {
       return;
     }
     this.stops.setStopCount(this.rows('stops').length);
@@ -1010,6 +1029,9 @@ export class LayerManager {
    * after the stop layers are (re-)added.
    */
   public refreshStationInternals(): void {
+    if (!this.isDrawn()) {
+      return;
+    }
     const stops = this.rows('stops') as readonly Stops[];
     const pathways = this.rows('pathways') as readonly Pathways[];
     this.stationInternals.setData(
@@ -1043,12 +1065,7 @@ export class LayerManager {
     this.stationInternals.setExpandedStation(station_id);
   }
 
-  /**
-   * The beforeId that puts a layer under the stops. A basemap switch or a feed
-   * load removes the stop layers and re-adds them after an await, and a station
-   * focused in between gets here first: the layer then goes on top for now,
-   * and the stops added after it still land above.
-   */
+  /** The beforeId that puts a layer under the stops. */
   private belowStops(): string | undefined {
     const { bottomLayer } = this.stops;
     return this.map.getLayer(bottomLayer) ? bottomLayer : undefined;
