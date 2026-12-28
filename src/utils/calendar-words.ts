@@ -180,6 +180,16 @@ export function dayTypeDates(type: DayType): string {
   }
 }
 
+/**
+ * When one service runs, from its own day type (`ownTypeOf`): "Monday to
+ * Friday, 60 dates, Jan 4 - Mar 31, 2027".
+ */
+export function ownDaysWords(type: DayType): string {
+  return [dayTypeName(type.name), type.regular ? dayTypeDates(type) : '']
+    .filter(Boolean)
+    .join(', ');
+}
+
 export function comparisonOn(
   type: DayType,
   day: EpochDay

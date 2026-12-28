@@ -24,7 +24,8 @@ import { t, tHtml } from '../i18n/messages';
 import {
   bySize,
   diffMark,
-  gridStep,
+  dayAfterKey,
+  focusCell,
   monthEnd,
   monthStart,
   monthsBetween,
@@ -47,10 +48,12 @@ import {
   listWords,
   monthWords,
   NAME_CLASS,
+  ownDaysWords,
   patternWords,
   rangeWords,
   weekdayOfDayWord,
 } from '../utils/calendar-words';
+import { renderMonthNav, renderYears } from '../utils/calendar-nav';
 import { diffDot } from '../utils/diff-field';
 import { referenceDisplayLabel } from '../utils/diff-mode';
 import { gtfsDateOfDay } from '../utils/gtfs-date';
@@ -92,8 +95,6 @@ type Highlight = { by: 'type' | 'service'; id: string };
 const NAMED_ROUTES = 8;
 /** Dates of a type listed before they are left to its highlight. */
 const LISTED_DATES = 12;
-/** Years offered as buttons; more become a select. */
-const YEAR_BUTTONS = 8;
 /** From this width the year's day detail has a column of its own. */
 const SIDE_COLUMN = '(min-width: 1024px)';
 
@@ -481,15 +482,10 @@ export class ServiceCalendarView {
       return;
     }
     const day = Number(target.dataset.day);
-    const step = gridStep(event.key, day);
-    if (step !== null) {
+    const next = dayAfterKey(event.key, day);
+    if (next !== null) {
       event.preventDefault();
-      this.focusDay(day + step);
-    } else if (event.key === 'PageUp' || event.key === 'PageDown') {
-      event.preventDefault();
-      const by = event.key === 'PageUp' ? -1 : 1;
-      const month = monthStart(day, by);
-      this.focusDay(Math.min(month + (day - monthStart(day)), monthEnd(month)));
+      this.focusDay(next);
     }
   }
 
@@ -499,18 +495,10 @@ export class ServiceCalendarView {
     if (day < first || day > last) {
       return;
     }
-    if (!this.root?.querySelector(`[data-day="${day}"]`)) {
+    if (this.root && !focusCell(this.root, day)) {
       this.month = monthStart(day);
       this.redraw();
-    }
-    const old = this.root?.querySelector<HTMLElement>(
-      '[data-day][tabindex="0"]'
-    );
-    const cell = this.root?.querySelector<HTMLElement>(`[data-day="${day}"]`);
-    if (cell) {
-      old?.setAttribute('tabindex', '-1');
-      cell.setAttribute('tabindex', '0');
-      cell.focus();
+      focusCell(this.root, day);
     }
   }
 
@@ -705,41 +693,18 @@ export class ServiceCalendarView {
   }
 
   private renderMonthNav(): string {
-    const { first, last } = this.bounds();
-    const today = monthStart(todayDay());
-    const step = (by: -1 | 1, label: string, off: boolean) =>
-      `<button type="button" class="btn btn-sm btn-square btn-ghost" data-cal="step" data-value="${by}" data-focus="step${by}" aria-label="${escapeHtml(label)}"${off ? ' disabled' : ''}>${by === -1 ? '&#8249;' : '&#8250;'}</button>`;
-    return `<div class="flex flex-wrap items-center gap-1">
-      ${step(-1, t('cal.previousMonth'), this.month <= first)}
-      <span class="w-36 text-center text-sm font-semibold" aria-live="polite"><span class="${NAME_CLASS}">${escapeHtml(monthWords(this.month))}</span></span>
-      ${step(1, t('cal.nextMonth'), monthEnd(this.month) >= last)}
-      <button type="button" class="btn btn-xs btn-ghost" data-cal="today" data-focus="today"${this.month === today ? ' disabled' : ''}>${escapeHtml(t('cal.today'))}</button>
-      ${monthsBetween(first, last).length > 12 ? this.renderYearSelect(yearOf(first), yearOf(last), yearOf(this.month)) : ''}
-    </div>`;
-  }
-
-  private renderYearSelect(first: number, last: number, year: number): string {
-    const options = Array.from({ length: last - first + 1 }, (_, i) => {
-      const y = first + i;
-      return `<option${y === year ? ' selected' : ''}>${y}</option>`;
-    });
-    return `<select class="select select-xs w-20" data-cal="years" data-focus="years" aria-label="${escapeHtml(t('cal.year'))}">${options.join('')}</select>`;
+    const bounds = this.bounds();
+    return renderMonthNav(
+      this.month,
+      bounds,
+      monthsBetween(bounds.first, bounds.last).length > 12
+    );
   }
 
   /** The year picker of a feed longer than a year. */
   private renderYears(): string {
     const { first, last } = this.need().span!;
-    const from = yearOf(first);
-    const to = yearOf(last);
-    const shown = this.shownYear();
-    if (to - from >= YEAR_BUTTONS) {
-      return this.renderYearSelect(from, to, shown);
-    }
-    const buttons = Array.from({ length: to - from + 1 }, (_, i) => {
-      const year = from + i;
-      return `<button type="button" class="btn btn-sm${year === shown ? ' btn-primary' : ''}" data-cal="year" data-value="${year}" data-focus="year-${year}" aria-pressed="${year === shown}">${year}</button>`;
-    });
-    return `<div class="flex flex-wrap gap-1" role="group" aria-label="${escapeHtml(t('cal.year'))}">${buttons.join('')}</div>`;
+    return renderYears(yearOf(first), yearOf(last), this.shownYear());
   }
 
   // ===== The grids =====
@@ -1405,15 +1370,11 @@ export class ServiceCalendarView {
 
   // ===== Services =====
 
-  /** When a service runs: "Monday to Friday, 60 dates, Jan 4 - Mar 31". */
   private serviceDaysText(calendar: ServiceCalendar, id: string): string {
     const type = ownTypeOf(calendar, id);
-    if (!type) {
-      return t(calendar.services.has(id) ? 'cal.neverRuns' : 'cal.notDefined');
-    }
-    return [dayTypeName(type.name), type.regular ? dayTypeDates(type) : '']
-      .filter(Boolean)
-      .join(', ');
+    return type
+      ? ownDaysWords(type)
+      : t(calendar.services.has(id) ? 'cal.neverRuns' : 'cal.notDefined');
   }
 
   private routesText(id: string): string {

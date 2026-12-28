@@ -54,8 +54,20 @@ function weekStart(day: EpochDay): EpochDay {
   return day - ((weekdayOf(day) + 1 - CONFIG.WEEK_START + 7) % 7);
 }
 
-/** What fills a day: a pattern's colour, a one-off, nothing, or no feed. */
-export type CellTone = 'pattern' | 'special' | 'none' | 'outside';
+/**
+ * What fills a day. Of a feed: a pattern's colour, a one-off, nothing, or no
+ * feed. Of one service: it runs, an exception adds or removes the day, or the
+ * day is before its start or after its end.
+ */
+export type CellTone =
+  | 'pattern'
+  | 'special'
+  | 'none'
+  | 'outside'
+  | 'runs'
+  | 'added'
+  | 'removed'
+  | 'beyond';
 
 const TONE_CLASS: Record<CellTone, string> = {
   pattern:
@@ -64,6 +76,13 @@ const TONE_CLASS: Record<CellTone, string> = {
     'border-dashed border-base-content/65 bg-[repeating-linear-gradient(135deg,color-mix(in_oklab,var(--color-base-content)_9%,transparent)_0_3px,transparent_3px_9px)]',
   none: 'border-base-content/15 bg-base-200/50',
   outside: 'border-base-content/10',
+  runs: 'border-[color-mix(in_oklab,var(--color-primary)_45%,var(--color-base-100))] bg-[color-mix(in_oklab,var(--color-primary)_20%,var(--color-base-100))]',
+  added:
+    'border-2 border-success bg-[color-mix(in_oklab,var(--color-success)_22%,var(--color-base-100))]',
+  removed:
+    'border-2 border-dashed border-error bg-[color-mix(in_oklab,var(--color-error)_14%,var(--color-base-100))]',
+  beyond:
+    'border-base-content/15 bg-[repeating-linear-gradient(90deg,color-mix(in_oklab,var(--color-base-content)_7%,transparent)_0_1px,transparent_1px_6px)]',
 };
 
 export interface DayCell {
@@ -75,6 +94,8 @@ export interface DayCell {
   /** The whole cell in words, after its date. Plain text. */
   label: string;
   selected?: boolean;
+  /** Of a day that is a switch: on or off. Left out, `selected` is said. */
+  pressed?: boolean;
   /** Part of what is highlighted, or dimmed next to it; null for neither. */
   highlight?: boolean | null;
 }
@@ -82,6 +103,8 @@ export interface DayCell {
 export interface MonthOptions {
   /** `small` is one of many months on screen, without neighbouring days. */
   size: 'normal' | 'small';
+  /** False leaves the neighbouring months' days out of a normal month too. */
+  neighbours?: boolean;
   today: EpochDay;
   /** The one day Tab lands on; the arrow keys reach the others. */
   tabStop: EpochDay | null;
@@ -105,7 +128,7 @@ function renderCell(
   options: MonthOptions
 ): string {
   const { size, today, tabStop, cell } = options;
-  const { tone, color, body, label, selected, highlight } = cell(day);
+  const { tone, color, body, label, selected, pressed, highlight } = cell(day);
   const inMonth = monthStart(day) === month;
   const isToday = day === today;
   const classes = [
@@ -127,7 +150,7 @@ function renderCell(
   const number = Number(gtfsDateOfDay(day).slice(6));
   return `<button type="button" ${own} class="${classes.join(' ')}"${
     color ? ` style="--k:${color}"` : ''
-  } aria-pressed="${selected === true}"${isToday ? ' aria-current="date"' : ''} aria-label="${escapeHtml(label)}"><span class="${
+  } aria-pressed="${pressed ?? selected === true}"${isToday ? ' aria-current="date"' : ''} aria-label="${escapeHtml(label)}"><span class="${
     isToday
       ? 'w-fit rounded-full bg-primary px-1.5 text-primary-content'
       : 'opacity-80'
@@ -148,7 +171,7 @@ export function renderMonth(month: EpochDay, options: MonthOptions): string {
   for (let start = weekStart(month); start <= last; start += 7) {
     for (let day = start; day < start + 7; day++) {
       weeks +=
-        small && (day < month || day > last)
+        (small || options.neighbours === false) && (day < month || day > last)
           ? '<span></span>'
           : renderCell(day, month, options);
     }
@@ -204,6 +227,33 @@ export function gridStep(key: string, day: EpochDay): number | null {
     default:
       return null;
   }
+}
+
+/**
+ * The day a key moves to: `gridStep`, or the same date a month away with Page
+ * Up and Page Down. Null for other keys.
+ */
+export function dayAfterKey(key: string, day: EpochDay): EpochDay | null {
+  if (key === 'PageUp' || key === 'PageDown') {
+    const month = monthStart(day, key === 'PageUp' ? -1 : 1);
+    return Math.min(month + (day - monthStart(day)), monthEnd(month));
+  }
+  const step = gridStep(key, day);
+  return step === null ? null : day + step;
+}
+
+/** Focus `day` under `root` and let Tab land on it; false if it is not drawn. */
+export function focusCell(root: HTMLElement, day: EpochDay): boolean {
+  const cell = root.querySelector<HTMLElement>(`[data-day="${day}"]`);
+  if (!cell) {
+    return false;
+  }
+  root
+    .querySelector('[data-day][tabindex="0"]')
+    ?.setAttribute('tabindex', '-1');
+  cell.setAttribute('tabindex', '0');
+  cell.focus();
+  return true;
 }
 
 /** The look of a cell without its text, for lists and keys. */
