@@ -12,6 +12,7 @@
  */
 
 import { formatDate } from 'gtfs-zone-web-common/i18n/fmt';
+import { isoDate, type EpochDay } from 'gtfs-zone-web-common/gtfs/service-rule';
 
 // Dates are calendar days pinned to UTC midnight, so they are read in UTC.
 const DAY_MONTH: Intl.DateTimeFormatOptions = {
@@ -163,4 +164,14 @@ export function fromInputValue(value: string): string {
   return String(value ?? '')
     .trim()
     .replace(/-/g, '');
+}
+
+/**
+ * GTFS date of an epoch day (days since 1970-01-01).
+ *
+ * @example
+ * gtfsDateOfDay(20454) -> '20260101'
+ */
+export function gtfsDateOfDay(day: EpochDay): string {
+  return fromInputValue(isoDate(day));
 }

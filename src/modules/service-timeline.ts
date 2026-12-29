@@ -2,8 +2,8 @@
  * Shared services timeline: one row per service, one column per week, shaded
  * where the service runs, with exception ticks on individual days.
  *
- * Extracted from `calendar-modal.ts` so the home, route and stop pages can
- * render the same view. The modal remains a caller like any other.
+ * Drawn on the route and stop pages.
+ * The feed's services by date are `service-calendar-view.ts`.
  */
 
 import type { EditorFeed } from '../feed/editor-feed';
@@ -25,15 +25,9 @@ import { formatDate, weekdayName } from 'gtfs-zone-web-common/i18n/fmt';
 import type { DiffEntity, DiffKind } from '../feed/feed-diff';
 import { diffRowKey, matchDiffKeys } from '../utils/diff-table';
 import { diffDot } from '../utils/diff-field';
-import {
-  diffEntries,
-  entityDiff,
-  loadDiff,
-  pageDiffOn,
-  removedEntities,
-} from './page-diff';
+import { diffEntries, entityDiff, loadDiff, pageDiffOn } from './page-diff';
 
-export interface ServiceData {
+interface ServiceData {
   calendar: Record<string, unknown> | null;
   exceptions: Record<string, unknown>[];
   color: string;
@@ -42,11 +36,7 @@ export interface ServiceData {
   diff?: ServiceDiff;
 }
 
-/**
- * How a service differs from the reference (ADR 0001). A removed service is
- * in the reference only: its `ServiceData` holds the reference rows and it
- * draws as a read-only ghost row.
- */
+/** How a service of the live feed differs from the reference (ADR 0001). */
 export interface ServiceDiff {
   kind: DiffKind;
   formatting: boolean;
@@ -62,16 +52,12 @@ export type ServiceDataMap = Map<string, ServiceData>;
 /** Per-row button that opens the service itself rather than the timetable. */
 const SERVICE_EDIT_BTN = 'timeline-service-edit-btn';
 
-export interface ServiceTimelineOptions {
+interface ServiceTimelineOptions {
   /** Fixed route context: every row carries it, so a click can land on a
    * specific timetable rather than the service page. */
   route_id?: string;
   /** service_id -> trip count. When present, rows gain a trip count column. */
   tripCounts?: Map<string, number>;
-  /** Week axis to draw, instead of the span of `data` (see `timelineSpan`). */
-  span?: TimelineSpan;
-  /** Rows in the map's own order rather than `sortServiceEntries`. */
-  keepOrder?: boolean;
   /** The table is the page's `.scroll-rows` region, with a pinned header. */
   scrollRows?: boolean;
   /** Months and weeks share the width left over by the other columns. */
@@ -82,7 +68,7 @@ export interface ServiceTimelineOptions {
 }
 
 /** First and last day on a timeline's week axis, as epoch ms. */
-export interface TimelineSpan {
+interface TimelineSpan {
   minTs: number;
   maxTs: number;
 }
@@ -116,10 +102,6 @@ function parseGTFSDate(s: string): Date {
   return parseGtfsDate(s) ?? new Date(NaN);
 }
 
-function getDayOfWeek(gtfsDate: string): number {
-  return parseGTFSDate(gtfsDate).getUTCDay();
-}
-
 const WEEKDAY_KEYS = [
   'sunday',
   'monday',
@@ -134,7 +116,7 @@ const WEEKDAY_KEYS = [
  * A calendar row runs on some day: a weekday is set and the range is not
  * inverted. A row that never runs contributes no dates to bounds or spans.
  */
-export function calendarRuns(
+function calendarRuns(
   calendar: Record<string, unknown> | null
 ): calendar is Record<string, unknown> {
   return (
@@ -144,39 +126,11 @@ export function calendarRuns(
   );
 }
 
-export function isServiceActive(
-  calendar: Record<string, unknown> | null,
-  exceptions: Record<string, unknown>[],
-  gtfsDate: string
-): boolean {
-  for (const ex of exceptions) {
-    if (String(ex.date) === gtfsDate) {
-      if (Number(ex.exception_type) === 2) {
-        return false;
-      }
-      if (Number(ex.exception_type) === 1) {
-        return true;
-      }
-    }
-  }
-  if (!calendar) {
-    return false;
-  }
-  if (String(calendar.start_date) > gtfsDate) {
-    return false;
-  }
-  if (String(calendar.end_date) < gtfsDate) {
-    return false;
-  }
-  const dow = getDayOfWeek(gtfsDate);
-  return Number(calendar[WEEKDAY_KEYS[dow]]) === 1;
-}
-
 const GTFS_DATE = /^\d{8}$/;
 
 /**
  * Every day a service runs on: its calendar's weekdays within its range, plus
- * added exceptions, minus removed ones (as `isServiceActive` reads them).
+ * added exceptions, minus removed ones. The first exception of a date wins.
  */
 export function serviceRunDays(
   calendar: Record<string, unknown> | null,
@@ -194,7 +148,6 @@ export function serviceRunDays(
       }
     }
   }
-  // The first exception of a date wins, as in isServiceActive.
   const seen = new Set<string>();
   for (const ex of exceptions) {
     const date = String(ex.date);
@@ -212,7 +165,7 @@ export function serviceRunDays(
 }
 
 /** Days `live` runs on that `reference` does not, and the other way round. */
-export function serviceDayChanges(
+function serviceDayChanges(
   reference: Pick<ServiceData, 'calendar' | 'exceptions'>,
   live: Pick<ServiceData, 'calendar' | 'exceptions'>
 ): { runs: string[]; stopped: string[] } {
@@ -269,9 +222,8 @@ export async function loadServiceDiffs(
       list.push(key);
     }
   }
-  // A removed service's diff is its own, set by loadRemovedServices.
-  const ids = (only ? [...new Set(only)] : [...data.keys()]).filter(
-    (sid) => data.has(sid) && data.get(sid)?.diff?.kind !== 'removed'
+  const ids = (only ? [...new Set(only)] : [...data.keys()]).filter((sid) =>
+    data.has(sid)
   );
   await Promise.all([
     loadDiff(
@@ -346,176 +298,6 @@ export async function loadServiceDiffs(
 }
 
 /**
- * The services the reference has and live does not, grouped from the
- * reference rows of removed calendar and calendar_dates entries. A service
- * `isLive` knows, or one renamed in live (`renamedFrom`), is left out: its
- * removed rows are lost days of a live service, which its own row marks.
- */
-export function removedServiceRows(
-  calendarRows: Record<string, unknown>[],
-  dateRows: Record<string, unknown>[],
-  isLive: (sid: string) => boolean,
-  renamedFrom: ReadonlySet<string>
-): Map<string, Pick<ServiceData, 'calendar' | 'exceptions'>> {
-  const result = new Map<
-    string,
-    Pick<ServiceData, 'calendar' | 'exceptions'>
-  >();
-  const keep = (sid: string) => !isLive(sid) && !renamedFrom.has(sid);
-  const of = (sid: string) => {
-    let service = result.get(sid);
-    if (!service) {
-      service = { calendar: null, exceptions: [] };
-      result.set(sid, service);
-    }
-    return service;
-  };
-  for (const row of calendarRows) {
-    const sid = String(row.service_id ?? '');
-    if (keep(sid)) {
-      of(sid).calendar = row;
-    }
-  }
-  for (const row of dateRows) {
-    const sid = String(row.service_id ?? '');
-    if (keep(sid)) {
-      of(sid).exceptions.push(row);
-    }
-  }
-  return new Map([...result].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
-}
-
-/**
- * The services removed from live, as ghost timeline rows: their reference
- * rows, with every day they ran on as no longer run. Empty while diff mode
- * is off.
- */
-export async function loadRemovedServices(live: {
-  has(sid: string): boolean;
-}): Promise<ServiceDataMap> {
-  const result: ServiceDataMap = new Map();
-  if (!pageDiffOn()) {
-    return result;
-  }
-  const [calendarEntries, dateEntries, calendarRows, dateRows] =
-    await Promise.all([
-      diffEntries('calendar'),
-      diffEntries('calendar_dates'),
-      removedEntities('calendar'),
-      removedEntities('calendar_dates'),
-    ]);
-  const renamedFrom = new Set<string>();
-  for (const entry of calendarEntries?.values() ?? []) {
-    if (entry.renamedFrom !== undefined) {
-      renamedFrom.add(entry.renamedFrom);
-    }
-  }
-  // A renamed service's calendar_dates entries name the reference row's key,
-  // or its bare service_id when it has no calendar row.
-  for (const entry of dateEntries?.values() ?? []) {
-    if (entry.renamedFrom !== undefined) {
-      renamedFrom.add(entry.renamedFrom);
-      renamedFrom.add(calendarDateKeyService(entry.renamedFrom));
-    }
-  }
-  const services = removedServiceRows(
-    calendarRows.map((e) => e.row),
-    dateRows.map((e) => e.row),
-    (sid) => live.has(sid),
-    renamedFrom
-  );
-  for (const [sid, { calendar, exceptions }] of services) {
-    result.set(sid, {
-      calendar,
-      exceptions,
-      color: UNDEFINED_SERVICE_COLOR,
-      label: sid,
-      diff: {
-        kind: 'removed',
-        formatting: false,
-        runs: [],
-        stopped: [...serviceRunDays(calendar, exceptions)].sort(),
-      },
-    });
-  }
-  if (result.size > 0) {
-    console.log(
-      `[ServiceTimeline] ${result.size} service(s) removed from the reference`
-    );
-  }
-  return result;
-}
-
-/**
- * Per date, the services that run on it now and not in the reference
- * (`runs`), or ran on it and no longer do (`stopped`), from each service's
- * `diff`.
- */
-export function serviceDayMarks(
-  data: ServiceDataMap
-): Map<string, Map<string, 'runs' | 'stopped'>> {
-  const marks = new Map<string, Map<string, 'runs' | 'stopped'>>();
-  const mark = (date: string, sid: string, how: 'runs' | 'stopped') => {
-    let day = marks.get(date);
-    if (!day) {
-      day = new Map();
-      marks.set(date, day);
-    }
-    day.set(sid, how);
-  };
-  for (const [sid, sd] of data) {
-    for (const date of sd.diff?.runs ?? []) {
-      mark(date, sid, 'runs');
-    }
-    for (const date of sd.diff?.stopped ?? []) {
-      mark(date, sid, 'stopped');
-    }
-  }
-  return marks;
-}
-
-/**
- * The first and last day the reference's differing calendar rows and
- * calendar_dates entries name, so an axis drawn from live data can widen to
- * days a service no longer runs on. Null while diff mode is off or when
- * neither table differs.
- */
-export async function referenceDayBounds(): Promise<{
-  first: string;
-  last: string;
-} | null> {
-  if (!pageDiffOn()) {
-    return null;
-  }
-  const [calendarEntries, dateEntries] = await Promise.all([
-    diffEntries('calendar'),
-    diffEntries('calendar_dates'),
-  ]);
-  const days: string[] = [];
-  for (const key of dateEntries?.keys() ?? []) {
-    const date = key.replace(/#\d+$/, '').split(':').pop() ?? '';
-    if (GTFS_DATE.test(date)) {
-      days.push(date);
-    }
-  }
-  const calendarKeys = [...(calendarEntries ?? [])]
-    .filter(([, e]) => e.kind !== 'added')
-    .map(([key]) => key);
-  await loadDiff('calendar', calendarKeys);
-  for (const key of calendarKeys) {
-    const ref = rowEntity('calendar', key)?.reference ?? null;
-    if (calendarRuns(ref)) {
-      days.push(String(ref.start_date), String(ref.end_date));
-    }
-  }
-  if (days.length === 0) {
-    return null;
-  }
-  days.sort();
-  return { first: days[0], last: days[days.length - 1] };
-}
-
-/**
  * Every service with its calendar row, colored by its place among all the
  * feed's service ids. Exceptions are read for `only` when given (the
  * services a page shows), else for every service.
@@ -568,20 +350,6 @@ export async function loadServiceData(
   return result;
 }
 
-/**
- * Trip count per service, optionally scoped to a single route. Counted in
- * the worker; a route reads only its own trips.
- */
-export async function loadTripCounts(
-  feed: EditorFeed,
-  route_id?: string
-): Promise<Map<string, number>> {
-  if (route_id === undefined) {
-    return new Map(Object.entries(await feed.countBy('trips', 'service_id')));
-  }
-  return countTripsByService(await feed.find('trips', 'route_id', route_id));
-}
-
 /** Trip count per service over an already-loaded set of trips. */
 export function countTripsByService(
   trips: readonly Record<string, unknown>[],
@@ -626,14 +394,14 @@ export function filterServiceDataMap(
 }
 
 /** Sorts after every real date, so a service with no dates lands last. */
-export const NO_DATE = '99999999';
+const NO_DATE = '99999999';
 
 /**
  * First and last date a service runs: the calendar range, when the calendar
  * runs at all, widened by any added exception. Removed exceptions (type 2)
  * never extend the range. A service that never runs gets `NO_DATE` for both.
  */
-export function serviceDateBounds(sd: ServiceData): {
+function serviceDateBounds(sd: ServiceData): {
   first: string;
   last: string;
 } {
@@ -820,7 +588,7 @@ export function timelineSpan(data: ServiceDataMap): TimelineSpan | null {
 }
 
 /** The week axis a timeline's rows are drawn against. */
-export interface TimelineFrame {
+interface TimelineFrame {
   /** Sunday of each week column, as GTFS dates. */
   weeks: string[];
   /** The span's first day, which the first column may start before. */
@@ -835,7 +603,7 @@ export interface TimelineFrame {
 }
 
 /** Placeholder for a timeline with no services, or none with any date. */
-export function renderNoTimeline(reason: 'noData' | 'noDates'): string {
+function renderNoTimeline(reason: 'noData' | 'noDates'): string {
   const text =
     reason === 'noData' ? t('timeline.noData') : t('timeline.noDates');
   return `<div class="flex items-center justify-center h-32 text-base-content/50 text-sm">${text}</div>`;
@@ -1068,11 +836,10 @@ export function renderServiceTimelineRows(
         })
         .join('');
 
-      const removed = sd.diff?.kind === 'removed';
       const labelCell = `<td class="sticky left-0 z-10 bg-base-200 px-2 py-1 border-b border-base-300/30" style="width:${labelWidth};min-width:${labelWidth};max-width:${labelWidth}">
         <span class="inline-flex items-center gap-1 overflow-hidden max-w-full">
           <span class="w-2 h-2 rounded-full flex-shrink-0" style="background-color:${escapeHtml(sd.color)}"></span>
-          <span class="truncate field-tooltip-trigger${removed ? ' line-through opacity-60' : ''}" tabindex="0" data-tooltip-content="${escapeHtml(sid)}">${escapeHtml(sid)}</span>
+          <span class="truncate field-tooltip-trigger" tabindex="0" data-tooltip-content="${escapeHtml(sid)}">${escapeHtml(sid)}</span>
           ${options.labelMarks?.get(sid) ?? (sd.diff ? diffDot(sd.diff.kind, sd.diff.formatting) : '')}
         </span>
       </td>`;
@@ -1099,11 +866,6 @@ export function renderServiceTimelineRows(
           <button type="button" class="btn btn-ghost btn-xs px-1" disabled title="${t('timeline.clickRow')}">${renderPencilIcon('h-3 w-3')}</button>
         </td>`;
 
-      // Ghost rows are read-only (ADR 0001), so they take no click.
-      if (removed) {
-        const emptyEdit = `<td class="w-8 min-w-8 px-1 py-1 border-b border-base-300/30"></td>`;
-        return `<tr data-diff-removed data-service-id="${escapeHtml(sid)}">${labelCell}${dotCell}${tripCell}${emptyEdit}${cells}</tr>`;
-      }
       return `<tr class="timeline-row cursor-pointer hover:bg-base-300/20" tabindex="0" data-service-id="${escapeHtml(sid)}"${routeAttr}>${labelCell}${dotCell}${tripCell}${editCell}${cells}</tr>`;
     })
     .join('');
@@ -1204,14 +966,12 @@ export function renderServiceTimeline(
   if (data.size === 0) {
     return renderNoTimeline('noData');
   }
-  const span = options.span ?? timelineSpan(data);
+  const span = timelineSpan(data);
   if (!span) {
     return renderNoTimeline('noDates');
   }
   const frame = timelineFrame(span, data.keys());
-  const entries = options.keepOrder
-    ? [...data.entries()]
-    : sortServiceEntries(data, options.tripCounts);
+  const entries = sortServiceEntries(data, options.tripCounts);
   return renderServiceTimelineFrame(
     frame,
     options,

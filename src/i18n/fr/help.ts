@@ -140,6 +140,9 @@ export const help: Translation<typeof en> = {
   'help.about.sibling': 'suivez un flux GTFS Realtime sur une carte en direct',
   'help.about.validatorCredit':
     'De nombreuses règles de vérification sont reprises du {link} (Apache-2.0).',
+  'help.about.holidaysCredit':
+    'Les jours fériés viennent de {link} (code ISC, données {license}, {sources}).',
+  'help.about.holidaysSources': 'Wikipédia et autres sources',
   'help.mapKey.label': 'Légende de la carte',
   'help.mapKey.title': 'Lire les symboles de la carte',
   'help.mapKey.unlocated': 'Nœud sans position',

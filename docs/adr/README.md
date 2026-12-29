@@ -12,3 +12,4 @@ with the change it describes, and add it below.
 | --- | --- | --- |
 | [0001](0001-diff-mode.md) | Diff mode: compare the live feed with a reference feed in the editor | accepted |
 | [0002](0002-station-views.md) | Station views: an open station as map, layers or graph | accepted |
+| [0003](0003-service-day-types-and-holidays.md) | Service calendar: exact day types, and holidays from date-holidays | accepted |

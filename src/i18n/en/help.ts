@@ -134,6 +134,9 @@ export const help = {
   'help.about.sibling': 'watch a GTFS Realtime feed on a live map',
   'help.about.validatorCredit':
     'Many Check rules are ported from the {link} (Apache-2.0).',
+  'help.about.holidaysCredit':
+    'Holidays come from {link} (code ISC, data {license}, {sources}).',
+  'help.about.holidaysSources': 'Wikipedia and other sources',
   'help.mapKey.label': 'Map Key',
   'help.mapKey.title': 'Reading the map symbols',
   'help.mapKey.unlocated': 'Node with no location',

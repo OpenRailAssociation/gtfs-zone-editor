@@ -19,6 +19,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { CONFIG } from '../config';
 import { withDeadline } from '../utils/idb-request';
 import type { FeedPatch, FeedPatchRecord } from '../types/patch';
+import type { HolidayRegion } from '../utils/holidays';
 
 export type NetworksMode = 'inline' | 'files';
 
@@ -52,6 +53,11 @@ export interface FeedState {
   bridgeLength: number;
   networksMode: NetworksMode;
   extensionColumns: Record<string, string[]>;
+  /**
+   * Where the service calendar takes its holidays from. Null, or absent in a
+   * feed stored without it, follows the agency's time zone.
+   */
+  holidayRegion?: HolidayRegion | null;
   importedAt: number;
   /** feed_info.feed_version as imported; null without feed_info. */
   importFeedVersion: string | null;

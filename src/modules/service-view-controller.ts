@@ -7,7 +7,7 @@
  */
 
 import type { Agency, Routes } from '../types/gtfs';
-import type { EditorFeed } from '../feed/editor-feed';
+import type { EditorFeed, FeedRow } from '../feed/editor-feed';
 import { normalizeAgencyId } from '../utils/agency-helpers';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import {
@@ -34,12 +34,7 @@ import {
   headerButton,
 } from '../utils/entity-header';
 import { pageDiffOn } from './page-diff';
-import {
-  filterServiceDataMap,
-  loadServiceData,
-  renderServiceTimeline,
-  type ServiceDataMap,
-} from './service-timeline';
+import { loadServiceData, type ServiceDiff } from './service-timeline';
 
 const CREATE_TIMETABLE_BTN = 'create-timetable-btn';
 const TRIM_TO_FEED_START_BTN = 'trim-to-feed-start-btn';
@@ -56,7 +51,14 @@ const EXTEND_ICON = boundIcon('M20 5v14M4 12h11m0 0-4-4m4 4-4 4');
 export interface ServiceViewDependencies {
   feed: EditorFeed;
   serviceDaysController: {
+    loadDays: (service_id: string) => Promise<void>;
     renderServiceEditor: (service_id: string) => Promise<string>;
+    renderDays: () => string;
+    renderExceptionsEditor: (
+      service_id: string,
+      exceptions: readonly FeedRow[]
+    ) => Promise<string>;
+    addEventListeners: (container: HTMLElement) => void;
   };
   onAgencyClick?: (agency_id: string) => void;
   onRouteClick: (route_id: string) => void;
@@ -87,11 +89,22 @@ export class ServiceViewController {
     );
 
     try {
-      const trips = await this.dependencies.feed.find(
-        'trips',
-        'service_id',
-        service_id
-      );
+      const { feed, serviceDaysController } = this.dependencies;
+      // Asked for together: the worker answers in order and may be validating,
+      // so every read that waits for the one before waits for that again.
+      const [trips, exceptions, diffs] = await Promise.all([
+        feed.find('trips', 'service_id', service_id),
+        feed.find('calendar_dates', 'service_id', service_id),
+        pageDiffOn() ? loadServiceData(feed, [service_id]) : null,
+        serviceDaysController.loadDays(service_id),
+      ]);
+      const calendarDates = exceptions as unknown as {
+        date: string;
+        exception_type: string;
+      }[];
+      const diff = diffs?.get(service_id)?.diff;
+      // A service may live only in calendar_dates.txt.
+      const calendar = feed.byKey('calendar', service_id) ?? { service_id };
       const routes = this.routesOfTrips(trips);
       const agencies = this.getAgenciesForRoutes(routes);
 
@@ -109,21 +122,17 @@ export class ServiceViewController {
         );
       }
 
-      const { calendar, calendarDates } =
-        await this.getServiceCalendar(service_id);
-      const bounds = feedBounds(this.dependencies.feed);
-      // Loaded over the whole feed so the service keeps its timeline colour.
-      const serviceData = pageDiffOn()
-        ? filterServiceDataMap(
-            await loadServiceData(this.dependencies.feed, [service_id]),
-            [service_id]
-          )
-        : null;
+      const bounds = feedBounds(feed);
 
       const html = `
         <div class="p-4 space-y-4" data-diff-slot>
-          ${await this.renderServiceProperties(service_id, calendar, calendarDates, bounds, serviceData)}
-          ${serviceData ? this.renderDayChanges(serviceData) : ''}
+          ${await this.renderServiceProperties(service_id, calendar, calendarDates, bounds, diff)}
+          ${serviceDaysController.renderDays()}
+          <div class="card bg-base-100 shadow-lg">
+            <div class="card-body p-4 max-sm:p-2">
+              ${await serviceDaysController.renderExceptionsEditor(service_id, exceptions)}
+            </div>
+          </div>
           ${this.renderTimetablesSection(service_id, routes, agencyNameByNormalizedId, tripCountByRoute, calendar, calendarDates)}
         </div>
       `;
@@ -133,27 +142,6 @@ export class ServiceViewController {
       console.error('Error rendering service view:', error);
       return this.renderError(t('view.serviceFailed'));
     }
-  }
-
-  /**
-   * The calendar row and exception dates behind a service. A service may live
-   * only in calendar_dates.txt, in which case there is no calendar row and the
-   * caller falls back to the bare service_id.
-   */
-  private async getServiceCalendar(service_id: string): Promise<{
-    calendar: Record<string, unknown>;
-    calendarDates: Array<{ date: string; exception_type: string | number }>;
-  }> {
-    const feed = this.dependencies.feed;
-    const calendarDates = (await feed.find(
-      'calendar_dates',
-      'service_id',
-      service_id
-    )) as Array<{ date: string; exception_type: string }>;
-    return {
-      calendar: feed.byKey('calendar', service_id) ?? { service_id },
-      calendarDates,
-    };
   }
 
   /** The routes `trips` run on, in routes.txt order. */
@@ -185,9 +173,8 @@ export class ServiceViewController {
     calendar: Record<string, unknown>,
     calendarDates: Array<{ date: string; exception_type: string | number }>,
     bounds: FeedBounds,
-    serviceData: ServiceDataMap | null
+    diff: ServiceDiff | undefined
   ): Promise<string> {
-    const diff = serviceData?.get(service_id)?.diff;
     // Use the service days controller to render the weekly pattern editor
     const serviceEditorHTML =
       await this.dependencies.serviceDaysController.renderServiceEditor(
@@ -284,36 +271,6 @@ export class ServiceViewController {
     `;
   }
 
-  /**
-   * The days the service runs on now and not in the reference, and the other
-   * way round, on its timeline row. Nothing when they are the same days.
-   */
-  private renderDayChanges(serviceData: ServiceDataMap): string {
-    const diff = [...serviceData.values()][0]?.diff;
-    if (!diff || (diff.runs.length === 0 && diff.stopped.length === 0)) {
-      return '';
-    }
-    const counts = [
-      ...(diff.runs.length > 0
-        ? [t('diff.serviceDates.runs', { count: diff.runs.length })]
-        : []),
-      ...(diff.stopped.length > 0
-        ? [t('diff.serviceDates.stopped', { count: diff.stopped.length })]
-        : []),
-    ].join(', ');
-    return `
-      <div class="space-y-2" data-service-day-changes>
-        <h2 class="text-lg font-semibold">${t('diff.serviceDates.title')}</h2>
-        <div class="text-sm opacity-70">${counts}</div>
-        <div class="card bg-base-100 shadow-lg">
-          <div class="card-body p-4">
-            ${renderServiceTimeline(serviceData, { keepOrder: true })}
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
   private renderTimetablesHeader(service_id: string): string {
     return `
       <div class="flex items-center justify-between gap-4">
@@ -321,7 +278,7 @@ export class ServiceViewController {
         <button
           type="button"
           class="btn btn-sm btn-outline ${CREATE_TIMETABLE_BTN}"
-          data-service-id="${service_id}"
+          data-service-id="${escapeHtml(service_id)}"
         >${t('view.addTimetable')}</button>
       </div>
     `;
@@ -347,7 +304,7 @@ export class ServiceViewController {
                   <button
                     type="button"
                     class="btn btn-sm btn-primary ${CREATE_TIMETABLE_BTN} mt-2"
-                    data-service-id="${service_id}"
+                    data-service-id="${escapeHtml(service_id)}"
                   >${t('view.createTimetable')}</button>
                 </div>
               </div>
@@ -467,6 +424,8 @@ export class ServiceViewController {
    * This should be called after the content is inserted into the DOM
    */
   addEventListeners(container: HTMLElement): void {
+    this.dependencies.serviceDaysController.addEventListeners(container);
+
     // Delete service button
     const deleteServiceBtn = container.querySelector('.delete-service-btn');
     if (deleteServiceBtn) {

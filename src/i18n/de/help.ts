@@ -146,6 +146,9 @@ export const help: Translation<typeof en> = {
     'einen GTFS-Realtime-Feed auf einer Live-Karte verfolgen',
   'help.about.validatorCredit':
     'Viele Prüfregeln stammen aus dem {link} (Apache-2.0).',
+  'help.about.holidaysCredit':
+    'Feiertage stammen aus {link} (Code ISC, Daten {license}, {sources}).',
+  'help.about.holidaysSources': 'Wikipedia und weitere Quellen',
   'help.mapKey.label': 'Legende',
   'help.mapKey.title': 'Die Kartensymbole lesen',
   'help.mapKey.unlocated': 'Knoten ohne Standort',

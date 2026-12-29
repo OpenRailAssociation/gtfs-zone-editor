@@ -5,14 +5,10 @@
  */
 
 import type { Calendar, CalendarDates } from '../types/gtfs-entities';
-import type { EditorFeed } from '../feed/editor-feed';
-import { deleteOp, insertOp, updateOp } from '../feed/patch-build';
+import type { EditorFeed, FeedRow } from '../feed/editor-feed';
+import { insertOp, updateOp } from '../feed/patch-build';
 import { GTFSSchemas, GTFS_TABLES } from '../types/gtfs';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
-import {
-  getUsFederalDates,
-  getUsFederalHolidays,
-} from '../calendar-patterns/us-federal';
 import { formatGtfsDateWithWeekday, fromInputValue } from '../utils/gtfs-date';
 import {
   installEditableTableHandlers,
@@ -37,16 +33,23 @@ import {
   setWeekdayToggle,
 } from '../utils/weekday-toggles';
 import { defaultServiceRange } from '../utils/default-values';
+import { CONFIG } from '../config';
 import { t, tHtml } from '../i18n/messages';
 import { fieldDiff, loadDiff } from './page-diff';
-import { diffDot } from '../utils/diff-field';
+import { diffDot, diffOldValueHtml } from '../utils/diff-field';
+import { weekdaysWords } from '../utils/calendar-words';
+import { WEEKDAY_COLUMNS } from '../utils/service-calendar';
+import { isRedundantException } from '../utils/redundant-exceptions';
+import { epochDay } from 'gtfs-zone-web-common/gtfs/service-rule';
+import { ServiceDaysView } from './service-days-view';
 
 /**
  * ServiceDaysController - Manages GTFS calendar and calendar_dates editing
  *
  * This controller provides inline editing capabilities for:
  * - Weekly service patterns (calendar.txt)
- * - Service exceptions (calendar_dates.txt)
+ * - Service exceptions (calendar_dates.txt), as lists and as days of a
+ *   calendar (`ServiceDaysView`)
  * - Auto-save functionality following existing patterns
  *
  * Follows the Enhanced GTFS Object pattern and FAIL HARD error handling policy.
@@ -54,7 +57,14 @@ import { diffDot } from '../utils/diff-field';
 export class ServiceDaysController {
   private savingIndicators: Set<string> = new Set();
 
-  constructor(private readonly feed: EditorFeed) {}
+  private readonly days: ServiceDaysView;
+
+  constructor(private readonly feed: EditorFeed) {
+    this.days = new ServiceDaysView(
+      feed,
+      (service_id) => void this.redrawHolidayNames(service_id)
+    );
+  }
 
   private calendarRow(service_id: string): Calendar | null {
     return this.feed.byKey('calendar', service_id) as Calendar | null;
@@ -70,27 +80,53 @@ export class ServiceDaysController {
 
   // ===== PUBLIC RENDERING METHODS =====
 
-  /**
-   * Render service days editor for a specific service ID
-   * Returns HTML to be embedded inline in existing object view
-   *
-   * @param service_id - GTFS service identifier
-   * @returns Promise resolving to HTML string for the service editor
-   */
+  /** Read what `renderDays` draws. Call before the render methods. */
+  loadDays(service_id: string): Promise<void> {
+    return this.days.load(service_id);
+  }
+
+  /** The service's id, weekly pattern and date range. */
   async renderServiceEditor(service_id: string): Promise<string> {
     try {
-      // Get calendar and calendar_dates data
-      const calendar = this.calendarRow(service_id);
-      const exceptions = await this.exceptionsFor(service_id);
-
       return await this.renderServiceEditorHTML(
         service_id,
-        calendar,
-        exceptions
+        this.calendarRow(service_id)
       );
     } catch (error) {
       console.error('Error rendering service editor:', error);
       return this.renderErrorHTML(t('svc.loadFailed'));
+    }
+  }
+
+  /** The calendar of the days the service runs. */
+  renderDays(): string {
+    return this.days.renderDays();
+  }
+
+  /** The service's exceptions, with the holidays to exclude. */
+  async renderExceptionsEditor(
+    service_id: string,
+    exceptions: readonly FeedRow[]
+  ): Promise<string> {
+    return `
+      <div class="exceptions bg-base-200/50 p-4 rounded-lg max-sm:p-2 [&_.editable-cell]:whitespace-normal">
+        <h4 class="text-sm font-semibold mb-2 text-base-content/80">${t('svc.exceptions')}</h4>
+        ${await this.renderExceptions(
+          service_id,
+          this.calendarRow(service_id),
+          exceptions as unknown as CalendarDates[]
+        )}
+      </div>`;
+  }
+
+  /** Wire the service page drawn in `container`. */
+  addEventListeners(container: HTMLElement): void {
+    this.days.mountDays(container);
+    const exceptions = container.querySelector<HTMLElement>(
+      '[data-service-exceptions]'
+    );
+    if (exceptions) {
+      this.days.mountExceptions(exceptions);
     }
   }
 
@@ -229,20 +265,13 @@ export class ServiceDaysController {
    */
   private async renderServiceEditorHTML(
     service_id: string,
-    calendar: Calendar | null,
-    exceptions: CalendarDates[]
+    calendar: Calendar | null
   ): Promise<string> {
     // The weekday toggles read the row's diff synchronously.
     await loadDiff('calendar', [service_id]);
     const serviceIdHTML = await this.renderServiceId(service_id, calendar);
     const weeklyPatternHTML = this.renderWeeklyPattern(service_id, calendar);
     const dateRangeHTML = await this.renderDateRange(service_id, calendar);
-    const exceptionsHTML = await this.renderExceptions(
-      service_id,
-      calendar,
-      exceptions
-    );
-
     return `
       <div class="service-days-editor bg-base-200/50 p-4 rounded-lg">
         <div class="space-y-4">
@@ -255,15 +284,9 @@ export class ServiceDaysController {
           </div>
 
           <!-- Date Range -->
-          <div class="date-range" id="service-date-range-${service_id}">
+          <div class="date-range" id="service-date-range-${escapeHtml(service_id)}">
             <h4 class="text-sm font-semibold mb-2 text-base-content/80">${t('svc.dateRange')}</h4>
             ${dateRangeHTML}
-          </div>
-
-          <!-- Exceptions -->
-          <div class="exceptions">
-            <h4 class="text-sm font-semibold mb-2 text-base-content/80">${t('svc.exceptions')}</h4>
-            ${exceptionsHTML}
           </div>
         </div>
       </div>
@@ -284,18 +307,47 @@ export class ServiceDaysController {
           calendar && Number((calendar as Record<string, unknown>)[key]) === 1
       ).map(({ key }) => key)
     );
-    return renderWeekdayToggles(
+    const toggles = renderWeekdayToggles(
       active,
       (key) =>
-        `data-service-id="${service_id}" onclick="window.gtfsEditor.serviceDaysController.toggleDay('${service_id}', '${key}')"`,
+        `data-service-id="${escapeHtml(service_id)}" onclick="window.gtfsEditor.serviceDaysController.toggleDay(this.dataset.serviceId, '${key}')"`,
       (key) => {
         const diff = fieldDiff('calendar', service_id, key);
         return `
         ${diff ? diffDot(diff.state, diff.formatting) : ''}
-        <span class="saving-indicator" id="saving-day-${key}-${service_id}" style="display: none;">
+        <span class="saving-indicator" id="saving-day-${key}-${escapeHtml(service_id)}" style="display: none;">
           <span class="loading loading-spinner loading-xs"></span>
         </span>
       `;
+      }
+    );
+    return toggles + this.renderOldWeekdays(service_id, calendar);
+  }
+
+  /** The reference's weekdays, struck, when they are others than now. */
+  private renderOldWeekdays(
+    service_id: string,
+    calendar: Calendar | null
+  ): string {
+    const diffs = WEEKDAY_COLUMNS.map((day) =>
+      fieldDiff('calendar', service_id, day)
+    );
+    const changed = WEEKDAY_COLUMNS.filter((_, i) => diffs[i]);
+    if (!calendar || !diffs.some((diff) => diff && !diff.formatting)) {
+      return '';
+    }
+    const old = WEEKDAY_COLUMNS.flatMap((day, i) =>
+      Number(diffs[i] ? diffs[i].old : calendar[day]) === 1 ? [i] : []
+    );
+    return diffOldValueHtml(
+      old.length === 0 ? t('svc.noWeekdays') : weekdaysWords(old, 'short'),
+      {
+        revert: {
+          table: 'calendar',
+          key: service_id,
+          field: changed,
+          title: t('svc.revertWeekdays'),
+        },
       }
     );
   }
@@ -348,7 +400,8 @@ export class ServiceDaysController {
   }
 
   /**
-   * Start and end date, as the stacked entity fields every other page uses.
+   * Start and end date, as the entity fields every other page uses, side by
+   * side where there is room.
    *
    * A service with no calendar.txt row has no range of its own to edit, and a
    * field editor has no row to write to, so it says so instead.
@@ -371,7 +424,7 @@ export class ServiceDaysController {
       service_id,
       [...DAYS_OF_WEEK.map((day) => day.key), 'service_id']
     );
-    return `<div class="max-w-md">${fieldsHtml}</div>`;
+    return `<div class="@container/range"><div class="@min-[400px]/range:[&>div]:grid @min-[400px]/range:[&>div]:grid-cols-2 @min-[400px]/range:[&>div]:items-start @min-[400px]/range:[&>div]:gap-3 @min-[400px]/range:[&>div]:space-y-0 [&_.divider]:col-span-full">${fieldsHtml}</div></div>`;
   }
 
   /**
@@ -384,7 +437,6 @@ export class ServiceDaysController {
     calendar: Calendar | null,
     exceptions: CalendarDates[]
   ): Promise<string> {
-    const deps: EditableTableDeps = { feed: this.feed };
     const byDate = (a: CalendarDates, b: CalendarDates) =>
       String(a.date).localeCompare(String(b.date));
     const added = exceptions
@@ -394,45 +446,50 @@ export class ServiceDaysController {
       .filter((e) => Number(e.exception_type) === 2)
       .sort(byDate);
 
-    const unavailable = `<div class="text-xs text-base-content/60">${t('svc.exceptionsUnavailable')}</div>`;
-    const holidayNames = this.federalHolidayNames(calendar, exceptions);
-    const addedHTML = deps
-      ? await this.renderExceptionTable(
-          service_id,
-          deps,
-          1,
-          added,
-          holidayNames
-        )
-      : unavailable;
-    const removedHTML = deps
-      ? await this.renderExceptionTable(
-          service_id,
-          deps,
-          2,
-          removed,
-          holidayNames
-        )
-      : unavailable;
+    const addedHTML = this.foldLong(
+      'added',
+      added.length,
+      t('svc.added'),
+      await this.renderExceptionTable(service_id, calendar, 1, added)
+    );
+    const removedHTML = this.foldLong(
+      'removed',
+      removed.length,
+      t('svc.removed'),
+      await this.renderExceptionTable(service_id, calendar, 2, removed)
+    );
 
     return `
-      <div id="service-exceptions-${service_id}" class="space-y-3">
+      <div id="service-exceptions-${escapeHtml(service_id)}" class="space-y-4" data-service-exceptions>
         <div class="saving-indicator" id="saving-exceptions" style="display: none;">
           <span class="loading loading-spinner loading-xs"></span>
         </div>
-
-        <div class="space-y-1">
-          <h5 class="text-xs font-semibold text-base-content/70">${t('svc.added')}</h5>
-          ${addedHTML}
-        </div>
-
-        <div class="space-y-1">
-          <h5 class="text-xs font-semibold text-base-content/70">${t('svc.removed')}</h5>
-          ${this.renderHolidaysCheckbox(service_id, calendar, exceptions)}
-          ${removedHTML}
-        </div>
+        ${addedHTML}
+        ${removedHTML}
+        ${this.days.renderHolidays()}
       </div>
     `;
+  }
+
+  /**
+   * A list under its heading, folded when it is long. One with differences
+   * from the reference stays open: they are never hidden (ADR 0001).
+   */
+  private foldLong(
+    key: string,
+    count: number,
+    title: string,
+    table: string
+  ): string {
+    const heading = 'text-xs font-semibold text-base-content/70';
+    if (count <= CONFIG.SERVICE_EXCEPTIONS_SHOWN) {
+      return `<div class="space-y-1"><h5 class="${heading}">${title}</h5>${table}</div>`;
+    }
+    const open = this.days.isOpen(key) || table.includes('data-diff-dot');
+    return `<details data-open="${key}"${open ? ' open' : ''}>
+      <summary class="w-fit cursor-pointer ${heading}" data-focus="exceptions-${key}">${title}, ${t('cal.dates', { count })}</summary>
+      ${table}
+    </details>`;
   }
 
   /**
@@ -445,11 +502,11 @@ export class ServiceDaysController {
    */
   private async renderExceptionTable(
     service_id: string,
-    deps: EditableTableDeps,
+    calendar: Calendar | null,
     exception_type: 1 | 2,
-    rows: CalendarDates[],
-    holidayNames: Map<string, string>
+    rows: CalendarDates[]
   ): Promise<string> {
+    const deps: EditableTableDeps = { feed: this.feed };
     const config: EditableTableConfig = {
       instanceId: `calendar-dates-${exception_type}-${service_id}`,
       tableName: GTFS_TABLES.CALENDAR_DATES,
@@ -463,12 +520,20 @@ export class ServiceDaysController {
             if (!/^\d{8}$/.test(date)) {
               return date;
             }
-            const text = formatGtfsDateWithWeekday(date);
-            // Only the removed list names the holiday: that is the list a
-            // holiday explains being in.
-            const name =
-              exception_type === 2 ? holidayNames.get(date) : undefined;
-            return name ? `${text} - ${name}` : text;
+            const name = this.days.holidayNames(epochDay(date));
+            const redundant =
+              calendar &&
+              isRedundantException(
+                calendar as unknown as Record<string, string>,
+                { date, exception_type: String(exception_type) }
+              );
+            return [
+              formatGtfsDateWithWeekday(date),
+              name ? ` - ${name}` : '',
+              redundant
+                ? ` (${t(exception_type === 1 ? 'svc.alreadyInPattern' : 'svc.notInPattern')})`
+                : '',
+            ].join('');
           },
         },
       },
@@ -492,187 +557,6 @@ export class ServiceDaysController {
     // screen. The instance outlives the panel, but its cells do not.
     installEditableTableHandlers(config);
     return renderEditableTable(config);
-  }
-
-  /**
-   * The federal-holidays convenience above the removed list.
-   *
-   * Nothing about it is stored: it is checked when every federal holiday in
-   * the service's date range already has a removed-service row, and a partial
-   * state reads as unchecked.
-   */
-  private renderHolidaysCheckbox(
-    service_id: string,
-    calendar: Calendar | null,
-    exceptions: CalendarDates[]
-  ): string {
-    const holidays = this.federalHolidayDates(calendar, exceptions);
-    const removedDates = new Set(
-      exceptions
-        .filter((e) => Number(e.exception_type) === 2)
-        .map((e) => String(e.date))
-    );
-    const checked =
-      holidays.length > 0 && holidays.every((date) => removedDates.has(date));
-    const title =
-      holidays.length === 0
-        ? t('svc.setRangeFirst')
-        : t('svc.holidaysInRange', { count: holidays.length });
-
-    return `
-      <label class="label cursor-pointer justify-start gap-2 py-1" title="${title}">
-        <input
-          type="checkbox"
-          class="toggle toggle-xs"
-          ${checked ? 'checked' : ''}
-          ${holidays.length === 0 ? 'disabled' : ''}
-          onchange="window.gtfsEditor.serviceDaysController.toggleFederalHolidays('${service_id}')"
-        />
-        <span class="label-text text-xs">${t('svc.excludeHolidays')}</span>
-      </label>
-    `;
-  }
-
-  /**
-   * Observed US federal holiday dates inside the service's date range, sorted.
-   *
-   * Empty when the service has no usable range, which is what disables the
-   * checkbox: there is nothing to add dates to.
-   */
-  /**
-   * Observed federal holiday date to name, over the years the calendar spans.
-   *
-   * Unlike `federalHolidayDates` this is not clipped to the service's start and
-   * end: an exception date outside the range still deserves its name.
-   */
-  private federalHolidayNames(
-    calendar: Calendar | null,
-    exceptions: CalendarDates[]
-  ): Map<string, string> {
-    const range = this.getYearsRange(calendar, exceptions);
-    const years = exceptions
-      .map((e) => parseInt(String(e.date).substring(0, 4)))
-      .filter((year) => Number.isFinite(year));
-    const startYear = Math.min(range.startYear, ...years);
-    const endYear = Math.max(range.endYear, ...years);
-    const names = new Map<string, string>();
-    for (let year = startYear; year <= endYear; year++) {
-      for (const holiday of getUsFederalHolidays(year)) {
-        names.set(holiday.date, holiday.name);
-      }
-    }
-    return names;
-  }
-
-  private federalHolidayDates(
-    calendar: Calendar | null,
-    exceptions: CalendarDates[]
-  ): string[] {
-    const start = String(calendar?.start_date ?? '');
-    const end = String(calendar?.end_date ?? '');
-    if (!/^\d{8}$/.test(start) || !/^\d{8}$/.test(end) || start > end) {
-      return [];
-    }
-
-    const { startYear, endYear } = this.getYearsRange(calendar, exceptions);
-    const dates: string[] = [];
-    for (let year = startYear; year <= endYear; year++) {
-      for (const date of getUsFederalDates(year)) {
-        if (date >= start && date <= end) {
-          dates.push(date);
-        }
-      }
-    }
-    return dates.sort();
-  }
-
-  /**
-   * Put every federal holiday in range on the removed list, or take them all
-   * off it again. One undo step either way.
-   *
-   * Checking also flips a holiday that was on the added list: the label
-   * promises the holidays are excluded, so leaving one added would contradict
-   * both the label and the checkbox it fails to check.
-   */
-  async toggleFederalHolidays(service_id: string): Promise<void> {
-    try {
-      this.showSavingIndicator('exceptions');
-
-      const calendar = this.calendarRow(service_id);
-      const exceptions = await this.exceptionsFor(service_id);
-      const holidays = this.federalHolidayDates(calendar, exceptions);
-      if (holidays.length === 0) {
-        this.showSaveError('exceptions', t('svc.setRangeBeforeHolidays'));
-        return;
-      }
-
-      const byDate = new Map(exceptions.map((e) => [String(e.date), e]));
-      const holidaySet = new Set(holidays);
-      const allRemoved = holidays.every(
-        (date) => Number(byDate.get(date)?.exception_type) === 2
-      );
-      const table = 'calendar_dates';
-
-      if (allRemoved) {
-        const removed = exceptions.filter((e) =>
-          holidaySet.has(String(e.date))
-        );
-        await this.feed.apply(
-          removed.map((e) => deleteOp(table, e)),
-          t('svc.includeHolidaysLabel')
-        );
-        console.log(
-          `[ServiceDaysController] Removed ${removed.length} federal holiday rows for ${service_id}`
-        );
-      } else {
-        const inserts: CalendarDates[] = holidays
-          .filter((date) => !byDate.has(date))
-          .map((date) => ({ service_id, date, exception_type: 2 as const }));
-        const flips = holidays
-          .map((date) => byDate.get(date))
-          .filter(
-            (row): row is CalendarDates =>
-              row !== undefined && Number(row.exception_type) !== 2
-          );
-        await this.feed.apply(
-          [
-            ...inserts.map((row) => insertOp(table, row)),
-            ...flips.map((row) => updateOp(table, row, { exception_type: 2 })),
-          ],
-          t('svc.excludeHolidaysLabel')
-        );
-        console.log(
-          `[ServiceDaysController] Excluded federal holidays for ${service_id} (+${inserts.length}, flipped ${flips.length})`
-        );
-      }
-
-      this.showSaveSuccess('exceptions');
-      await this.refreshExceptionsDisplay(service_id);
-    } catch (error) {
-      console.error('Failed to toggle federal holidays:', error);
-      this.showSaveError('exceptions', t('svc.holidaysFailed'));
-    }
-  }
-
-  /**
-   * Derive year range from calendar dates or exception dates
-   */
-  private getYearsRange(
-    calendar: Calendar | null,
-    exceptions: CalendarDates[]
-  ): { startYear: number; endYear: number } {
-    if (calendar?.start_date && calendar?.end_date) {
-      return {
-        startYear: parseInt(calendar.start_date.substring(0, 4)),
-        endYear: parseInt(calendar.end_date.substring(0, 4)),
-      };
-    }
-    if (exceptions.length === 0) {
-      const y = new Date().getFullYear();
-      return { startYear: y, endYear: y };
-    }
-    const years = exceptions.map((e) => parseInt(e.date.substring(0, 4)));
-    return { startYear: Math.min(...years), endYear: Math.max(...years) };
   }
 
   /**
@@ -708,12 +592,42 @@ export class ServiceDaysController {
           calendar,
           exceptions
         );
+        const drawn = document.getElementById(
+          `service-exceptions-${service_id}`
+        );
+        if (drawn) {
+          this.days.mountExceptions(drawn);
+        }
       }
     } catch (error) {
       console.error(
         '[ServiceDaysController] Failed to refresh exceptions display:',
         error
       );
+    }
+  }
+
+  /**
+   * Draw the lists again with the names of the holidays that came or changed,
+   * unless a date in them is being typed.
+   */
+  private async redrawHolidayNames(service_id: string): Promise<void> {
+    const container = document.getElementById(
+      `service-exceptions-${service_id}`
+    );
+    const active = document.activeElement as HTMLElement | null;
+    const within = container?.contains(active) ? active : null;
+    if (within instanceof HTMLInputElement) {
+      return;
+    }
+    const focus = within?.dataset.focus;
+    await this.refreshExceptionsDisplay(service_id);
+    if (focus !== undefined) {
+      document
+        .querySelector<HTMLElement>(
+          `[data-service-exceptions] [data-focus="${CSS.escape(focus)}"]`
+        )
+        ?.focus({ preventScroll: true });
     }
   }
 
@@ -737,7 +651,7 @@ export class ServiceDaysController {
 
       // Find the button and update its classes
       const button = document.querySelector(
-        `button[data-service-id="${service_id}"][data-day="${dayKey}"]`
+        `button[data-service-id="${CSS.escape(service_id)}"][data-day="${dayKey}"]`
       ) as HTMLButtonElement;
 
       if (button) {

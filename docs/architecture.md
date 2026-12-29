@@ -507,6 +507,69 @@ open, its log replayed. Use the pull side (`feed.feedGeneration` as part of
 the memo key) for anything recomputable synchronously; use `onFeedReplaced`
 only when the invalidation needs imperative or async work.
 
+## Service calendar
+
+`EditorFeed.serviceCalendar(side)` gives every service's dates and trip count
+for the live feed or the open diff reference, read in the worker in one scan
+of `calendar`, `calendar_dates` and `trips` (`src/feed/service-calendar.ts`).
+On the reference side a renamed service has its live id, as everywhere in the
+[diff](#diff-core). Each side is read once and shared by its callers. An edit
+or history move of one of the three tables drops the live side. Any edit drops
+the reference side, since any table can change which services pair as renamed,
+and so does opening, closing or swapping the reference. An edit that fails
+drops both. A date that does not exist (`20260231`) is read as none, and an
+end date past 2199 (`99991231`) as the end of 2199, since days are listed one
+by one. `tests/service-calendar.test.ts` holds this.
+
+`serviceDayTypes` (`src/utils/service-day-types.ts`) groups the dates by the
+exact set of services with trips running on them
+([ADR 0003](adr/0003-service-day-types-and-holidays.md)). It is pure and gives
+name parts, not text. `tests/service-day-types.test.ts` holds that the types
+partition the dates and that no two have the same name parts.
+
+Holidays come from the `date-holidays` package through `loadHolidays`
+(`src/utils/holidays.ts`), the only import of the package, so that it stays
+out of the initial bundle. The region the user picked is `holidayRegion` in
+the feed state, next to the patch log: it is kept in this browser, goes with
+the feed, is no edit and is never exported. Null follows
+`agency.agency_timezone`. A whole country
+lists the holidays of its states too, each saying whose it is.
+`tests/holidays.test.ts` holds what is listed.
+
+`ServiceCalendarView` (`src/modules/service-calendar-view.ts`) draws it, as
+Month and Year in the Service Calendar modal and as one month on the feed page,
+with its day cells in `service-calendar-cell.ts` and its lists of services in
+`service-calendar-services.ts`.
+`loadCalendarModel` gathers what it draws: the day types, each service's routes
+and, in diff mode, `dayChanges` (`src/utils/service-day-changes.ts`), the
+services that gained or lost each date against the reference. A changed day is
+marked as such, next to its type: an edit to one service often also turns a
+date into a special day, which alone would not say what changed.
+`tests/service-calendar-model.test.ts` and `tests/service-day-changes.test.ts`
+hold this. Holidays are drawn when they arrive and never waited for
+(`HolidayRegionPicker`). The grid itself (`src/utils/calendar-grid.ts`) knows
+nothing of services. `e2e/service-calendar.spec.ts` covers the whole.
+
+### Editing a service's days
+
+`ServiceDaysView` (`src/modules/service-days-view.ts`) draws one service on
+its page, on the same grid, with each day a switch. `setDayOps`
+(`src/utils/service-day-edit.ts`) turns a day on or off by writing or deleting
+its `calendar_dates` row, never the `calendar` row, and leaves the date with
+the one row it needs: none when the weekly pattern already says so, never one
+that repeats the pattern (an imported one is turned round or deleted), never
+two for the same date. Edits run one after the other, each on the rows the
+last one left, and are kept when the user leaves the page meanwhile.
+`tests/service-day-edit.test.ts` holds the rows from any state. An edit redraws
+the page, which asks the worker for all it needs at once: a read that waits for
+the one before also waits for whatever the worker or the map does in between.
+
+Excluding holidays takes the picked dates off in one patch through the same
+function. It lists every holiday the service runs on between start and end, and ticks
+those `suggestsExclusion` names: the ones the whole region keeps, each once
+([ADR 0003](adr/0003-service-day-types-and-holidays.md#holidays)).
+`e2e/service-page.spec.ts` covers the page.
+
 ## Check issues
 
 Every issue the Check pass raises names its row as a `ValidationEntity`
