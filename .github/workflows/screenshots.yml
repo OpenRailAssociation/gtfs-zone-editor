@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   screenshots:
-    uses: gtfs-zone/.github/.github/workflows/screenshots.yml@d97d014c46e5b6e2028a7121c541758967870687 # main
+    uses: gtfs-zone/.github/.github/workflows/screenshots.yml@b141579408cd2578acb0b10e5b9e92863b399ea6 # main
     with:
       app: edit
     secrets:

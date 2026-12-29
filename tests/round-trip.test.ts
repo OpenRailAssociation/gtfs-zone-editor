@@ -2,7 +2,7 @@
  * Import and export round trip: a feed imported and exported unchanged keeps
  * every table's columns and rows (order aside) and every other entry's bytes.
  * Tables without rows are left out of the export. Runs over each fixture feed
- * in `fixtures/`.
+ * in `fixtures/`, and over the generated `fares-large` feed.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#import-and-export
  */
 
@@ -10,7 +10,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { exportZip, importZip, readZip } from './feed-io';
+import { faresLargeCsvs } from './fares-large-fixture';
+import { exportZip, importZip, readZip, zipCsvs } from './feed-io';
 
 const ROOT = join(import.meta.dirname, '..', 'fixtures');
 
@@ -80,4 +81,11 @@ describe('import and export round trip', () => {
       expect(otherFiles(output)).toEqual(otherFiles(input));
     }
   );
+
+  it('the generated fares-large feed keeps its rows', async () => {
+    const input = zipCsvs(faresLargeCsvs());
+    const { store, mode } = await importZip(input);
+    const output = await exportZip(store, mode);
+    expect(tables(output)).toEqual(tables(input));
+  });
 });
