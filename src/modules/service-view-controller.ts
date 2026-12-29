@@ -11,9 +11,8 @@ import type { EditorFeed, FeedRow } from '../feed/editor-feed';
 import { normalizeAgencyId } from '../utils/agency-helpers';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import {
-  renderTimetableReference,
-  TIMETABLE_REF_ROW,
-  VIEW_ROUTE_BTN,
+  renderRouteReference,
+  ROUTE_REF_ROW,
 } from '../utils/entity-references';
 import { getRouteDisplay } from '../utils/entity-display';
 import {
@@ -128,12 +127,8 @@ export class ServiceViewController {
         <div class="p-4 space-y-4" data-diff-slot>
           ${await this.renderServiceProperties(service_id, calendar, calendarDates, bounds, diff)}
           ${serviceDaysController.renderDays()}
-          <div class="card bg-base-100 shadow-lg">
-            <div class="card-body p-4 max-sm:p-2">
-              ${await serviceDaysController.renderExceptionsEditor(service_id, exceptions)}
-            </div>
-          </div>
-          ${this.renderTimetablesSection(service_id, routes, agencyNameByNormalizedId, tripCountByRoute, calendar, calendarDates)}
+          ${await serviceDaysController.renderExceptionsEditor(service_id, exceptions)}
+          ${this.renderTimetablesSection(service_id, routes, agencyNameByNormalizedId, tripCountByRoute)}
         </div>
       `;
       console.log('Service view HTML length:', html.length);
@@ -288,9 +283,7 @@ export class ServiceViewController {
     service_id: string,
     routes: Routes[],
     agencyNameByNormalizedId: Map<string, string>,
-    tripCountByRoute: Map<string, number>,
-    calendar: Record<string, unknown>,
-    calendarDates: Array<{ date: string; exception_type: string | number }>
+    tripCountByRoute: Map<string, number>
   ): string {
     if (routes.length === 0) {
       return `
@@ -315,19 +308,15 @@ export class ServiceViewController {
     }
 
     const items = routes
-      .map((route) => {
-        const normalizedId = normalizeAgencyId(route.agency_id);
-        return renderTimetableReference(
-          route as Record<string, unknown>,
-          calendar,
-          {
-            calendarDates,
-            agencyName: agencyNameByNormalizedId.get(normalizedId),
-            tripCount: tripCountByRoute.get(route.route_id),
-            hide: 'service',
-          }
-        );
-      })
+      .map((route) =>
+        renderRouteReference(route as Record<string, unknown>, {
+          agencyName: agencyNameByNormalizedId.get(
+            normalizeAgencyId(route.agency_id)
+          ),
+          tripCount: tripCountByRoute.get(route.route_id),
+          service_id,
+        })
+      )
       .join('');
 
     return `
@@ -455,25 +444,13 @@ export class ServiceViewController {
     });
 
     // Timetable row click goes to the timetable
-    const routeRows = container.querySelectorAll(`.${TIMETABLE_REF_ROW}`);
+    const routeRows = container.querySelectorAll(`.${ROUTE_REF_ROW}`);
     routeRows.forEach((row) => {
       row.addEventListener('click', () => {
         const route_id = row.getAttribute('data-route-id');
         const service_id = row.getAttribute('data-service-id');
         if (route_id && service_id) {
           this.dependencies.onTimetableClick(route_id, service_id);
-        }
-      });
-    });
-
-    // "Route" button click goes to route page
-    const entityBtns = container.querySelectorAll(`.${VIEW_ROUTE_BTN}`);
-    entityBtns.forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const route_id = btn.getAttribute('data-route-id');
-        if (route_id) {
-          this.dependencies.onRouteClick(route_id);
         }
       });
     });

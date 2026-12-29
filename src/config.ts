@@ -33,8 +33,6 @@ export const CONFIG = {
   // Service calendar: groups of services with the same dates its service list
   // shows, and adds per "Show more".
   CALENDAR_SERVICE_GROUPS: 20,
-  // Service page: added or removed dates above which their list is folded.
-  SERVICE_EXCEPTIONS_SHOWN: 12,
 
   // Enum menus: option count above which the searchable modal opens instead.
   ENUM_MODAL_THRESHOLD: 15,

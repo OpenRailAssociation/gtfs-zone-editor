@@ -9,7 +9,7 @@ import type { EditorFeed, FeedRow } from '../feed/editor-feed';
 import { insertOp, updateOp } from '../feed/patch-build';
 import { GTFSSchemas, GTFS_TABLES } from '../types/gtfs';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
-import { formatGtfsDateWithWeekday, fromInputValue } from '../utils/gtfs-date';
+import { formatGtfsDateWithWeekday } from '../utils/gtfs-date';
 import {
   installEditableTableHandlers,
   renderEditableTable,
@@ -33,7 +33,6 @@ import {
   setWeekdayToggle,
 } from '../utils/weekday-toggles';
 import { defaultServiceRange } from '../utils/default-values';
-import { CONFIG } from '../config';
 import { t, tHtml } from '../i18n/messages';
 import { fieldDiff, loadDiff } from './page-diff';
 import { diffDot, diffOldValueHtml } from '../utils/diff-field';
@@ -48,8 +47,8 @@ import { ServiceDaysView } from './service-days-view';
  *
  * This controller provides inline editing capabilities for:
  * - Weekly service patterns (calendar.txt)
- * - Service exceptions (calendar_dates.txt), as lists and as days of a
- *   calendar (`ServiceDaysView`)
+ * - Added and removed dates (calendar_dates.txt), as days of a calendar
+ *   (`ServiceDaysView`) and as a list under it
  * - Auto-save functionality following existing patterns
  *
  * Follows the Enhanced GTFS Object pattern and FAIL HARD error handling policy.
@@ -103,20 +102,19 @@ export class ServiceDaysController {
     return this.days.renderDays();
   }
 
-  /** The service's exceptions, with the holidays to exclude. */
-  async renderExceptionsEditor(
+  /**
+   * What goes with the calendar: excluding holidays, the added and removed
+   * dates as a list, and the services with the same days.
+   */
+  renderExceptionsEditor(
     service_id: string,
     exceptions: readonly FeedRow[]
   ): Promise<string> {
-    return `
-      <div class="exceptions bg-base-200/50 p-4 rounded-lg max-sm:p-2 [&_.editable-cell]:whitespace-normal">
-        <h4 class="text-sm font-semibold mb-2 text-base-content/80">${t('svc.exceptions')}</h4>
-        ${await this.renderExceptions(
-          service_id,
-          this.calendarRow(service_id),
-          exceptions as unknown as CalendarDates[]
-        )}
-      </div>`;
+    return this.renderExceptions(
+      service_id,
+      this.calendarRow(service_id),
+      exceptions as unknown as CalendarDates[]
+    );
   }
 
   /** Wire the service page drawn in `container`. */
@@ -201,60 +199,6 @@ export class ServiceDaysController {
         `day-${dayKey}-${service_id}`,
         t('svc.dayFailed', { day: dayKey })
       );
-    }
-  }
-
-  /**
-   * Add a service exception
-   *
-   * @param service_id - GTFS service identifier
-   * @param date - Date in YYYY-MM-DD format
-   * @param exception_type - 1 for add service, 2 for remove service
-   */
-  async addException(
-    service_id: string,
-    date: string,
-    exception_type: 1 | 2
-  ): Promise<void> {
-    try {
-      this.showSavingIndicator('exceptions');
-
-      const gtfsDate = fromInputValue(date);
-
-      const existingRecord =
-        (await this.exceptionsFor(service_id)).find(
-          (e) => e.date === gtfsDate
-        ) ?? null;
-
-      if (existingRecord) {
-        if (Number(existingRecord.exception_type) === exception_type) {
-          // Already the correct type, no-op
-          this.showSaveSuccess('exceptions');
-          return;
-        }
-        // Different type, update in place
-        await this.feed.apply([
-          updateOp('calendar_dates', existingRecord, { exception_type }),
-        ]);
-        this.showSaveSuccess('exceptions');
-        console.log(
-          `[ServiceDaysController] Updated exception for service ${service_id} on ${gtfsDate} (type ${existingRecord.exception_type} -> ${exception_type})`
-        );
-      } else {
-        const exceptionData: CalendarDates = {
-          service_id,
-          date: gtfsDate,
-          exception_type,
-        };
-        await this.feed.apply([insertOp('calendar_dates', exceptionData)]);
-        this.showSaveSuccess('exceptions');
-        console.log(
-          `[ServiceDaysController] Added exception for service ${service_id} on ${gtfsDate} (type ${exception_type})`
-        );
-      }
-    } catch (error) {
-      console.error('Failed to add exception:', error);
-      this.showSaveError('exceptions', t('svc.addExceptionFailed'));
     }
   }
 
@@ -427,90 +371,40 @@ export class ServiceDaysController {
     return `<div class="@container/range"><div class="@min-[400px]/range:[&>div]:grid @min-[400px]/range:[&>div]:grid-cols-2 @min-[400px]/range:[&>div]:items-start @min-[400px]/range:[&>div]:gap-3 @min-[400px]/range:[&>div]:space-y-0 [&_.divider]:col-span-full">${fieldsHtml}</div></div>`;
   }
 
-  /**
-   * The exceptions, split by what they do: one list of dates that add service,
-   * one of dates that remove it. The heading carries the meaning, so no row
-   * needs a badge.
-   */
   private async renderExceptions(
     service_id: string,
     calendar: Calendar | null,
     exceptions: CalendarDates[]
   ): Promise<string> {
-    const byDate = (a: CalendarDates, b: CalendarDates) =>
-      String(a.date).localeCompare(String(b.date));
-    const added = exceptions
-      .filter((e) => Number(e.exception_type) === 1)
-      .sort(byDate);
-    const removed = exceptions
-      .filter((e) => Number(e.exception_type) === 2)
-      .sort(byDate);
-
-    const addedHTML = this.foldLong(
-      'added',
-      added.length,
-      t('svc.added'),
-      await this.renderExceptionTable(service_id, calendar, 1, added)
+    const rows = [...exceptions].sort((a, b) =>
+      String(a.date).localeCompare(String(b.date))
     );
-    const removedHTML = this.foldLong(
-      'removed',
-      removed.length,
-      t('svc.removed'),
-      await this.renderExceptionTable(service_id, calendar, 2, removed)
-    );
-
+    const table = await this.renderExceptionTable(service_id, calendar, rows);
     return `
-      <div id="service-exceptions-${escapeHtml(service_id)}" class="space-y-4" data-service-exceptions>
-        <div class="saving-indicator" id="saving-exceptions" style="display: none;">
-          <span class="loading loading-spinner loading-xs"></span>
-        </div>
-        ${addedHTML}
-        ${removedHTML}
+      <div id="service-exceptions-${escapeHtml(service_id)}" class="space-y-3 [&_.editable-cell]:whitespace-normal" data-service-exceptions>
         ${this.days.renderHolidays()}
+        ${this.days.renderDates(rows, table)}
+        ${this.days.renderSameDays()}
       </div>
     `;
   }
 
   /**
-   * A list under its heading, folded when it is long. One with differences
-   * from the reference stays open: they are never hidden (ADR 0001).
-   */
-  private foldLong(
-    key: string,
-    count: number,
-    title: string,
-    table: string
-  ): string {
-    const heading = 'text-xs font-semibold text-base-content/70';
-    if (count <= CONFIG.SERVICE_EXCEPTIONS_SHOWN) {
-      return `<div class="space-y-1"><h5 class="${heading}">${title}</h5>${table}</div>`;
-    }
-    const open = this.days.isOpen(key) || table.includes('data-diff-dot');
-    return `<details data-open="${key}"${open ? ' open' : ''}>
-      <summary class="w-fit cursor-pointer ${heading}" data-focus="exceptions-${key}">${title}, ${t('cal.dates', { count })}</summary>
-      ${table}
-    </details>`;
-  }
-
-  /**
-   * One exception list as an editable table over `calendar_dates`.
-   *
-   * Only the date is a column: the service and the exception type are what the
-   * list is, so they ride along as fixed values on every row it inserts. The
-   * insert itself goes through `addException`, which reconciles a date that is
-   * already in the other list instead of colliding with it.
+   * The service's `calendar_dates` rows as an editable table. Dates are added
+   * through `ServiceDaysView`, which leaves each date the one row it needs, so
+   * the table has no blank row and does not edit what a row does.
    */
   private async renderExceptionTable(
     service_id: string,
     calendar: Calendar | null,
-    exception_type: 1 | 2,
     rows: CalendarDates[]
   ): Promise<string> {
     const deps: EditableTableDeps = { feed: this.feed };
+    const refresh = () => void this.refreshExceptionsDisplay(service_id);
     const config: EditableTableConfig = {
-      instanceId: `calendar-dates-${exception_type}-${service_id}`,
+      instanceId: `calendar-dates-${service_id}`,
       tableName: GTFS_TABLES.CALENDAR_DATES,
-      fields: ['date'],
+      fields: ['date', 'exception_type'],
       rows: rows as unknown as Record<string, unknown>[],
       deps,
       columnOverrides: {
@@ -521,36 +415,36 @@ export class ServiceDaysController {
               return date;
             }
             const name = this.days.holidayNames(epochDay(date));
+            return `${formatGtfsDateWithWeekday(date)}${name ? ` - ${name}` : ''}`;
+          },
+        },
+        exception_type: {
+          label: t('svc.dates.change'),
+          readonly: true,
+          format: (value, row) => {
+            const type = String(value ?? '');
+            if (type !== '1' && type !== '2') {
+              return type;
+            }
+            const word = t(
+              type === '1' ? 'svc.cell.added' : 'svc.cell.removed'
+            );
             const redundant =
               calendar &&
               isRedundantException(
                 calendar as unknown as Record<string, string>,
-                { date, exception_type: String(exception_type) }
+                { date: String(row.date ?? ''), exception_type: type }
               );
-            return [
-              formatGtfsDateWithWeekday(date),
-              name ? ` - ${name}` : '',
-              redundant
-                ? ` (${t(exception_type === 1 ? 'svc.alreadyInPattern' : 'svc.notInPattern')})`
-                : '',
-            ].join('');
+            return redundant
+              ? `${word} (${t(type === '1' ? 'svc.alreadyInPattern' : 'svc.notInPattern')})`
+              : word;
           },
         },
       },
-      fixedValues: { service_id, exception_type },
-      emptyMessage:
-        exception_type === 1 ? t('svc.noAdded') : t('svc.noRemoved'),
-      insertRow: async (record) => {
-        const date = fromInputValue(String(record.date ?? ''));
-        if (!/^\d{8}$/.test(date)) {
-          return t('svc.enterDate');
-        }
-        await this.addException(service_id, date, exception_type);
-        return null;
-      },
-      onInsert: () => void this.refreshExceptionsDisplay(service_id),
-      onDelete: () => void this.refreshExceptionsDisplay(service_id),
-      onRowsChanged: () => void this.refreshExceptionsDisplay(service_id),
+      fixedValues: { service_id },
+      hideNewRow: true,
+      onDelete: refresh,
+      onRowsChanged: refresh,
     };
 
     // Re-registered on every render, so the handlers always hold the rows on

@@ -40,8 +40,6 @@ export const common = {
   'ref.noRegularDays': 'No regular days',
   'ref.viewRoute': 'View Route',
   'ref.viewStop': 'View Stop',
-  'ref.route': 'Route',
-  'ref.service': 'Service',
   'ref.pathwayTo': '{mode} to {stop}',
   'ref.pathwayFrom': '{mode} from {stop}',
 } as const;
