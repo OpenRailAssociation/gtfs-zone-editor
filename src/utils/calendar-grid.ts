@@ -1,0 +1,286 @@
+/**
+ * A month of day cells, with the marks and swatches that go in and under it.
+ * What a day says is the caller's: a cell is a button with `data-day`, so the
+ * caller listens by delegation, and `gridStep` reads the arrow keys.
+ *
+ * The grid is the container the cells' text answers to (`bySize`), since the
+ * same month is drawn in a modal, a sidebar of any width and on a phone.
+ */
+
+import { CONFIG } from '../config';
+import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
+import { weekdayName } from 'gtfs-zone-web-common/i18n/fmt';
+import {
+  epochDay,
+  weekdayOf,
+  type EpochDay,
+} from 'gtfs-zone-web-common/gtfs/service-rule';
+import { gtfsDateOfDay, todayGtfsDate } from './gtfs-date';
+import { diffDot } from './diff-field';
+import { monthWords } from './calendar-words';
+
+export function todayDay(): EpochDay {
+  return epochDay(todayGtfsDate());
+}
+
+/** The first day of the month `months` after the one holding `day`. */
+export function monthStart(day: EpochDay, months = 0): EpochDay {
+  const date = gtfsDateOfDay(day);
+  const at = Number(date.slice(0, 4)) * 12 + Number(date.slice(4, 6)) - 1;
+  const month = at + months;
+  const year = String(Math.floor(month / 12)).padStart(4, '0');
+  return epochDay(`${year}${String((month % 12) + 1).padStart(2, '0')}01`);
+}
+
+export function monthEnd(day: EpochDay): EpochDay {
+  return monthStart(day, 1) - 1;
+}
+
+export function yearOf(day: EpochDay): number {
+  return Number(gtfsDateOfDay(day).slice(0, 4));
+}
+
+/** Months from the one holding `first` to the one holding `last`. */
+export function monthsBetween(first: EpochDay, last: EpochDay): EpochDay[] {
+  const out: EpochDay[] = [];
+  for (let month = monthStart(first); month <= last;) {
+    out.push(month);
+    month = monthStart(month, 1);
+  }
+  return out;
+}
+
+function weekStart(day: EpochDay): EpochDay {
+  return day - ((weekdayOf(day) + 1 - CONFIG.WEEK_START + 7) % 7);
+}
+
+/**
+ * What fills a day. Of a feed: a pattern's colour, a one-off, nothing, or no
+ * feed. Of one service: it runs, an exception adds or removes the day, or the
+ * day is before its start or after its end.
+ */
+export type CellTone =
+  | 'pattern'
+  | 'special'
+  | 'none'
+  | 'outside'
+  | 'runs'
+  | 'added'
+  | 'removed'
+  | 'beyond';
+
+const TONE_CLASS: Record<CellTone, string> = {
+  pattern:
+    'border-t-4 border-[color-mix(in_oklab,var(--k)_55%,var(--color-base-100))] border-t-[color:var(--k)] bg-[color-mix(in_oklab,var(--k)_26%,var(--color-base-100))]',
+  special:
+    'border-dashed border-base-content/65 bg-[repeating-linear-gradient(135deg,color-mix(in_oklab,var(--color-base-content)_9%,transparent)_0_3px,transparent_3px_9px)]',
+  none: 'border-base-content/15 bg-base-200/50',
+  outside: 'border-base-content/10',
+  runs: 'border-[color-mix(in_oklab,var(--color-primary)_45%,var(--color-base-100))] bg-[color-mix(in_oklab,var(--color-primary)_20%,var(--color-base-100))]',
+  added:
+    'border-2 border-success bg-[color-mix(in_oklab,var(--color-success)_22%,var(--color-base-100))]',
+  removed:
+    'border-2 border-dashed border-error bg-[color-mix(in_oklab,var(--color-error)_14%,var(--color-base-100))]',
+  beyond:
+    'border-base-content/15 bg-[repeating-linear-gradient(90deg,color-mix(in_oklab,var(--color-base-content)_7%,transparent)_0_1px,transparent_1px_6px)]',
+};
+
+export interface DayCell {
+  tone: CellTone;
+  /** CSS colour of a `pattern` tone. */
+  color?: string;
+  /** Under the day number. Trusted HTML. */
+  body: string;
+  /** The whole cell in words, after its date. Plain text. */
+  label: string;
+  selected?: boolean;
+  /** Of a day that is a switch: on or off. Left out, `selected` is said. */
+  pressed?: boolean;
+  /** Part of what is highlighted, or dimmed next to it; null for neither. */
+  highlight?: boolean | null;
+}
+
+export interface MonthOptions {
+  /** `small` is one of many months on screen, without neighbouring days. */
+  size: 'normal' | 'small';
+  /** False leaves the neighbouring months' days out of a normal month too. */
+  neighbours?: boolean;
+  today: EpochDay;
+  /** The one day Tab lands on; the arrow keys reach the others. */
+  tabStop: EpochDay | null;
+  cell(day: EpochDay): DayCell;
+  /** Full-width HTML under the week holding `day`. */
+  under?: { day: EpochDay; html: string } | null;
+}
+
+const CELL_CLASS =
+  'flex min-w-0 cursor-pointer flex-col items-stretch justify-start gap-px rounded border text-left break-words hyphens-auto @min-[440px]/month:hyphens-manual focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary';
+const SIZE_CLASS = {
+  normal:
+    'min-h-16 px-px py-0.5 text-[10px] leading-3 tracking-tight @min-[380px]/month:p-1 @min-[440px]/month:tracking-normal @min-[380px]/month:text-[11px] @min-[380px]/month:leading-3.5 @min-[760px]/month:min-h-20 @min-[760px]/month:p-1.5 @min-[760px]/month:text-xs @min-[760px]/month:leading-4',
+  small:
+    'min-h-12 px-px py-0.5 text-[10px] leading-3 tracking-tight @min-[440px]/month:px-1 @min-[440px]/month:text-[10.5px] @min-[440px]/month:tracking-normal',
+} as const;
+
+function renderCell(
+  day: EpochDay,
+  month: EpochDay,
+  options: MonthOptions
+): string {
+  const { size, today, tabStop, cell } = options;
+  const { tone, color, body, label, selected, pressed, highlight } = cell(day);
+  const inMonth = monthStart(day) === month;
+  const isToday = day === today;
+  const classes = [
+    CELL_CLASS,
+    SIZE_CLASS[size],
+    TONE_CLASS[tone],
+    highlight === false ? 'opacity-30' : inMonth ? '' : 'opacity-45',
+    selected
+      ? 'z-1 ring-3 ring-primary'
+      : highlight
+        ? 'ring-2 ring-base-content'
+        : '',
+  ].filter(Boolean);
+  // A neighbouring month's day can be on screen twice, so only the month's
+  // own cell answers to the keyboard and to `data-day`.
+  const own = inMonth
+    ? `data-day="${day}" data-focus="day-${day}" tabindex="${day === tabStop ? 0 : -1}"`
+    : `data-other-day="${day}" tabindex="-1"`;
+  const number = Number(gtfsDateOfDay(day).slice(6));
+  return `<button type="button" ${own} class="${classes.join(' ')}"${
+    color ? ` style="--k:${color}"` : ''
+  } aria-pressed="${pressed ?? selected === true}"${isToday ? ' aria-current="date"' : ''} aria-label="${escapeHtml(label)}"><span class="${
+    isToday
+      ? 'w-fit rounded-full bg-primary px-1.5 text-primary-content'
+      : 'opacity-80'
+  } text-[11px] font-medium leading-4 tabular-nums">${number}</span>${body}</button>`;
+}
+
+/** The month starting on `month`, in whole weeks, with its weekday names. */
+export function renderMonth(month: EpochDay, options: MonthOptions): string {
+  const small = options.size === 'small';
+  const gap = small ? 'gap-0.5' : 'gap-0.5 @min-[380px]/month:gap-1';
+  const names = Array.from(
+    { length: 7 },
+    (_, i) =>
+      `<span class="text-center text-[11px] leading-4 font-medium opacity-70">${escapeHtml(weekdayName((CONFIG.WEEK_START + i) % 7))}</span>`
+  ).join('');
+  const last = monthEnd(month);
+  let weeks = '';
+  for (let start = weekStart(month); start <= last; start += 7) {
+    for (let day = start; day < start + 7; day++) {
+      weeks +=
+        (small || options.neighbours === false) && (day < month || day > last)
+          ? '<span></span>'
+          : renderCell(day, month, options);
+    }
+    const { under } = options;
+    if (
+      under &&
+      under.day >= Math.max(start, month) &&
+      under.day <= Math.min(start + 6, last)
+    ) {
+      weeks += `<div class="col-span-7">${under.html}</div>`;
+    }
+  }
+  return `<div class="@container/month" role="group" aria-label="${escapeHtml(monthWords(month))}">
+    <div class="grid grid-cols-7 ${gap} mb-1" aria-hidden="true">${names}</div>
+    <div class="grid grid-cols-[repeat(7,minmax(0,1fr))] ${gap}">${weeks}</div>
+  </div>`;
+}
+
+/**
+ * `long` in a month of at least that width, else `short`. Both trusted HTML.
+ * A sidebar is `medium` and a phone neither.
+ */
+export function bySize(
+  long: string,
+  short: string,
+  from: 'medium' | 'wide' = 'wide'
+): string {
+  if (long === short) {
+    return long;
+  }
+  const [longClass, shortClass] =
+    from === 'wide'
+      ? ['hidden @min-[760px]/month:block', '@min-[760px]/month:hidden']
+      : ['hidden @min-[440px]/month:block', '@min-[440px]/month:hidden'];
+  return `<span class="${longClass}">${long}</span><span class="${shortClass}">${short}</span>`;
+}
+
+/** Days an arrow, Home or End key moves from `day`; null for other keys. */
+export function gridStep(key: string, day: EpochDay): number | null {
+  switch (key) {
+    case 'ArrowLeft':
+      return -1;
+    case 'ArrowRight':
+      return 1;
+    case 'ArrowUp':
+      return -7;
+    case 'ArrowDown':
+      return 7;
+    case 'Home':
+      return weekStart(day) - day;
+    case 'End':
+      return weekStart(day) + 6 - day;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The day a key moves to: `gridStep`, or the same date a month away with Page
+ * Up and Page Down. Null for other keys.
+ */
+export function dayAfterKey(key: string, day: EpochDay): EpochDay | null {
+  if (key === 'PageUp' || key === 'PageDown') {
+    const month = monthStart(day, key === 'PageUp' ? -1 : 1);
+    return Math.min(month + (day - monthStart(day)), monthEnd(month));
+  }
+  const step = gridStep(key, day);
+  return step === null ? null : day + step;
+}
+
+/** Focus `day` under `root` and let Tab land on it; false if it is not drawn. */
+export function focusCell(root: HTMLElement, day: EpochDay): boolean {
+  const cell = root.querySelector<HTMLElement>(`[data-day="${day}"]`);
+  if (!cell) {
+    return false;
+  }
+  root
+    .querySelector('[data-day][tabindex="0"]')
+    ?.setAttribute('tabindex', '-1');
+  cell.setAttribute('tabindex', '0');
+  cell.focus();
+  return true;
+}
+
+/** The look of a cell without its text, for lists and keys. */
+export function swatch(tone: CellTone, color?: string): string {
+  return `<span class="mt-0.5 inline-block h-5 w-6.5 shrink-0 rounded border ${TONE_CLASS[tone]}"${
+    color ? ` style="--k:${color}"` : ''
+  } aria-hidden="true"></span>`;
+}
+
+/**
+ * A difference from the reference: the diff's dot and colour, with words,
+ * which are trusted HTML.
+ */
+export function diffMark(state: 'added' | 'removed', words: string): string {
+  const colors =
+    state === 'added'
+      ? 'bg-[color-mix(in_oklab,var(--color-success)_20%,var(--color-base-100))] ring-success/60'
+      : 'bg-[color-mix(in_oklab,var(--color-error)_15%,var(--color-base-100))] ring-error/60';
+  return `<span class="mt-0.5 flex flex-col gap-0.5 rounded-xs @min-[440px]/month:flex-row @min-[440px]/month:items-baseline @min-[440px]/month:gap-1 px-0.5 font-medium ring-1 ${colors}">${diffDot(state, false)}<span class="min-w-0">${words}</span></span>`;
+}
+
+/** What the cells' looks mean. `mark` is trusted HTML, `text` plain. */
+export function renderKey(items: { mark: string; text: string }[]): string {
+  return `<ul class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-x-5 gap-y-2 text-xs">${items
+    .map(
+      ({ mark, text }) =>
+        `<li class="flex items-start gap-2">${mark}<span>${escapeHtml(text)}</span></li>`
+    )
+    .join('')}</ul>`;
+}

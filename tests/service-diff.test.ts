@@ -229,11 +229,4 @@ describe('loadServiceDiffs', () => {
     expect(span.minTs).toBe(Date.UTC(2026, 0, 7));
     expect(span.maxTs).toBe(Date.UTC(2026, 0, 7));
   });
-
-  it('bounds the reference days from the differing rows', async () => {
-    expect(await tl.referenceDayBounds()).toEqual({
-      first: '20260101',
-      last: '20260131',
-    });
-  });
 });

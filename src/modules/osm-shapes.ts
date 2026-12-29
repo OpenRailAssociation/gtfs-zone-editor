@@ -3,7 +3,7 @@
  * switched on, which is remembered. Nothing is asked for while it is off.
  *
  * It is a drawing under the station and never becomes a part of the feed
- * (docs/adr/0003-osm-shapes.md): this takes copies of the station's rows and
+ * (docs/adr/0004-osm-shapes.md): this takes copies of the station's rows and
  * knows no feed.
  */
 

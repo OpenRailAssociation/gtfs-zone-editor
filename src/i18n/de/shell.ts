@@ -71,7 +71,6 @@ export const shell: Translation<typeof en> = {
   'shortcut.redo': 'Zuletzt rückgängig gemachte Änderung wiederherstellen',
   'browse.errorTitle': 'Fehler beim Laden des Inhalts',
   'browse.errorHint': 'Bitte laden Sie die Seite neu',
-  'browse.serviceEditorMissing': 'Editor für Verkehrstage nicht verfügbar',
   'crumb.feed': 'Feed',
   'crumb.home': 'Start',
   'crumb.service': 'Service',

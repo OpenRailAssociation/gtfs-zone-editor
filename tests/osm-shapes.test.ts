@@ -2,7 +2,7 @@
  * OSM shapes under an open station: nothing is asked for while they are off, the
  * switch is remembered, they follow the rows of the station that is open and of
  * no other, and a load that fails leaves the station as it is with one notice.
- * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0003-osm-shapes.md
+ * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/adr/0004-osm-shapes.md
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

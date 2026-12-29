@@ -1,5 +1,5 @@
 /**
- * OSM shapes are a drawing under the open station (docs/adr/0003-osm-shapes.md):
+ * OSM shapes are a drawing under the open station (docs/adr/0004-osm-shapes.md):
  * while they are off nothing is asked for and nothing is on the map, once on they
  * outlive a reload and a new basemap with their credit, a load that fails leaves
  * the station as it is, and the export is the same with them. The shapes here
