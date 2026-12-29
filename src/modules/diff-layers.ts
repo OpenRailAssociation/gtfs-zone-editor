@@ -23,7 +23,10 @@ import {
   spotFrameImage,
   spotIconLayout,
 } from 'gtfs-zone-web-common/map/station-internals';
-import { STATION_INTERNALS_ZOOM_MIN } from 'gtfs-zone-web-common/map/layer-specs';
+import {
+  LAYER_MAX_ZOOM,
+  STATION_INTERNALS_ZOOM_MIN,
+} from 'gtfs-zone-web-common/map/layer-specs';
 import { clearThemeColorCache } from 'gtfs-zone-web-common/util/theme-color';
 import { mapGround } from 'gtfs-zone-web-common/map/basemap-control';
 import {
@@ -32,7 +35,6 @@ import {
   HIT_PX,
   OVERLAY,
 } from 'gtfs-zone-web-common/marks/tokens';
-import { MAP_MAX_ZOOM } from 'gtfs-zone-web-common/map/basemap-styles';
 import type { DiffGeometry, DiffFeatureProps } from '../feed/diff-geometry';
 import type { EditorFeed } from '../feed/editor-feed';
 import {
@@ -363,7 +365,7 @@ export class DiffLayers {
       this.map.setLayerZoomRange(
         layer,
         inStation ? 0 : STATION_INTERNALS_ZOOM_MIN,
-        MAP_MAX_ZOOM
+        LAYER_MAX_ZOOM
       );
     }
   }
