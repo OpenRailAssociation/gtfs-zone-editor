@@ -12,8 +12,6 @@
 import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { renderCloseIcon } from 'gtfs-zone-web-common/ui/modal-utils';
-import { routeTypeLabel } from 'gtfs-zone-web-common/gtfs/entity-render';
-import { routeTypeRank } from 'gtfs-zone-web-common/gtfs/route-sort';
 import {
   epochDay,
   type EpochDay,
@@ -22,8 +20,6 @@ import { CONFIG } from '../config';
 import type { EditorFeed } from '../feed/editor-feed';
 import { t, tHtml } from '../i18n/messages';
 import {
-  bySize,
-  diffMark,
   dayAfterKey,
   focusCell,
   monthEnd,
@@ -43,21 +39,21 @@ import {
   dayTypeDates,
   dayTypeName,
   differenceSentence,
-  differenceWords,
-  distinctionWords,
   listWords,
   monthWords,
   NAME_CLASS,
-  ownDaysWords,
-  patternWords,
   rangeWords,
-  weekdayOfDayWord,
 } from '../utils/calendar-words';
-import { renderMonthNav, renderYears } from '../utils/calendar-nav';
+import {
+  hasYears,
+  rememberOpen,
+  renderChangeSteps,
+  renderMonthNav,
+  renderYears,
+  yearScreen,
+} from '../utils/calendar-nav';
 import { diffDot } from '../utils/diff-field';
 import { referenceDisplayLabel } from '../utils/diff-mode';
-import { gtfsDateOfDay } from '../utils/gtfs-date';
-import type { ServiceCalendar } from '../utils/service-calendar';
 import {
   servicesOnDay,
   type DateRange,
@@ -69,13 +65,17 @@ import {
   type DayChange,
 } from '../utils/service-day-changes';
 import { HolidayRegionPicker } from './holiday-region-picker';
-import { pageStateHref } from './page-state-manager';
+import { calendarCell } from './service-calendar-cell';
 import {
-  collator,
   loadCalendarModel,
-  ownTypeOf,
   type CalendarModel,
 } from './service-calendar-model';
+import {
+  LINK,
+  LIST,
+  SECTION_TITLE,
+  ServiceLists,
+} from './service-calendar-services';
 
 /** `page` is the feed page: one month, and the services always listed. */
 export type CalendarTab = 'month' | 'year' | 'page';
@@ -91,17 +91,12 @@ export interface ServiceCalendarViewDeps {
 
 type Highlight = { by: 'type' | 'service'; id: string };
 
-/** Routes a service names before "and n more". */
-const NAMED_ROUTES = 8;
 /** Dates of a type listed before they are left to its highlight. */
 const LISTED_DATES = 12;
 /** From this width the year's day detail has a column of its own. */
 const SIDE_COLUMN = '(min-width: 1024px)';
 
-const LINK = 'link link-hover text-left font-semibold underline break-words';
 const MUTED = 'text-xs opacity-70';
-const SECTION_TITLE = 'text-base font-semibold';
-const LIST = 'divide-y divide-base-content/10';
 
 export class ServiceCalendarView {
   private model: CalendarModel | null = null;
@@ -209,26 +204,12 @@ export class ServiceCalendarView {
     root.addEventListener('change', (event) => this.onChange(event));
     root.addEventListener('input', (event) => this.onInput(event));
     root.addEventListener('keydown', (event) => this.onKeydown(event));
-    root.addEventListener(
-      'toggle',
-      (event) => {
-        const details = event.target as HTMLDetailsElement;
-        const key = details.dataset.open;
-        if (key === undefined || details.open === this.open.has(key)) {
-          return;
-        }
-        if (details.open) {
-          this.open.add(key);
-        } else {
-          this.open.delete(key);
-        }
-        // The full list is only drawn while it is open.
-        if (key === 'services') {
-          this.redraw();
-        }
-      },
-      true
-    );
+    rememberOpen(root, this.open, (key) => {
+      // The full list is only drawn while it is open.
+      if (key === 'services') {
+        this.redraw();
+      }
+    });
     this.holidays.bind(root);
     void this.holidays.load();
     if (this.tab === 'year') {
@@ -555,39 +536,18 @@ export class ServiceCalendarView {
     if (this.tab !== 'year') {
       return { first: this.month, last: monthEnd(this.month) };
     }
-    const span = this.need().span ?? {
-      first: this.month,
-      last: this.month,
-    };
-    const all = { first: monthStart(span.first), last: monthEnd(span.last) };
-    if (!this.hasYears()) {
-      return all;
-    }
-    const year = this.shownYear();
-    return {
-      first: Math.max(all.first, epochDay(`${year}0101`)),
-      last: Math.min(all.last, epochDay(`${year}1231`)),
-    };
+    return yearScreen(this.need().span, this.month);
   }
 
   private hasYears(): boolean {
-    const { span } = this.need();
-    return span !== null && monthsBetween(span.first, span.last).length > 12;
-  }
-
-  private shownYear(): number {
-    const { span } = this.need();
-    const year = yearOf(this.month);
-    return span
-      ? Math.max(yearOf(span.first), Math.min(yearOf(span.last), year))
-      : year;
+    return hasYears(this.need().span);
   }
 
   private screenWords(): string {
     return this.tab !== 'year'
       ? monthWords(this.month)
       : this.hasYears()
-        ? String(this.shownYear())
+        ? String(yearOf(this.screen().first))
         : rangeWords(this.screen());
   }
 
@@ -626,7 +586,7 @@ export class ServiceCalendarView {
         ${this.renderHolidays()}
         ${this.renderTypes()}
         ${this.renderWholeYear()}
-        ${this.renderChangedServices()}
+        ${this.lists().renderChanged()}
         ${this.renderAllServices(true)}
         ${this.renderOtherServices()}
       </div>`;
@@ -642,7 +602,7 @@ export class ServiceCalendarView {
       ${this.renderHint()}
       ${this.renderHolidays()}
       ${this.renderTypes()}
-      ${this.renderChangedServices()}
+      ${this.lists().renderChanged()}
       ${this.renderAllServices(true)}
       ${this.renderOtherServices()}`;
     // Beside a year taller than the window the bars stay put.
@@ -679,7 +639,7 @@ export class ServiceCalendarView {
         ${this.renderHint()}`)}
       ${card(this.renderHolidays())}
       ${card(`${this.renderTypes()}${this.renderWholeYear()}`)}
-      ${card(this.renderChangedServices())}
+      ${card(this.lists().renderChanged())}
       ${card(`${this.renderAllServices(false)}${this.renderOtherServices()}`)}
     </div>`;
   }
@@ -709,7 +669,11 @@ export class ServiceCalendarView {
   /** The year picker of a feed longer than a year. */
   private renderYears(): string {
     const { first, last } = this.need().span!;
-    return renderYears(yearOf(first), yearOf(last), this.shownYear());
+    return renderYears(
+      yearOf(first),
+      yearOf(last),
+      yearOf(this.screen().first)
+    );
   }
 
   // ===== The grids =====
@@ -765,127 +729,14 @@ export class ServiceCalendarView {
     return `<div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-x-5 gap-y-5" data-cal-grid ${inline ? 'data-cal-inline' : ''}>${months.join('')}</div>`;
   }
 
-  /** The period that starts on `day`, after the first one. */
-  private periodStarts(day: EpochDay): boolean {
-    return this.need()
-      .types.periods.slice(1)
-      .some(({ range }) => range.first === day);
-  }
-
   private cell(day: EpochDay, small: boolean): DayCell {
-    const { types, colors, diff, bounds } = this.need();
-    const type = types.byDate.get(day);
-    const { range } = types;
-    const inFeed = range !== null && range.first <= day && day <= range.last;
-    const holidays = [...new Set(this.holidays.on(day).map((h) => h.name))];
-    const change = diff?.days.get(day);
-    const marks = change ? this.changeMarks(change, small) : [];
-    const lines: string[] = [];
-    const spoken: string[] = holidays.slice();
-    const line = (html: string, classes = '') =>
-      lines.push(`<span class="${classes}">${html}</span>`);
-    const either = (long: string, short: string) =>
-      small ? escapeHtml(short) : bySize(escapeHtml(long), escapeHtml(short));
-
-    const date = gtfsDateOfDay(day);
-    const edge = [
-      bounds.start === date ? t('cal.feedStarts') : '',
-      bounds.end === date ? t('cal.feedEnds') : '',
-    ].filter(Boolean);
-    spoken.push(...edge);
-
-    const count = type
-      ? t('count.services', { count: type.services.length })
-      : '';
-    if (type?.regular && type.name.kind === 'weekdays') {
-      const { name } = type;
-      const extra = type.extra.includes(day);
-      const say = (width: 'long' | 'short') => {
-        const words = patternWords(name, width);
-        return extra ? t('cal.sameAs', { name: words }) : words;
-      };
-      line(
-        either(say('long'), say('short')),
-        'font-semibold block first-letter:uppercase'
-      );
-      const distinction = distinctionWords(name);
-      if (distinction !== '' && !small) {
-        line(
-          escapeHtml(distinction),
-          'hidden opacity-80 @min-[760px]/month:block'
-        );
-      }
-      if (!small) {
-        line(escapeHtml(count), 'hidden opacity-80 @min-[440px]/month:block');
-      }
-      spoken.push(
-        extra
-          ? t('cal.sameAs', { name: dayTypeName(name) })
-          : dayTypeName(name),
-        count
-      );
-    } else if (type) {
-      line(
-        either(weekdayOfDayWord(day, 'long'), weekdayOfDayWord(day, 'short')),
-        'font-semibold block first-letter:uppercase'
-      );
-      const comparison = comparisonOn(type, day);
-      if (comparison?.usual) {
-        // Each part stays on one line where there is room for it.
-        const words = (width: 'long' | 'short') =>
-          differenceWords(comparison, width)
-            .map(
-              (part) => `<span class="inline-block">${escapeHtml(part)}</span>`
-            )
-            .join(' ');
-        line(small ? words('short') : bySize(words('long'), words('short')));
-        spoken.push(
-          t('cal.specialDay'),
-          t('cal.comparedWith', { name: dayTypeName(comparison.usual.name) }) +
-            `: ${differenceSentence(comparison)}`,
-          count
-        );
-      } else {
-        line(escapeHtml(count));
-        spoken.push(t('cal.specialDay'), count);
-      }
-    } else if (inFeed) {
-      line(escapeHtml(t('cal.noService')), 'opacity-70');
-      spoken.push(t('cal.noService'));
-    } else {
-      spoken.push(t('cal.outsideFeed'));
-    }
-    if (holidays.length > 0) {
-      line(
-        escapeHtml(holidays.join(', ')),
-        `text-[9px] italic opacity-90 @min-[440px]/month:text-[length:inherit] ${small ? 'line-clamp-2' : ''}`
-      );
-    }
-    if (!small && this.periodStarts(day)) {
-      line(escapeHtml(t('cal.newPeriod')), 'opacity-80');
-      spoken.push(t('cal.newPeriod'));
-    }
-    if (!small && edge.length > 0) {
-      line(edge.map(escapeHtml).join(', '), 'font-medium opacity-80');
-    }
-    lines.push(...marks.map(({ html }) => html));
-    spoken.push(...marks.map(({ text }) => text));
-
     const highlighted = this.highlightSet();
-    return {
-      tone: type
-        ? type.regular
-          ? 'pattern'
-          : 'special'
-        : inFeed
-          ? 'none'
-          : 'outside',
-      color: type?.regular ? colors.get(type.id) : undefined,
-      body: lines.join(''),
-      label: `${dateWords(day)}: ${spoken.join('. ')}`,
+    return calendarCell(this.need(), day, {
+      small,
+      holidays: this.holidays.on(day),
       selected: day === this.day,
-      highlight: highlighted ? highlighted.has(day) : null,
-    };
+      highlighted: highlighted ? highlighted.has(day) : null,
+    });
   }
 
   private highlightCache: {
@@ -902,47 +753,6 @@ export class ServiceCalendarView {
       this.highlightCache = { days, set: new Set(days) };
     }
     return this.highlightCache.set;
-  }
-
-  private changeMarks(
-    { runs, stopped, withoutTrips }: DayChange,
-    small: boolean
-  ): { html: string; text: string }[] {
-    const marks: { html: string; text: string }[] = [];
-    const mark = (state: 'added' | 'removed', text: string, short: string) =>
-      marks.push({
-        text,
-        html: diffMark(
-          state,
-          small
-            ? escapeHtml(short)
-            : bySize(escapeHtml(text), escapeHtml(short), 'medium')
-        ),
-      });
-    if (runs.length > 0) {
-      const count = runs.length;
-      mark(
-        'added',
-        t('cal.diff.nowRun', { count }),
-        t('cal.diff.nowRunShort', { count })
-      );
-    }
-    if (stopped.length > 0) {
-      const count = stopped.length;
-      mark(
-        'removed',
-        t('cal.diff.stopped', { count }),
-        t('cal.diff.stoppedShort', { count })
-      );
-    }
-    if (withoutTrips.length > 0) {
-      const text = t('cal.diff.withoutTrips', { count: withoutTrips.length });
-      marks.push({
-        text,
-        html: `<span class="mt-0.5 flex items-baseline gap-1 px-0.5">${diffDot('changed', false)}<span class="min-w-0">${escapeHtml(text)}</span></span>`,
-      });
-    }
-    return marks;
   }
 
   // ===== Around the grid =====
@@ -991,7 +801,7 @@ export class ServiceCalendarView {
     if (!this.highlight || !days) {
       return '';
     }
-    const { byId, live } = this.need();
+    const { byId } = this.need();
     const { by, id } = this.highlight;
     const { first, last } = this.screen();
     const type = byId.get(id);
@@ -1003,7 +813,7 @@ export class ServiceCalendarView {
           })
         : t('cal.highlightedService', {
             id,
-            days: this.serviceDaysText(live, id),
+            days: this.lists().daysText(id),
           });
     const earlier = days.filter((day) => day < first).pop();
     const later = days.find((day) => day > last);
@@ -1028,13 +838,6 @@ export class ServiceCalendarView {
     const name = referenceDisplayLabel(this.deps.feed.referenceLabel);
     const days = [...diff.days.keys()];
     const { first, last } = this.screen();
-    const from = this.day ?? undefined;
-    const before = days.filter((day) => day < (from ?? first)).pop();
-    const after = days.find((day) =>
-      from === undefined ? day >= first : day > from
-    );
-    const go = (day: EpochDay | undefined, key: string, label: string) =>
-      `<button type="button" class="btn btn-xs" data-cal="date" data-value="${day ?? ''}" data-focus="${key}"${day === undefined ? ' disabled' : ''}>${escapeHtml(label)}</button>`;
     const here = days.filter((day) => first <= day && day <= last).length;
     const text =
       days.length === 0
@@ -1059,7 +862,7 @@ export class ServiceCalendarView {
             .join(' ');
     return `<div class="flex flex-wrap items-center gap-2 rounded border border-warning/60 bg-warning/10 px-3 py-2 text-sm" data-cal-diff>
       <span class="flex-1 basis-60">${escapeHtml(text)}</span>
-      ${days.length === 0 ? '' : `<span class="flex gap-2">${go(before, 'change-before', t('cal.diff.previous'))}${go(after, 'change-after', t('cal.diff.next'))}</span>`}
+      ${renderChangeSteps(days, first, this.day)}
     </div>`;
   }
 
@@ -1090,7 +893,7 @@ export class ServiceCalendarView {
     if (type) {
       parts.push(
         `<h4 class="text-sm font-semibold">${escapeHtml(t('cal.servicesRun', { count: type.services.length }))}</h4>`,
-        this.renderServiceGroups(type.services)
+        this.lists().renderGroups(type.services)
       );
     } else {
       const { range } = types;
@@ -1101,7 +904,7 @@ export class ServiceCalendarView {
     }
     if (covering.length > 0) {
       parts.push(
-        `<p>${escapeHtml(t('cal.alsoCovered', { count: covering.length }))}</p>${this.renderLinks(covering)}`
+        `<p>${escapeHtml(t('cal.alsoCovered', { count: covering.length }))}</p>${this.lists().renderLinks(covering)}`
       );
     }
     return `<section class="my-1.5 space-y-3 rounded-lg border border-base-content/25 bg-base-200 p-4 text-sm max-sm:p-2.5" data-cal-detail aria-label="${escapeHtml(dateWords(day))}">
@@ -1169,7 +972,7 @@ export class ServiceCalendarView {
         const list = (title: string, ids: string[]) =>
           ids.length === 0
             ? ''
-            : `<p class="mt-2 text-xs font-semibold">${escapeHtml(title)}</p>${this.renderLinks(ids)}`;
+            : `<p class="mt-2 text-xs font-semibold">${escapeHtml(title)}</p>${this.lists().renderLinks(ids)}`;
         return `<p>${escapeHtml(`${on}${t('cal.comparedWith', { name: dayTypeName(usual.name) })}:`)} <strong class="font-semibold">${escapeHtml(differenceSentence(comparison))}</strong>.</p>
           <details data-open="${escapeHtml(key)}"${this.open.has(key) ? ' open' : ''}>
             <summary class="w-fit cursor-pointer text-xs font-medium" data-focus="${escapeHtml(key)}">${escapeHtml(t('cal.showWhich'))}</summary>
@@ -1188,7 +991,7 @@ export class ServiceCalendarView {
     ) =>
       ids.length === 0
         ? ''
-        : `<div><p class="flex items-baseline gap-2 font-semibold">${diffDot(state, false)}${escapeHtml(title)}</p>${this.renderLinks(ids)}</div>`;
+        : `<div><p class="flex items-baseline gap-2 font-semibold">${diffDot(state, false)}${escapeHtml(title)}</p>${this.lists().renderLinks(ids)}</div>`;
     return `<div class="space-y-2 rounded border border-warning/60 bg-base-100 p-3" data-cal-change="${day}">
       <p>${escapeHtml(t('cal.diff.dayDiffers', { name: referenceDisplayLabel(this.deps.feed.referenceLabel) }))}</p>
       ${list('added', t('cal.diff.nowRunTitle'), change.runs)}
@@ -1375,152 +1178,11 @@ export class ServiceCalendarView {
 
   // ===== Services =====
 
-  private serviceDaysText(calendar: ServiceCalendar, id: string): string {
-    const type = ownTypeOf(calendar, id);
-    return type
-      ? ownDaysWords(type)
-      : t(calendar.services.has(id) ? 'cal.neverRuns' : 'cal.notDefined');
-  }
-
-  private routesText(id: string): string {
-    const names = this.need().routes.names.get(id) ?? [];
-    if (names.length === 0) {
-      return '';
-    }
-    const shown = names.slice(0, NAMED_ROUTES);
-    const more = names.length - shown.length;
-    return t('cal.routes', {
-      count: names.length,
-      routes: listWords([
-        ...shown,
-        ...(more > 0 ? [t('cal.moreRoutes', { count: more })] : []),
-      ]),
+  private lists(): ServiceLists {
+    return new ServiceLists(this.need(), {
+      highlighted: this.highlight?.by === 'service' ? this.highlight.id : null,
+      dayOpen: this.day !== null,
     });
-  }
-
-  /** The service's id as a link to its page; a removed one is struck. */
-  private serviceLink(id: string): string {
-    const { live, diff } = this.need();
-    const change = diff?.services.get(id);
-    const dot = change ? ` ${diffDot(change.kind, change.formatting)}` : '';
-    const removed = !live.services.has(id) && !live.trips.has(id);
-    if (removed && !change?.hasRemovedPage) {
-      return `<s class="break-words opacity-70">${escapeHtml(id)}</s>${dot}`;
-    }
-    const href = pageStateHref(
-      removed
-        ? { type: 'removed', table: 'calendar', key: id }
-        : { type: 'service', service_id: id }
-    );
-    return `<a class="${LINK}${removed ? ' line-through opacity-70' : ''}" href="${escapeHtml(href)}" data-cal="${removed ? 'removed-service' : 'service'}" data-value="${escapeHtml(id)}">${escapeHtml(id)}</a>${dot}`;
-  }
-
-  /** Service ids, each with its trips and routes on the same line. */
-  private renderLinks(ids: readonly string[]): string {
-    const { live } = this.need();
-    return `<ul class="mt-1 space-y-1 text-xs">${ids
-      .map((id) => {
-        const trips = live.trips.get(id) ?? 0;
-        const facts = [
-          trips > 0 ? t('count.trips', { count: trips }) : '',
-          this.routesText(id),
-        ].filter(Boolean);
-        return `<li>${this.serviceLink(id)}${facts.length > 0 ? `, ${escapeHtml(facts.join(', '))}` : ''}</li>`;
-      })
-      .join('')}</ul>`;
-  }
-
-  private renderServiceRow(id: string): string {
-    const { live } = this.need();
-    const on = this.highlight?.by === 'service' && this.highlight.id === id;
-    const trips = live.trips.get(id) ?? 0;
-    const facts = [t('count.trips', { count: trips }), this.routesText(id)]
-      .filter(Boolean)
-      .join(', ');
-    const days = live.services.get(id);
-    return `<li class="flex items-start justify-between gap-3 py-1.5${on ? ' -mx-1.5 rounded bg-primary/10 px-1.5' : ''}">
-      <div class="min-w-0"><div class="text-sm">${this.serviceLink(id)}</div><p class="text-xs opacity-70">${escapeHtml(facts)}</p></div>
-      ${
-        days && serviceDays(days).length > 0
-          ? `<button type="button" class="btn btn-ghost btn-xs shrink-0" data-cal="service-days" data-value="${escapeHtml(id)}" data-focus="days-${escapeHtml(id)}" aria-pressed="${on}" aria-label="${escapeHtml(t('cal.showDaysOf', { id }))}">${escapeHtml(t('cal.showDays'))}</button>`
-          : ''
-      }
-    </li>`;
-  }
-
-  /** Services with the same dates, under those dates in words. */
-  private renderSameDays(ids: string[]): string {
-    const { live } = this.need();
-    const days = this.serviceDaysText(live, ids[0]);
-    const title =
-      ids.length === 1 ? days : t('cal.sameDays', { count: ids.length, days });
-    return `<div class="py-2" data-cal-same-days="${ids.length}">
-      <p class="text-xs font-medium"><span class="${NAME_CLASS}">${escapeHtml(title)}</span></p>
-      <ul>${ids.map((id) => this.renderServiceRow(id)).join('')}</ul>
-    </div>`;
-  }
-
-  /** The kind of route a service runs on, from `route_type`. */
-  private modeOf(id: string): { name: string; rank: number } {
-    const codes = [...(this.need().routes.types.get(id) ?? [])];
-    const names = new Set(
-      codes.map((code) =>
-        code === ''
-          ? t('cal.unknownMode')
-          : (routeTypeLabel(Number(code)) ?? t('cal.modeCode', { code }))
-      )
-    );
-    if (names.size === 0) {
-      return { name: t('cal.noRoutes'), rank: -2 };
-    }
-    return names.size > 1
-      ? { name: t('cal.severalModes'), rank: -1 }
-      : { name: [...names][0], rank: routeTypeRank(codes[0]) };
-  }
-
-  /**
-   * Services by the mode of their routes, then those with the same dates
-   * together. `limit` cuts the list after that many groups of dates.
-   */
-  private renderServiceGroups(
-    ids: readonly string[],
-    limit = Number.POSITIVE_INFINITY
-  ): string {
-    const { live } = this.need();
-    const modes = new Map<string, { rank: number; ids: string[] }>();
-    for (const id of ids) {
-      const { name, rank } = this.modeOf(id);
-      const mode = modes.get(name) ?? { rank, ids: [] };
-      mode.ids.push(id);
-      modes.set(name, mode);
-    }
-    let left = limit;
-    let html = '';
-    for (const [name, mode] of [...modes].sort(
-      ([a, x], [b, y]) => y.rank - x.rank || collator.compare(a, b)
-    )) {
-      if (left <= 0) {
-        break;
-      }
-      const groups = groupBySameDays(
-        live,
-        [...mode.ids].sort(collator.compare)
-      );
-      const count = t('count.services', { count: mode.ids.length });
-      html += `<div>${
-        modes.size > 1 || this.day !== null
-          ? `<h5 class="text-sm font-semibold opacity-80">${escapeHtml(`${name}, ${count}`)}</h5>`
-          : ''
-      }<div class="${LIST}">${groups
-        .slice(0, left)
-        .map((group) => this.renderSameDays(group))
-        .join('')}</div></div>`;
-      left -= groups.length;
-    }
-    if (left < 0) {
-      html += `<p class="flex flex-wrap items-center gap-2 pt-1"><button type="button" class="btn btn-sm" data-cal="more" data-focus="more">${escapeHtml(t('cal.showMore'))}</button></p>`;
-    }
-    return `<div class="space-y-3">${html}</div>`;
   }
 
   /** Every service with trips that runs, filtered. */
@@ -1536,7 +1198,7 @@ export class ServiceCalendarView {
     );
     return ids.length === 0
       ? `<p class="text-sm">${needle === '' ? escapeHtml(t('cal.noServicesWithTrips')) : tHtml('page.noServiceMatch', { filter: this.filter.trim() })}</p>`
-      : this.renderServiceGroups(ids, this.shown);
+      : this.lists().renderGroups(ids, this.shown);
   }
 
   private renderAllServices(folded: boolean): string {
@@ -1569,7 +1231,7 @@ export class ServiceCalendarView {
             <h3 class="${SECTION_TITLE}">${escapeHtml(title)}</h3>
             <p class="${MUTED}">${text}</p>
             <div class="${LIST}">${groupBySameDays(this.need().live, ids)
-              .map((group) => this.renderSameDays(group))
+              .map((group) => this.lists().renderSameDays(group))
               .join('')}</div>
           </section>`;
     return (
@@ -1586,45 +1248,5 @@ export class ServiceCalendarView {
         neverRun
       )
     );
-  }
-
-  /** In diff mode: the services that differ, removed ones struck. */
-  private renderChangedServices(): string {
-    const { diff } = this.need();
-    if (!diff || diff.services.size === 0) {
-      return '';
-    }
-    const gained = new Map<string, number>();
-    const lost = new Map<string, number>();
-    const countUp = (map: Map<string, number>, ids: string[]) =>
-      ids.forEach((id) => map.set(id, (map.get(id) ?? 0) + 1));
-    for (const { runs, stopped } of diff.days.values()) {
-      countUp(gained, runs);
-      countUp(lost, stopped);
-    }
-    const rows = [...diff.services].map(([id, change]) => {
-      const runs = gained.get(id) ?? 0;
-      const stopped = lost.get(id) ?? 0;
-      const what = [
-        change.renamedFrom !== undefined
-          ? t('diff.badgeRenamed', { id: change.renamedFrom })
-          : change.kind === 'added'
-            ? t('diff.badgeAdded')
-            : change.kind === 'removed'
-              ? t('diff.badgeRemoved')
-              : t(
-                  change.formatting
-                    ? 'diff.badgeFormatting'
-                    : 'diff.badgeChanged'
-                ),
-        runs > 0 ? t('diff.serviceDates.runs', { count: runs }) : '',
-        stopped > 0 ? t('diff.serviceDates.stopped', { count: stopped }) : '',
-      ].filter(Boolean);
-      return `<li class="py-2 text-sm" data-cal-changed="${escapeHtml(id)}">${this.serviceLink(id)}<p class="text-xs opacity-80">${escapeHtml(what.join(', '))}</p></li>`;
-    });
-    return `<section class="space-y-1">
-      <h3 class="${SECTION_TITLE}">${escapeHtml(t('cal.diff.servicesTitle', { count: formatNumber(diff.services.size) }))}</h3>
-      <ul class="${LIST}">${rows.join('')}</ul>
-    </section>`;
   }
 }

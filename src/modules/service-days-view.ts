@@ -37,7 +37,14 @@ import {
   type CellTone,
   type DayCell,
 } from '../utils/calendar-grid';
-import { renderMonthNav, renderYears } from '../utils/calendar-nav';
+import {
+  hasYears,
+  rememberOpen,
+  renderChangeSteps,
+  renderMonthNav,
+  renderYears,
+  yearScreen,
+} from '../utils/calendar-nav';
 import {
   datesWords,
   dateWords,
@@ -230,26 +237,8 @@ export class ServiceDaysView {
         this.goToYear(Number(target.value));
       }
     });
-    this.rememberOpen(root);
+    rememberOpen(root, this.open);
     void this.holidays.load();
-  }
-
-  private rememberOpen(root: HTMLElement): void {
-    root.addEventListener(
-      'toggle',
-      (event) => {
-        const details = event.target as HTMLDetailsElement;
-        const key = details.dataset.open;
-        if (key !== undefined) {
-          if (details.open) {
-            this.open.add(key);
-          } else {
-            this.open.delete(key);
-          }
-        }
-      },
-      true
-    );
   }
 
   isOpen(key: string): boolean {
@@ -360,15 +349,9 @@ export class ServiceDaysView {
       this.cursor !== null && first <= this.cursor && this.cursor <= last
         ? this.cursor
         : null;
-    const before = days.filter((day) => day < (from ?? first)).pop();
-    const after = days.find((day) =>
-      from === null ? day >= first : day > from
-    );
-    const go = (day: EpochDay | undefined, key: string, label: string) =>
-      `<button type="button" class="btn btn-xs" data-cal="date" data-value="${day ?? ''}" data-focus="${key}"${day === undefined ? ' disabled' : ''}>${escapeHtml(label)}</button>`;
     return `<div class="flex flex-wrap items-center gap-2 rounded border border-warning/60 bg-warning/10 px-3 py-2 text-sm" data-service-day-changes>
       <span class="flex-1 basis-48">${escapeHtml(text)}</span>
-      ${days.length === 0 ? '' : `<span class="flex gap-2">${go(before, 'change-before', t('cal.diff.previous'))}${go(after, 'change-after', t('cal.diff.next'))}</span>`}
+      ${renderChangeSteps(days, first, from)}
     </div>`;
   }
 
@@ -387,37 +370,19 @@ export class ServiceDaysView {
     if (!this.all) {
       return { first: this.month, last: monthEnd(this.month) };
     }
-    const span = this.need().span ?? { first: this.month, last: this.month };
-    const whole = { first: monthStart(span.first), last: monthEnd(span.last) };
-    if (!this.hasYears()) {
-      return whole;
-    }
-    const year = this.shownYear(span);
-    return {
-      first: Math.max(whole.first, epochDay(`${year}0101`)),
-      last: Math.min(whole.last, epochDay(`${year}1231`)),
-    };
-  }
-
-  private hasYears(): boolean {
-    const { span } = this.need();
-    return span !== null && monthsBetween(span.first, span.last).length > 12;
-  }
-
-  private shownYear({ first, last }: DateRange): number {
-    return Math.max(yearOf(first), Math.min(yearOf(last), yearOf(this.month)));
+    return yearScreen(this.need().span, this.month);
   }
 
   private renderControls(): string {
     const { span } = this.need();
-    const years = this.hasYears();
+    const years = hasYears(span);
     const lead = !this.all
       ? renderMonthNav(this.month, this.bounds(), years)
       : years && span
         ? renderYears(
             yearOf(span.first),
             yearOf(span.last),
-            this.shownYear(span)
+            yearOf(this.screen().first)
           )
         : `<span class="text-sm font-semibold">${escapeHtml(rangeWords(this.screen()))}</span>`;
     const show = (all: boolean, label: string) =>
@@ -726,7 +691,7 @@ export class ServiceDaysView {
   mountExceptions(root: HTMLElement): void {
     this.exceptionsRoot = root;
     this.holidays.bind(root);
-    this.rememberOpen(root);
+    rememberOpen(root, this.open);
     root.addEventListener('click', (event) => {
       const button = (event.target as Element).closest<HTMLButtonElement>(
         'button[data-holiday]'

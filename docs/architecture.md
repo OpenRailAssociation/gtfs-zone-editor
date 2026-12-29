@@ -387,7 +387,9 @@ the feed, is no edit and is never exported. Null follows
 `agency.agency_timezone`. `tests/holidays.test.ts` holds what is listed.
 
 `ServiceCalendarView` (`src/modules/service-calendar-view.ts`) draws it, as
-Month and Year in the Service Calendar modal and as one month on the feed page.
+Month and Year in the Service Calendar modal and as one month on the feed page,
+with its day cells in `service-calendar-cell.ts` and its lists of services in
+`service-calendar-services.ts`.
 `loadCalendarModel` gathers what it draws: the day types, each service's routes
 and, in diff mode, `dayChanges` (`src/utils/service-day-changes.ts`), the
 services that gained or lost each date against the reference. A changed day is
