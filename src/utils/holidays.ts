@@ -53,6 +53,12 @@ export interface HolidayOptions {
 
 type HolidaysClass = typeof Holidays;
 
+/** A region's rules, and the years already worked out from them. */
+interface RegionSource {
+  source: Holidays;
+  years: Map<number, HolidaysTypes.Holiday[]>;
+}
+
 const DAY_MS = 86_400_000;
 /** Days a substitute may be away from its holiday. */
 const SUBSTITUTE_REACH = 7;
@@ -136,7 +142,7 @@ function byName(locale: string): (a: RegionOption, b: RegionOption) => number {
 /** The loaded package. Every method is synchronous. */
 export class HolidayCalendar {
   private readonly all: Holidays;
-  private readonly regions = new Map<string, Holidays>();
+  private readonly regions = new Map<string, RegionSource>();
   /** Countries per zone the package lists. */
   private zones: Map<string, string[]> | null = null;
   /** Countries per canonical name of those zones. */
@@ -195,7 +201,7 @@ export class HolidayCalendar {
     last: EpochDay,
     { locale, types = ['public'] }: HolidayOptions
   ): Holiday[] {
-    const source = this.region(region, locale);
+    const { source, years } = this.region(region, locale);
     // A year either side: a substitute or a long holiday can cross new year.
     const listed: HolidaysTypes.Holiday[] = [];
     const lastYear = new Date(last * DAY_MS).getUTCFullYear();
@@ -204,7 +210,11 @@ export class HolidayCalendar {
       year <= lastYear + 1;
       year++
     ) {
-      listed.push(...source.getHolidays(year));
+      let holidays = years.get(year);
+      if (!holidays) {
+        years.set(year, (holidays = source.getHolidays(year)));
+      }
+      listed.push(...holidays);
     }
     const dayOf = (holiday: HolidaysTypes.Holiday): EpochDay =>
       epochDay(holiday.date.slice(0, 10));
@@ -253,7 +263,10 @@ export class HolidayCalendar {
     return out.sort((a, b) => a.date - b.date);
   }
 
-  private region({ country, state }: HolidayRegion, locale: string): Holidays {
+  private region(
+    { country, state }: HolidayRegion,
+    locale: string
+  ): RegionSource {
     const key = `${country} ${state ?? ''} ${locale}`;
     let region = this.regions.get(key);
     if (!region) {
@@ -266,15 +279,16 @@ export class HolidayCalendar {
           `[Holidays] no region ${[country, state].filter(Boolean).join('-')}`
         );
       }
-      region = new this.Package(
+      const source = new this.Package(
         { country, ...(state !== null && { state }) },
         { timezoneAdapter: TIMEZONE_ADAPTER }
       );
       // The country's own variant first: "Labor Day" in the US, from `en-us`.
-      const variants = region
+      const variants = source
         .getLanguages()
         .filter((language) => language.split('-')[0] === locale);
-      region.setLanguages([...variants, locale]);
+      source.setLanguages([...variants, locale]);
+      region = { source, years: new Map() };
       this.regions.set(key, region);
     }
     return region;
