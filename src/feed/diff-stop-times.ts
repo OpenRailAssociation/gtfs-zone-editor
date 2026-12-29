@@ -1,8 +1,8 @@
 /**
  * stop_times diff, per trip (runs in the feed worker).
  *
- * Trips pair by trip_id or its rename, rows by stop_sequence (see
- * `diff-groups.ts`). A trip unedited on both sides whose pattern and encoded
+ * Trips pair by trip_id or its rename, rows by stop order (see
+ * `diff-stop-pairs.ts`). A trip unedited on both sides whose pattern and encoded
  * times are equal is unchanged without reading a row: patterns hold no
  * trip_id, and raw-equal cells are equal whatever the rename maps. Every other trip is read with
  * `stopTimesForTrip`, so edits are seen, and compared cell by cell.
@@ -26,6 +26,7 @@ import {
   type GroupIds,
   type GroupResult,
 } from './diff-groups';
+import { pairStopTimes } from './diff-stop-pairs';
 import type { ReferenceStore } from './feed-reference';
 
 const TABLE = 'stop_times';
@@ -225,6 +226,14 @@ export function tripsOf(s: ReferenceStore): string[] {
   return s.hasTable(TABLE) ? s.tripsWithStopTimes() : [];
 }
 
+function comparer(cols: string[], maps: RenameMaps): GroupComparer {
+  return new GroupComparer(
+    new CellComparer(TABLE, cols, maps),
+    'stop_sequence',
+    (a, b) => pairStopTimes(a, b, maps.stop_id)
+  );
+}
+
 /** Diff every trip's stop_times of the reference against `live`. */
 export function diffStopTimes(
   ref: ReferenceStore,
@@ -243,10 +252,7 @@ export function diffStopTimes(
   if (tripsA.length > 0 && tripsB.length > 0) {
     oneSidedColumns(out, cols, out.refPresent, presentStopTimeColumns(live));
   }
-  const cmp = new GroupComparer(
-    new CellComparer(TABLE, cols, maps),
-    'stop_sequence'
-  );
+  const cmp = comparer(cols, maps);
   const pa = tripsA.length > 0 ? ref.patternReader() : null;
   const pb = tripsB.length > 0 ? live.patternReader() : null;
   const fast = pa && pb ? new FastPath(pa, pb) : null;
@@ -277,7 +283,7 @@ export function diffStopTimes(
   }
   if (repeats > 0) {
     console.warn(
-      `[FeedDiff] stop_times: ${repeats} row(s) repeat a stop_sequence of their trip; they show as added or removed`
+      `[FeedDiff] stop_times: ${repeats} row(s) repeat a stop_sequence of their trip`
     );
   }
   return out;
@@ -290,8 +296,7 @@ export function stopTimesTrip(
   ids: GroupIds,
   maps: RenameMaps
 ): GroupComparison {
-  const cmp = new CellComparer(TABLE, columnsOf(ref, live, TABLE), maps);
   const a = ref.hasTable(TABLE) ? ref.stopTimesForTrip(ids.ref) : [];
   const b = live.hasTable(TABLE) ? live.stopTimesForTrip(ids.live) : [];
-  return new GroupComparer(cmp, 'stop_sequence').compare(a, b);
+  return comparer(columnsOf(ref, live, TABLE), maps).compare(a, b);
 }

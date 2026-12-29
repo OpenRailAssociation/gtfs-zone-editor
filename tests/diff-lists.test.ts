@@ -102,10 +102,10 @@ describe('routeServiceDiff', () => {
 describe('list pieces', () => {
   it('dots a row only when it has an entry', () => {
     expect(entryDot(undefined)).toBe('');
-    expect(entryDot(added)).toContain('status-success');
+    expect(entryDot(added)).toContain('--color-success');
     expect(withDiffDot('<a>row</a>', '')).toBe('<a>row</a>');
     expect(withDiffDot('<a>row</a>', entryDot(changed))).toContain(
-      'status-warning'
+      '--color-warning'
     );
   });
 

@@ -7,6 +7,7 @@
  */
 
 import { gtfsName } from 'gtfs-zone-web-common/gtfs/field';
+import { pathwayDirection } from 'gtfs-zone-web-common/gtfs/station/pathway-direction';
 import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import type { EditorFeed } from '../feed/editor-feed';
@@ -20,13 +21,16 @@ import {
   diffOldValueHtml,
   restoreButtons,
 } from '../utils/diff-field';
+import { entityHeader } from '../utils/entity-header';
+import { fileLink } from '../utils/file-link';
+import { renderPathwayDirection } from '../utils/pathway-switch';
 import { isDiffFile, type DiffFileFeature } from '../feed/diff-files';
 import { removedFeatureFields } from '../utils/zone-diff';
 import type { DiffController } from './diff-controller';
 import { onDiffReverted } from './diff-revert-ui';
 import { openModal } from './navigation-actions';
 import { getPageStateManager, pageStateHref } from './page-state-manager';
-import { guardDiffRead, pageDiffOn } from './page-diff';
+import { guardDiffRead, pageDiffOn, removedEntities } from './page-diff';
 
 type Row = Readonly<Record<string, string>>;
 
@@ -60,6 +64,17 @@ export function installRemovedEntityView(newDeps: RemovedEntityDeps): void {
     if (target?.closest('[data-removed-diff-on]')) {
       console.log('[RemovedEntityView] turning diff mode on');
       void newDeps.diff.setEnabled(true);
+      return;
+    }
+    const direction = target?.closest('[data-removed-pathway]');
+    if (direction) {
+      const key = direction.getAttribute('data-removed-pathway')!;
+      console.log(`[RemovedEntityView] opening the other direction, ${key}`);
+      void getPageStateManager().navigateTo({
+        type: 'removed',
+        table: 'pathways',
+        key,
+      });
       return;
     }
     const link = target?.closest<HTMLAnchorElement>(
@@ -180,6 +195,12 @@ export async function renderRemovedEntity(
   }
 
   const sections: string[] = [];
+  if (table === 'pathways' && entity && 'reference' in entity) {
+    sections.push(await removedDirection(feed, entity.reference!));
+    if (!pageDiffOn()) {
+      return diffOff();
+    }
+  }
   for (const [tbl, e] of [
     [table, entity],
     [companionTable, companion],
@@ -214,16 +235,45 @@ export async function renderRemovedEntity(
     ${sections.join('')}`);
 }
 
-function header(key: string, file: string, actions: string): string {
+/**
+ * The switch to the other row of a connection when that is removed too, else
+ * nothing: one that is still live has its own page and its own mark on the map.
+ */
+async function removedDirection(
+  feed: RemovedEntityDeps['feed'],
+  pathway: Row
+): Promise<string> {
+  const rows = (await removedEntities('pathways')).map(({ row }) => row);
+  const direction = pathwayDirection(rows, pathway);
+  if (direction.rows.length === 0) {
+    return '';
+  }
+  const ends = [pathway.from_stop_id, pathway.to_stop_id];
+  const stops = [
+    ...(await removedEntities('stops')).map(({ row }) => row),
+    ...((await feed.byKeys('stops', ends)) as (Row | null)[]),
+  ];
+  const names = new Map(
+    stops.flatMap((stop) => (stop ? [[stop.stop_id, stop.stop_name]] : []))
+  );
   return `
-    <div>
-      <div class="flex flex-wrap items-center gap-2">
-        <h2 class="text-lg font-semibold break-all">${escapeHtml(key || file)}</h2>
-        ${diffBadge({ kind: 'removed', formatting: false })}
-        ${actions}
-      </div>
-      <div class="mt-1 text-sm opacity-70">${gtfsName(file)}</div>
+    <div class="card bg-base-100 shadow-lg">
+      <div class="card-body p-4 space-y-2">${renderPathwayDirection(
+        direction,
+        pathway,
+        (stop_id) => names.get(stop_id),
+        (pathway_id) => `data-removed-pathway="${escapeHtml(pathway_id)}"`
+      )}</div>
     </div>`;
+}
+
+function header(key: string, file: string, actions: string): string {
+  return entityHeader({
+    titleHtml: escapeHtml(key || file),
+    detailHtml: fileLink(file),
+    diffBadge: diffBadge({ kind: 'removed', formatting: false }),
+    diffActions: actions,
+  });
 }
 
 /** The live page of `key` in `table`, or null when it has none. */
@@ -277,7 +327,7 @@ function removedFeatureBody(entity: DiffFileFeature, file: string): string {
     <div class="alert alert-error alert-soft text-sm">
       <span>${tHtml('diff.removedPage.featureNote', { file })}</span>
     </div>
-    ${card(gtfsName(file), `<div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-removed-fields="${escapeHtml(file)}">${items}</div>`)}`;
+    ${card(fileLink(file), `<div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-removed-fields="${escapeHtml(file)}">${items}</div>`)}`;
 }
 
 /** Every field the reference row gives a value, read-only and struck. */
@@ -290,7 +340,7 @@ function fieldsSection(table: string, row: Row): string {
     )
     .join('');
   return card(
-    gtfsName(diffFileName(table)),
+    fileLink(diffFileName(table)),
     `<div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-removed-fields="${escapeHtml(table)}">${items}</div>`
   );
 }
@@ -327,7 +377,7 @@ function groupSection(table: string, rows: Row[], idColumn?: string): string {
         )}</div>`
       : '';
   return card(
-    `${gtfsName(diffFileName(table))} <span class="text-sm font-normal opacity-70">${escapeHtml(t('diff.removedPage.rows', { count: rows.length }))}</span>`,
+    `${fileLink(diffFileName(table))} <span class="text-sm font-normal opacity-70">${escapeHtml(t('diff.removedPage.rows', { count: rows.length }))}</span>`,
     `<div class="overflow-x-auto"><table class="table table-xs" data-removed-rows="${escapeHtml(table)}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${more}`
   );
 }

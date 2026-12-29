@@ -4,7 +4,7 @@
  * re-keys and edits that pair or un-pair a rename included; a patch then
  * its undo gives an empty diff; compaction leaves the diff unchanged; an
  * edit finds renames again only from the first rename step reading a
- * table it touched; a column added to one trip or shape and taken back
+ * table it touched, a stop_times edit only while there are trip ids to pair; a column added to one trip or shape and taken back
  * again lists no column, and an update reads only the groups it touched.
  * Non-table files written by a file patch or a batch's files follow too,
  * and a file edit then its undo leaves no entry.
@@ -34,7 +34,7 @@ import { RENAME_STEPS } from '../src/feed/diff-renames';
 import { FeedReference } from '../src/feed/feed-reference';
 import { applyPatch } from '../src/feed/patch-apply';
 import { batch, deleteOp, insertOp, updateOp } from '../src/feed/patch-build';
-import type { SingleGTFSPatch } from '../src/types/patch';
+import type { GTFSPatch, SingleGTFSPatch } from '../src/types/patch';
 import { importZip, zipCsvs, type Csvs } from './feed-io';
 
 const { files } = vi.hoisted(() => ({
@@ -791,7 +791,7 @@ describe('incremental feed diff', () => {
     const o = await opened();
     const spies = RENAME_STEPS.map((step) => vi.spyOn(step, 'run'));
     /** Runs of each step while the edit is applied. */
-    const edit = async (op: SingleGTFSPatch | null) => {
+    const edit = async (op: GTFSPatch | null) => {
       spies.forEach((spy) => spy.mockClear());
       await o.api.edit(op!);
       const calls = spies.map((spy) => spy.mock.calls.length);
@@ -807,12 +807,42 @@ describe('incremental feed diff', () => {
     const [time] = o.store().stopTimesForTrip('T1');
     expect(
       await edit(updateOp('stop_times', time, { ...time, stop_headsign: 'X' }))
-    ).toEqual(from('trip_id'));
+    ).toEqual(kinds.map(() => 0));
 
     const [stop] = rowsOf(o.store(), 'stops');
     expect(
       await edit(updateOp('stops', stop, { ...stop, stop_name: 'Other' }))
     ).toEqual(from('stop_id'));
+
+    // One trip re-keyed with another time leaves ids to pair on both sides,
+    // which a stop_times edit can now match.
+    const [trip] = rowsOf(o.store(), 'trips').filter((r) => r.trip_id === 'T1');
+    const times = o.store().stopTimesForTrip('T1');
+    const moved = times.map((r, n) => ({
+      ...r,
+      trip_id: 'T9',
+      stop_headsign: '',
+      ...(n === 0 && { departure_time: '08:01:00' }),
+    }));
+    await edit(
+      batch([
+        ...times.map((r) => deleteOp('stop_times', r)),
+        updateOp('trips', trip, { ...trip, trip_id: 'T9' }),
+        ...moved.map((r) => insertOp('stop_times', r)),
+      ])
+    );
+    expect(o.live.list('trips')).toHaveLength(2);
+    expect(
+      await edit(
+        updateOp('stop_times', moved[0], {
+          ...moved[0],
+          departure_time: '08:00:00',
+        })
+      )
+    ).toEqual(from('trip_id'));
+    expect(o.live.list('trips')).toMatchObject([
+      { key: 'T9', renamedFrom: 'T1' },
+    ]);
   });
 
   it('lists no column once a column added to one trip or shape is taken back', async () => {

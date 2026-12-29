@@ -4,10 +4,12 @@
  * at its reference position; a moved stop gives both points and the line
  * between them, a formatting-only move gives one point; a changed shape
  * gives its live and reference lines; a trip without a shape whose stop
- * list changed gives both stop list lines. After an edit the geometry
+ * list changed gives both stop list lines; a redrawn zone gives its live
+ * polygon and its old one. After an edit the geometry
  * equals a fresh diff's, and the edit's undo gives no geometry. Live and
  * removed features carry a name label (`old -> new` for a renamed stop);
- * a changed entity's old geometry and a move line carry none.
+ * a changed entity's old geometry and a move line carry none. Each names the
+ * live routes or stations it is part of.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#diff-core
  */
 
@@ -255,6 +257,106 @@ describe('diff geometry', () => {
         f.properties.label,
       ])
     ).toEqual([['removed', 'reference', '1 T2']]);
+  });
+
+  it('names the live routes and stations each mark is part of', async () => {
+    const stops = (platform: string) =>
+      `stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station\nS1,One,47.0,8.0,,\nS2,Two,47.1,8.1,,\nS3,Three,47.2,8.2,,\nST,Hall,47.3,8.3,1,\nP,${platform},47.3,8.3,,ST\nGONE,Gone,47.3,8.3,,ST\n`;
+    const routes = `${CSVS.routes}R2,A,2,3\n`;
+    const trips = `${CSVS.trips}R2,WD,T3,\nR2,WD,T4,SH1\n`;
+    const T3 = 'T3,10:00:00,10:00:00,S1,1\nT3,10:10:00,10:10:00,S2,2\n';
+    const ref = await store({
+      ...CSVS,
+      stops: stops('Old'),
+      routes,
+      trips,
+      stop_times: CSVS.stop_times + T3,
+    });
+    const live = await store({
+      ...CSVS,
+      stops: stops('New').replace(/GONE.*\n/, ''),
+      routes: routes.replace('R1', 'R9'),
+      trips: trips.replaceAll('R1', 'R9'),
+      stop_times: (CSVS.stop_times + T3).replace(/(T[23],.*),S2,2/g, '$1,S3,2'),
+      shapes: CSVS.shapes.replace('SH1,47.1,8.1,2', 'SH1,47.15,8.1,2'),
+    });
+    const g = FeedDiff.compute(ref, live).geometry(live);
+    const owners = (features: DiffFeature[]) =>
+      features.map(({ properties: { key, side, owners } }) => [
+        key,
+        side,
+        (JSON.parse(owners!) as string[]).sort(),
+      ]);
+    expect(owners(g.stops.features)).toEqual([
+      ['P', 'live', ['stops:ST']],
+      ['GONE', 'reference', ['stops:ST']],
+    ]);
+    const both = ['routes:R2', 'routes:R9'];
+    expect(owners(g.shapes.features)).toEqual([
+      ['SH1', 'live', both],
+      ['SH1', 'reference', both],
+    ]);
+    // T2 and T3 run the same line, so it is drawn once and is part of both.
+    expect(owners(g.stopLists.features)).toEqual([
+      ['T2', 'live', both],
+      ['T2', 'reference', both],
+    ]);
+  });
+
+  it('places zones, with the old outline of a redrawn one', async () => {
+    const zone = (id: string, name: string, x: number) => ({
+      type: 'Feature',
+      id,
+      properties: { stop_name: name },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [x, 0],
+            [x + 1, 0],
+            [x, 1],
+            [x, 0],
+          ],
+        ],
+      },
+    });
+    const feed = async (...features: unknown[]) => {
+      const zip = await zipCsvs(CSVS, {
+        'locations.geojson': JSON.stringify({
+          type: 'FeatureCollection',
+          features,
+        }),
+      });
+      return (await importZip(zip)).store;
+    };
+    const ref = await feed(
+      zone('SAME', 'Same', 0),
+      zone('NAME', 'Old', 1),
+      zone('DRAWN', 'Drawn', 2),
+      zone('GONE', 'Gone', 3)
+    );
+    const live = await feed(
+      zone('SAME', 'Same', 0),
+      zone('NAME', 'New', 1),
+      zone('DRAWN', 'Drawn', 5),
+      zone('ADD', '', 6)
+    );
+    const g = FeedDiff.compute(ref, live).geometry(live);
+    expect(
+      g.zones.features.map(({ properties: p, geometry }) => [
+        p.key,
+        p.state,
+        p.side,
+        p.label,
+        (geometry.coordinates as number[][][])[0][0][0],
+      ])
+    ).toEqual([
+      ['NAME', 'changed', 'live', 'New', 1],
+      ['DRAWN', 'changed', 'reference', undefined, 2],
+      ['DRAWN', 'changed', 'live', 'Drawn', 5],
+      ['GONE', 'removed', 'reference', 'Gone', 3],
+      ['ADD', 'added', 'live', 'ADD', 6],
+    ]);
   });
 
   it('follows an edit, and is empty after its undo', async () => {

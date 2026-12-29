@@ -1,28 +1,31 @@
 /**
  * The pieces every element shows its diff with (ADR 0001): a dot in the
- * state's colour, the old value struck under the new one, and a badge for a
- * page title. Pure HTML; what goes in them comes from `modules/page-diff`.
+ * state's colour with its sign, the old value struck under the new one, and a
+ * badge for a page title. Pure HTML; what goes in them comes from `modules/page-diff`.
  */
 
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { tooltipContentAttr } from 'gtfs-zone-web-common/ui/field-label';
+import { SIGN } from 'gtfs-zone-web-common/marks/glyphs';
+import { GRID, INK, PAPER } from 'gtfs-zone-web-common/marks/tokens';
 import { renderNavIcon } from 'gtfs-zone-web-common/ui/nav-icons';
 import type { RevertRef, RevertRow } from '../feed/diff-revert';
 import type { DiffEntry, DiffKind } from '../feed/feed-diff';
 import { t } from '../i18n/messages';
 import { diffFileName } from './diff-changes';
+import { DIFF_STATE_TOKENS } from './diff-state-tokens';
+import { headerButton } from './entity-header';
 import { pageDiffOn } from '../modules/page-diff';
 
 /** A row's state, or a column with values on one side only. */
 export type DiffDotState = DiffKind | 'columnAdded' | 'columnRemoved';
 
-// Whole class names, so Tailwind finds them in the source.
-const DOT_CLASS: Record<DiffDotState, { solid: string; hollow: string }> = {
-  added: { solid: 'status-success', hollow: 'border-success' },
-  columnAdded: { solid: 'status-success', hollow: 'border-success' },
-  changed: { solid: 'status-warning', hollow: 'border-warning' },
-  removed: { solid: 'status-error', hollow: 'border-error' },
-  columnRemoved: { solid: 'status-error', hollow: 'border-error' },
+const DOT_KIND: Record<DiffDotState, DiffKind> = {
+  added: 'added',
+  columnAdded: 'added',
+  changed: 'changed',
+  removed: 'removed',
+  columnRemoved: 'removed',
 };
 
 function dotTitle(state: DiffDotState, formatting: boolean): string {
@@ -44,9 +47,9 @@ function dotTitle(state: DiffDotState, formatting: boolean): string {
 }
 
 /**
- * A dot in the state's colour, with its meaning as tooltip. A formatting-only
- * change is hollow, so it reads apart from a real one at a glance. `detail`
- * is HTML added to the tooltip under the meaning.
+ * A dot in the state's colour with its sign, as on the map, and its meaning as
+ * tooltip. A formatting-only change is paper inside, so it reads apart from a
+ * real one at a glance. `detail` is HTML added to the tooltip under the meaning.
  */
 export function diffDot(
   state: DiffDotState,
@@ -54,10 +57,17 @@ export function diffDot(
   detail = ''
 ): string {
   const title = dotTitle(state, formatting);
-  const shape = formatting
-    ? `inline-block size-2 shrink-0 rounded-full border ${DOT_CLASS[state].hollow}`
-    : `status ${DOT_CLASS[state].solid} shrink-0`;
-  return `<span class="${shape} field-tooltip-trigger" role="img" data-diff-dot="${state}" aria-label="${escapeHtml(title)}" ${tooltipContentAttr(escapeHtml(title) + detail)}></span>`;
+  const kind = DOT_KIND[state];
+  const inside = formatting ? PAPER : `var(${DIFF_STATE_TOKENS[kind].token})`;
+  const middle = GRID / 2;
+  return `<span class="inline-flex size-3 shrink-0 align-middle field-tooltip-trigger" role="img" data-diff-dot="${state}"${formatting ? ' data-diff-formatting' : ''} aria-label="${escapeHtml(title)}" ${tooltipContentAttr(escapeHtml(title) + detail)}><svg class="size-full" viewBox="0 0 ${GRID} ${GRID}" aria-hidden="true"><circle cx="${middle}" cy="${middle}" r="${middle}" fill="${INK}"/><circle cx="${middle}" cy="${middle}" r="${middle - 2}" style="fill:${inside}"/><path d="${SIGN[kind]}" transform="translate(${middle} ${middle}) scale(1.4) translate(${-middle} ${-middle})" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/></svg></span>`;
+}
+
+/** The same as a CSS `background`, for the swatch of web-common's lists. */
+export function diffSwatch(kind: DiffKind, formatting: boolean): string {
+  const sign = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="5 5 14 14"><path d="${SIGN[kind]}" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+  const inside = formatting ? PAPER : `var(${DIFF_STATE_TOKENS[kind].token})`;
+  return `url("data:image/svg+xml,${encodeURIComponent(sign)}") center / contain no-repeat, ${inside}`;
 }
 
 /** The field of one diff entry a revert button takes back. */
@@ -219,8 +229,8 @@ export function diffRenamedFromHtml(
   });
 }
 
-/** What a page title's badge offers to undo the entity's difference. */
-interface BadgeActions {
+/** What an entity's page header offers to undo its difference. */
+interface HeaderRevert {
   /** The diff entry a changed entity's "Revert all" takes back. */
   revert?: { table: string; key: string };
   /**
@@ -228,56 +238,51 @@ interface BadgeActions {
    * back: `fields` of entry `key`, or the whole entry.
    */
   renameBack?: { table: string; key: string; fields?: string[] };
-  /** The page's own delete flow, which an added entity's "Remove" runs. */
-  remove?: { table: string; id: string };
 }
 
 /**
- * The buttons a page title's badge offers while diff mode is on: "Revert
- * all" on a changed entity, renaming a renamed id back too, "Rename back"
- * on a renamed one without it, and "Remove" on an added one.
+ * The page header's diff button while diff mode is on: "Revert all" on a
+ * changed entity, renaming a renamed id back too, or "Rename back" on a
+ * renamed one without it. An added entity has none: the page's own delete
+ * takes it back.
  */
-function diffBadgeActions(
+export function diffHeaderActions(
   entity: Pick<DiffEntry, 'kind' | 'renamedFrom'>,
-  actions: BadgeActions
+  actions: HeaderRevert
 ): string {
-  if (!pageDiffOn()) {
+  if (!pageDiffOn() || entity.kind !== 'changed') {
     return '';
   }
-  const button = 'btn btn-ghost btn-xs';
-  if (
-    entity.kind === 'changed' &&
-    entity.renamedFrom !== undefined &&
-    !actions.revert &&
-    actions.renameBack
-  ) {
-    const { table, key, fields } = actions.renameBack;
-    const target = fields
-      ? `data-fields="${escapeHtml(fields.join(','))}"`
-      : 'data-diff-whole';
-    const title = t('diff.renameBack', { id: entity.renamedFrom });
-    return `<button type="button" class="${button}" data-diff-revert ${target} data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}" title="${escapeHtml(title)}">${renderNavIcon('undo', { sizeClass: 'size-3' })}${escapeHtml(t('diff.renameBackShort'))}</button>`;
-  }
-  if (entity.kind === 'changed' && actions.revert) {
+  const icon = renderNavIcon('undo', { sizeClass: 'h-4 w-4' });
+  if (actions.revert) {
     const { table, key } = actions.revert;
-    const title = t('diff.revertAllTitle');
-    return `<button type="button" class="${button}" data-diff-revert data-diff-whole data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}" title="${escapeHtml(title)}">${renderNavIcon('undo', { sizeClass: 'size-3' })}${escapeHtml(t('diff.revertAll'))}</button>`;
+    return headerButton({
+      label: t('diff.revertAll'),
+      icon,
+      data: { 'diff-revert': '', 'diff-whole': '', table, key },
+      title: t('diff.revertAllTitle'),
+    });
   }
-  if (entity.kind === 'added' && actions.remove) {
-    const { table, id } = actions.remove;
-    const title = t('diff.removeTitle');
-    return `<button type="button" class="${button} text-error" data-diff-remove data-table="${escapeHtml(table)}" data-id="${escapeHtml(id)}" title="${escapeHtml(title)}">${escapeHtml(t('diff.remove'))}</button>`;
+  if (entity.renamedFrom !== undefined && actions.renameBack) {
+    const { table, key, fields } = actions.renameBack;
+    return headerButton({
+      label: t('diff.renameBackShort'),
+      icon,
+      data: {
+        'diff-revert': '',
+        ...(fields ? { fields: fields.join(',') } : { 'diff-whole': '' }),
+        table,
+        key,
+      },
+      title: t('diff.renameBack', { id: entity.renamedFrom }),
+    });
   }
   return '';
 }
 
-/**
- * The badge beside a page title saying how the entity differs, followed by
- * the `actions` buttons (`diffBadgeActions`) that apply to it.
- */
+/** The badge beside a page title saying how the entity differs. */
 export function diffBadge(
-  entity: Pick<DiffEntry, 'kind' | 'formatting' | 'renamedFrom'>,
-  actions: BadgeActions = {}
+  entity: Pick<DiffEntry, 'kind' | 'formatting' | 'renamedFrom'>
 ): string {
   let text: string;
   let color: string;
@@ -297,7 +302,7 @@ export function diffBadge(
     text = t('diff.badgeChanged');
     color = 'badge-warning';
   }
-  return `<span class="badge badge-sm ${color}" data-diff-badge="${entity.kind}">${escapeHtml(text)}</span>${diffBadgeActions(entity, actions)}`;
+  return `<span class="badge badge-sm ${color} h-auto min-h-5 max-w-full whitespace-normal [overflow-wrap:anywhere]" data-diff-badge="${entity.kind}">${escapeHtml(text)}</span>`;
 }
 
 /**
@@ -310,13 +315,27 @@ export function restoreButtons(
   key: string,
   children: RevertRef[]
 ): string {
-  const target = `data-diff-revert data-diff-whole data-table="${escapeHtml(table)}" data-key="${escapeHtml(key)}"`;
-  const restore = `<button type="button" class="btn btn-xs btn-primary" ${target} title="${escapeHtml(t('diff.restoreTitle'))}">${escapeHtml(t('diff.restore'))}</button>`;
+  const icon = renderNavIcon('undo', { sizeClass: 'h-4 w-4' });
+  const data = { 'diff-revert': '', 'diff-whole': '', table, key };
+  const restore = headerButton({
+    label: t('diff.restore'),
+    icon,
+    data,
+    title: t('diff.restoreTitle'),
+  });
   if (children.length === 0) {
     return restore;
   }
   const files = groupRevertRefs(children)
     .map(({ table: tbl, keys }) => `${diffFileName(tbl)}: ${keys.length}`)
     .join(', ');
-  return `${restore}<button type="button" class="btn btn-xs btn-outline" ${target} data-diff-children title="${escapeHtml(files)}">${escapeHtml(t('diff.restoreWithChildren', { count: children.length }))}</button>`;
+  return (
+    restore +
+    headerButton({
+      label: t('diff.restoreWithChildren', { count: children.length }),
+      icon,
+      data: { ...data, 'diff-children': '' },
+      title: files,
+    })
+  );
 }

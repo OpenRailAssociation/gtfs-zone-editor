@@ -5,11 +5,12 @@
  */
 
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
+import { pathwayIcon } from 'gtfs-zone-web-common/marks/svg';
 import { pageStateHref } from '../modules/page-state-manager';
 import { t } from '../i18n/messages';
 import { diffDot } from './diff-field';
 import { getStopDisplay, renderOptionLabel } from './entity-display';
-import { pathwayModeLabel } from './pathway-modes';
+import { modeName } from 'gtfs-zone-web-common/gtfs/station/station-labels';
 
 export interface RemovedPathway {
   key: string;
@@ -54,7 +55,7 @@ export function renderRemovedPathwayRow(
   const stop = otherStop
     ? renderOptionLabel(getStopDisplay(otherStop as Record<string, string>))
     : String(otherStopId ?? '');
-  const mode = pathwayModeLabel(Number(pathway.reference.pathway_mode) || 0);
+  const mode = modeName(pathway.reference.pathway_mode);
   const text = t(direction === 'to' ? 'ref.pathwayTo' : 'ref.pathwayFrom', {
     mode,
     stop,
@@ -65,5 +66,5 @@ export function renderRemovedPathwayRow(
     key: pathway.key,
   });
   const label = `<span class="flex-1 min-w-0 truncate line-through opacity-60">${escapeHtml(text)}</span>`;
-  return `<a class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200" href="${escapeHtml(href)}" data-diff-removed="${escapeHtml(pathway.key)}">${diffDot('removed', false)}${label}</a>`;
+  return `<a class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200" href="${escapeHtml(href)}" data-diff-removed="${escapeHtml(pathway.key)}">${pathwayIcon(pathway.reference.pathway_mode)}${diffDot('removed', false)}${label}</a>`;
 }

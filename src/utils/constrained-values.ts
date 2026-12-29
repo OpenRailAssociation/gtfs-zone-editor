@@ -10,7 +10,7 @@
  * nothing in them changes for the life of the page.
  */
 
-import type { OptionPickerItem } from '../modules/option-picker-modal';
+import type { OptionPickerItem } from 'gtfs-zone-web-common/ui/option-picker';
 import { getLocale } from 'gtfs-zone-web-common/i18n/index';
 import { dateFormat } from 'gtfs-zone-web-common/i18n/fmt';
 

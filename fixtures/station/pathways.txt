@@ -1,0 +1,11 @@
+pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,length,traversal_time,stair_count
+north_stairs,deep_north,deep_tickets,2,1,,25,-24
+north_escalator_down,deep_north,deep_tickets,4,0,,30,
+north_escalator_up,deep_tickets,deep_north,4,0,,30,
+south_stairs,deep_south,deep_passage,2,1,,25,-24
+gates,deep_tickets,deep_passage,6,1,,10,
+hall_walk,deep_tickets,deep_passage,1,1,45,40,
+red_stairs,deep_passage,deep_red_rear,2,1,,30,-32
+blue_escalator,deep_passage,deep_blue,4,0,,60,
+blue_lift,deep_tickets,deep_blue,5,1,,45,
+red_front_walk,deep_red_rear,deep_red_front,1,1,20,18,

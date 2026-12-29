@@ -19,7 +19,7 @@ import {
   type EditableTableDeps,
 } from './editable-table';
 import { emptyState } from './fares-modal';
-import { showOptionPickerModal } from './option-picker-modal';
+import { showOptionPickerModal } from 'gtfs-zone-web-common/ui/option-picker';
 import type { EditorFeed, FeedEditEvent } from '../feed/editor-feed';
 import {
   MATRIX_ROW_LIMIT,
@@ -51,6 +51,7 @@ import {
   translatableTables,
 } from '../utils/translation-targets';
 import { generateCompositeKeyFromRecord } from '../utils/gtfs-primary-keys';
+import { fileLink } from '../utils/file-link';
 import { specStoreName } from '../utils/spec-field-edit';
 import {
   isValidLanguageCode,
@@ -70,6 +71,8 @@ import {
 } from './page-diff';
 import { translationRecordFields } from '../utils/translation-targets';
 import { t, tHtml } from '../i18n/messages';
+import { renderCount } from '../utils/count-text';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 export type TranslationsModalDeps = EditableTableDeps;
 
@@ -265,11 +268,6 @@ async function buildEntries(feed: EditorFeed): Promise<TranslationEntry[]> {
   return entries;
 }
 
-function docLink(anchor: string): string {
-  return `<a href="https://gtfs.org/documentation/schedule/reference/#${anchor}"
-    target="_blank" rel="noopener noreferrer" class="link">${t('fares.reference')}</a>.`;
-}
-
 export async function showTranslationsModal(
   deps: TranslationsModalDeps,
   target: TranslationsModalTarget = {}
@@ -450,10 +448,15 @@ export async function showTranslationsModal(
           </div>`;
     const covered = coverage(view);
     const total = view.rows.length;
-    const chips = view.languages
-      .map(
-        (lang) =>
-          `<span class="badge badge-ghost badge-sm whitespace-nowrap">${escapeHtml(t('translations.coverage', { lang, done: covered.get(lang) ?? 0, total }))}</span>`
+    const counts = view.languages
+      .map((lang) =>
+        renderCount(
+          t('translations.coverage', {
+            lang,
+            done: covered.get(lang) ?? 0,
+            total,
+          })
+        )
       )
       .join('');
     return `
@@ -468,7 +471,7 @@ export async function showTranslationsModal(
           ${t('translations.untranslatedOnly')}
         </label>
       </div>
-      <div class="flex flex-wrap gap-1 mb-2">${chips}</div>`;
+      <div class="flex flex-wrap gap-x-3 mb-2">${counts}</div>`;
   };
 
   const renderMatrixBody = (view: MatrixView): string => {
@@ -849,12 +852,12 @@ export async function showTranslationsModal(
   try {
     await showSidebarModal({
       title: t('translations.title'),
-      intro: INTRO,
+      intro: `${INTRO} ${fileLink(GTFS_TABLES.TRANSLATIONS)}`,
       initialId,
       refreshRef,
       onSelect: tabs.onSelect,
       selectRef: tabs.selectRef,
-      boxClassName: 'max-w-7xl w-11/12',
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       entries: [
         ...entries.map((entry) => ({
           id: entry.id,
@@ -867,7 +870,7 @@ export async function showTranslationsModal(
             entry.id === 'feed_info'
               ? entry.file
               : `${entry.file}: ${entry.fields[0]}`,
-          note: `${MATRIX_NOTE} ${docLink('translationstxt')}`,
+          note: MATRIX_NOTE,
           count: async () =>
             (await scanTranslations()).counts.get(entry.id) ?? 0,
           renderPane: () => {
@@ -879,7 +882,7 @@ export async function showTranslationsModal(
           id: ALL_ROWS_ID,
           group: 'translations.txt',
           label: t('translations.allRows'),
-          note: `${RAW_NOTE} ${docLink('translationstxt')}`,
+          note: RAW_NOTE,
           count: async () => (await rowsOf(GTFS_TABLES.TRANSLATIONS)).length,
           renderPane: () => {
             activeEntry = null;

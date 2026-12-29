@@ -16,6 +16,7 @@ interface ShortcutHost {
   };
   mapController?: {
     clearHighlights: () => void;
+    isMovingStop: () => boolean;
   };
   searchController?: {
     clearSearch: () => void;
@@ -127,6 +128,9 @@ function clearSearches(host: ShortcutHost): void {
     mapSearch.blur();
   }
 
-  host.mapController?.clearHighlights();
+  // Escape in a field must not end a move by dropping the selection.
+  if (!host.mapController?.isMovingStop()) {
+    host.mapController?.clearHighlights();
+  }
   host.searchController?.clearSearch();
 }

@@ -1,6 +1,6 @@
 /**
- * Diff mode state: `diff=1` rides in the feed half of the hash and survives a
- * round trip next to any page state, the summary totals add up every table,
+ * Diff mode state: `diff=1` rides in the feed half of the hash, `labels=1`
+ * only beside it, and both survive a round trip next to any page state, the summary totals add up every table,
  * a reference that did not load is named by why (full disk, out of memory,
  * anything else), the banner names the reference (the import when none is
  * chosen) and offers "Back to the import" only while one is, and a built
@@ -19,24 +19,30 @@ import {
   diffInParams,
   diffLoadError,
   diffTotals,
+  labelsInParams,
   referenceActions,
   referenceDisplayLabel,
   swapReference,
   urlHost,
-  withDiffParam,
+  withDiffParams,
 } from '../src/utils/diff-mode';
 
 /** The full hash for a state with diff mode on or off, read back. */
 function roundTrip(
   state: PageState,
-  on: boolean
-): { state: PageState; diff: boolean } {
+  on: boolean,
+  labels = false
+): { state: PageState; diff: boolean; labels: boolean } {
   const manager = new PageStateManager<PageState>({ codec: pageStateCodec });
-  manager.setFeedParams(withDiffParam(manager.getFeedParams(), on), false);
+  manager.setFeedParams(
+    withDiffParams(manager.getFeedParams(), on, labels),
+    false
+  );
   const params = new URLSearchParams(manager.buildHash(state));
   return {
     state: pageStateCodec.fromParams(params),
     diff: diffInParams(params),
+    labels: labelsInParams(params),
   };
 }
 
@@ -56,7 +62,11 @@ function counts(partial: Partial<DiffCounts>): DiffCounts {
 describe('diff=1 in the hash', () => {
   it('round trips on home', () => {
     const home: PageState = { type: 'home' };
-    expect(roundTrip(home, true)).toEqual({ state: home, diff: true });
+    expect(roundTrip(home, true)).toEqual({
+      state: home,
+      diff: true,
+      labels: false,
+    });
   });
 
   it('round trips beside a page and a modal', () => {
@@ -65,18 +75,34 @@ describe('diff=1 in the hash', () => {
       stop_id: 'S1',
       modal: { type: 'check', table: 'stops.txt' },
     };
-    expect(roundTrip(state, true)).toEqual({ state, diff: true });
+    expect(roundTrip(state, true, true)).toEqual({
+      state,
+      diff: true,
+      labels: true,
+    });
   });
 
   it('is absent when diff mode is off', () => {
     const state: PageState = { type: 'route', route_id: 'R1' };
-    expect(roundTrip(state, false)).toEqual({ state, diff: false });
+    expect(roundTrip(state, false)).toEqual({
+      state,
+      diff: false,
+      labels: false,
+    });
   });
 
   it('keeps the other feed params when toggled', () => {
-    const on = withDiffParam({ other: 'x' }, true);
-    expect(on).toEqual({ other: 'x', diff: '1' });
-    expect(withDiffParam(on, false)).toEqual({ other: 'x' });
+    const on = withDiffParams({ other: 'x' }, true, true);
+    expect(on).toEqual({ other: 'x', diff: '1', labels: '1' });
+    expect(withDiffParams(on, true, false)).toEqual({ other: 'x', diff: '1' });
+    expect(withDiffParams(on, false, true)).toEqual({ other: 'x' });
+  });
+
+  it('reads labels=1 only beside diff=1', () => {
+    expect(labelsInParams(new URLSearchParams('diff=1&labels=1'))).toBe(true);
+    expect(labelsInParams(new URLSearchParams('labels=1'))).toBe(false);
+    expect(labelsInParams(new URLSearchParams('diff=1&labels=0'))).toBe(false);
+    expect(labelsInParams(new URLSearchParams('diff=1'))).toBe(false);
   });
 
   it('reads only diff=1 as on', () => {

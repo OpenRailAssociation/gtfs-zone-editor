@@ -18,6 +18,7 @@ import {
   emptyResult,
   oneSided,
   oneSidedColumns,
+  pairBySequence,
   pairEntry,
   type GroupComparison,
   type GroupIds,
@@ -58,6 +59,14 @@ export function* shapeColumns(
   }
 }
 
+function comparer(cols: string[], maps: RenameMaps): GroupComparer {
+  return new GroupComparer(
+    new CellComparer(TABLE, cols, maps),
+    SEQ,
+    pairBySequence(TABLE, SEQ)
+  );
+}
+
 /** Diff every shape of the reference against `live`. */
 export function diffShapes(
   ref: ReferenceStore,
@@ -71,7 +80,7 @@ export function diffShapes(
     return out;
   }
   const cols = columnsOf(ref, live, TABLE);
-  const cmp = new GroupComparer(new CellComparer(TABLE, cols, maps), SEQ);
+  const cmp = comparer(cols, maps);
   const presentA = new Set<string>();
   const presentB = new Set<string>();
   const perShape = new GroupPresence();
@@ -134,8 +143,7 @@ export function shapeGroup(
   ids: GroupIds,
   maps: RenameMaps
 ): GroupComparison {
-  const cmp = new CellComparer(TABLE, columnsOf(ref, live, TABLE), maps);
-  return new GroupComparer(cmp, SEQ).compare(
+  return comparer(columnsOf(ref, live, TABLE), maps).compare(
     rowsOf(ref, ids.ref),
     rowsOf(live, ids.live)
   );

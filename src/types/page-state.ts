@@ -97,7 +97,12 @@ export type PaneModalState = {
     table?: string;
     /** A row the pane opens on (Check: the record to scroll to and select). */
     row?: string;
-  };
+  } & (T extends 'files'
+    ? {
+        /** Show only the rows that differ from the diff reference. */
+        changed?: true;
+      }
+    : unknown);
 }[PaneModalType];
 
 /**
@@ -105,6 +110,19 @@ export type PaneModalState = {
  * page rather than to a separate modal page state.
  */
 export type ModalState = TimetableModalState | PaneModalState;
+
+/**
+ * `state` without the Files modal's "Only changed rows"; null when it does
+ * not have it.
+ */
+export function withoutChangedRows(state: PageState): PageState | null {
+  if (state.modal?.type !== 'files' || !state.modal.changed) {
+    return null;
+  }
+  const modal = { ...state.modal };
+  delete modal.changed;
+  return { ...state, modal };
+}
 
 /** Distributed so that narrowing on `type` still works through the modal field. */
 type WithModal<T> = T extends unknown ? T & { modal?: ModalState } : never;
@@ -119,6 +137,7 @@ export function isModalState(value: unknown): value is ModalState {
     type?: unknown;
     table?: unknown;
     row?: unknown;
+    changed?: unknown;
     route_id?: unknown;
     service_id?: unknown;
     direction_id?: unknown;
@@ -155,7 +174,15 @@ export function isModalState(value: unknown): value is ModalState {
   if (modal.row !== undefined && typeof modal.row !== 'string') {
     return false;
   }
-  return Object.keys(modal).every((k) => ['type', 'table', 'row'].includes(k));
+  if (
+    modal.changed !== undefined &&
+    (modal.type !== 'files' || modal.changed !== true)
+  ) {
+    return false;
+  }
+  return Object.keys(modal).every((k) =>
+    ['type', 'table', 'row', 'changed'].includes(k)
+  );
 }
 
 /**

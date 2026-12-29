@@ -9,6 +9,7 @@ import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { diffDot, diffOldValueHtml, diffRowRevertButton } from './diff-field';
 import type { StopTimeCellDiff } from './timetable-stop-time-diff';
 import type { RevertRow } from '../feed/diff-revert';
+import { onlyRenumbered } from './diff-group-rows';
 import { t, tHtml } from '../i18n/messages';
 
 // Whole class names, so Tailwind finds them in the source.
@@ -46,14 +47,14 @@ export function changedFieldsHtml(
 }
 
 /**
- * The row pairs a revert of the cell's row names: its one pair, or for a
- * renumbered row the removed and the added pair the diff sees, since it
- * pairs rows on stop_sequence.
+ * The row pairs a revert of the cell's row names: its one pair, or the
+ * removed and the added pair when the cell shows both. Null when the row only
+ * has another number: numbers go back with the whole trip, from its header.
  */
 export function stopTimeRevertRows(
   diff: StopTimeCellDiff,
   liveSequence: string | undefined
-): RevertRow[] {
+): RevertRow[] | null {
   if (diff.kind === 'removed') {
     return [{ reference: diff.reference.stop_sequence ?? '' }];
   }
@@ -62,7 +63,12 @@ export function stopTimeRevertRows(
     return [{ live }];
   }
   const reference = diff.old.stop_sequence ?? '';
-  return diff.renumbered ? [{ reference }, { live }] : [{ live, reference }];
+  if (diff.replaced) {
+    return [{ reference }, { live }];
+  }
+  return onlyRenumbered(diff.fields, live, reference)
+    ? null
+    : [{ live, reference }];
 }
 
 /**
@@ -82,15 +88,16 @@ export function stopTimeCellMarker(
     diff.kind === 'added'
       ? diffDot('added', false)
       : diffDot('changed', diff.formatting, changedFieldsHtml(diff, live));
+  const rows = stopTimeRevertRows(diff, live('stop_sequence'));
   const revert =
-    trip_id === undefined
+    trip_id === undefined || rows === null
       ? ''
       : diffRowRevertButton(
           'stop_times',
           trip_id,
           diff.kind === 'added' ? 'remove' : 'revert',
           {
-            rows: stopTimeRevertRows(diff, live('stop_sequence')),
+            rows,
             title: t(
               diff.kind === 'added'
                 ? 'tt.diffRemoveStopTime'
