@@ -314,7 +314,9 @@ those of what is part of it (`owners`: a shape's routes, a stop's station, a
 pathway line's rows and ends) stay at full strength and the others fade
 (`diffFocus`). The layers are kept on top of any added later. A click opens the
 live page of the element, or the trip's timetable, from any side of it, and the
-read-only page of a removed element.
+read-only page of a removed element. Two removed rows that are one connection open
+as one, and that page switches between them as a live pathway's does
+(`src/utils/pathway-switch.ts`, held by `tests/removed-pathway-page.test.ts`).
 
 **Layers of a station.** The same marks go over the layers of an open station.
 `StationDiffs` (`src/modules/station-diff.ts`) reads the station's rows from the
