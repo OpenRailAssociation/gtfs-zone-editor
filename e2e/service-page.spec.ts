@@ -136,6 +136,18 @@ test.describe('service page', () => {
     await expect(rows.filter({ hasText: 'Thanksgiving' })).toHaveCount(0);
   });
 
+  test('a selected day is kept when the page is left at once', async ({
+    page,
+  }) => {
+    await cell(page, '2026-10-09').evaluate((button: HTMLElement) => {
+      button.click();
+      window.location.hash = 'service=Boat-F1-Weekday-Summer-26';
+    });
+    await expect(page.locator('#undo-btn')).toBeEnabled();
+    await go(page, WEEKDAY);
+    await expect(cell(page, '2026-10-09')).toContainText('Removed');
+  });
+
   test('42 service-page-diff', async ({ page }) => {
     await cell(page, '2026-10-17').click();
     await expect(cell(page, '2026-10-17')).toContainText('Added');

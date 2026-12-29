@@ -409,7 +409,8 @@ its `calendar_dates` row, never the `calendar` row, and leaves the date with
 the one row it needs: none when the weekly pattern already says so, never one
 that repeats the pattern (an imported one is turned round or deleted), never
 two for the same date. Edits run one after the other, each on the rows the
-last one left. `tests/service-day-edit.test.ts` holds this from any state.
+last one left, and are kept when the user leaves the page meanwhile.
+`tests/service-day-edit.test.ts` holds the rows from any state.
 
 Excluding holidays takes the picked dates off in one patch through the same
 function. It lists what runs between start and end, on the day of a holiday

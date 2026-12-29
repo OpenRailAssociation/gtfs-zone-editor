@@ -226,7 +226,9 @@ export class ServiceDaysView {
       return;
     }
     this.daysRoot = root;
-    root.addEventListener('click', (event) => this.onDaysClick(event));
+    // The page stays on screen while the next service's loads.
+    const { id } = this;
+    root.addEventListener('click', (event) => this.onDaysClick(event, id));
     root.addEventListener('keydown', (event) => this.onKeydown(event));
     root.addEventListener('change', (event) => {
       const target = event.target as HTMLElement;
@@ -551,11 +553,11 @@ export class ServiceDaysView {
 
   // ===== Events on the days =====
 
-  private onDaysClick(event: MouseEvent): void {
+  private onDaysClick(event: MouseEvent, id: string): void {
     const target = event.target as Element;
     const cell = target.closest<HTMLElement>('[data-day]');
     if (cell) {
-      this.toggleDay(Number(cell.dataset.day));
+      this.toggleDay(id, Number(cell.dataset.day));
       return;
     }
     const button = target.closest<HTMLButtonElement>('button[data-cal]');
@@ -625,11 +627,10 @@ export class ServiceDaysView {
     this.goTo(epochDay(`${year}${gtfsDateOfDay(this.month).slice(4, 6)}01`));
   }
 
-  private toggleDay(day: EpochDay): void {
+  private toggleDay(id: string, day: EpochDay): void {
     this.cursor = day;
-    this.write(async (service, rows) => {
+    this.write(id, async (service, rows) => {
       const runs = !serviceRunsOn(service, day);
-      const id = this.id;
       await this.feed.apply(
         setDayOps(id, service, rows, day, runs),
         t(runs ? 'svc.addDayLabel' : 'svc.removeDayLabel', {
@@ -643,25 +644,31 @@ export class ServiceDaysView {
     });
   }
 
-  /** Run an edit after the ones before it, on the rows as they left them. */
+  /**
+   * Run an edit of service `id` after the ones before it, on the rows as they
+   * left them, also when the user has gone on to another page meanwhile.
+   */
   private write(
+    id: string,
     edit: (
       service: ServiceDates | undefined,
       rows: readonly FeedRow[]
     ) => Promise<void>
   ): void {
-    const { id, feed } = this;
+    const { feed } = this;
     const { feedGeneration } = feed;
     this.edits = this.edits.then(async () => {
       try {
-        const [{ services }, rows] = await Promise.all([
+        const [{ services, trips }, rows] = await Promise.all([
           feed.serviceCalendar(),
           feed.find('calendar_dates', 'service_id', id),
         ]);
-        // The user moved on to another service or feed while it waited.
-        if (id !== this.id || feedGeneration !== feed.feedGeneration) {
-          console.warn(`[ServiceDaysView] edit of ${id} dropped: page left`);
+        if (feedGeneration !== feed.feedGeneration) {
+          console.warn(`[ServiceDaysView] edit of ${id} dropped: feed closed`);
           return;
+        }
+        if (id !== this.id && !services.has(id) && !trips.has(id)) {
+          throw new Error('the service was renamed or deleted');
         }
         await edit(services.get(id), rows);
       } catch (error) {
@@ -690,6 +697,7 @@ export class ServiceDaysView {
   /** Wire the exceptions in `root`, which hold `renderHolidays`. */
   mountExceptions(root: HTMLElement): void {
     this.exceptionsRoot = root;
+    const { id } = this;
     this.holidays.bind(root);
     rememberOpen(root, this.open);
     root.addEventListener('click', (event) => {
@@ -708,10 +716,10 @@ export class ServiceDaysView {
           this.redrawHolidays();
           return;
         case 'exclude':
-          this.setHolidays(false);
+          this.setHolidays(id, false);
           return;
         case 'include':
-          this.setHolidays(true);
+          this.setHolidays(id, true);
           return;
         default:
           throw new Error(
@@ -796,20 +804,20 @@ export class ServiceDaysView {
   }
 
   /** Take the picked holidays off the service, or put all of them back. */
-  private setHolidays(runs: boolean): void {
+  private setHolidays(id: string, runs: boolean): void {
     const kept = new Set(this.kept);
-    this.write(async (service, rows) => {
+    this.write(id, async (service, rows) => {
       const { running, excluded } = this.ownHolidays(service);
       const days = runs ? excluded : running.filter((day) => !kept.has(day));
       await this.feed.apply(
-        days.flatMap((day) => setDayOps(this.id, service, rows, day, runs)),
+        days.flatMap((day) => setDayOps(id, service, rows, day, runs)),
         t(runs ? 'svc.holidays.includeLabel' : 'svc.holidays.excludeLabel', {
           count: days.length,
-          id: this.id,
+          id,
         })
       );
       console.log(
-        `[ServiceDaysView] ${this.id}: ${runs ? 'included' : 'excluded'} ${days.length} holiday(s)`
+        `[ServiceDaysView] ${id}: ${runs ? 'included' : 'excluded'} ${days.length} holiday(s)`
       );
     });
   }
