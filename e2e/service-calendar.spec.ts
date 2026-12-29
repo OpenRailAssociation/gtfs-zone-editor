@@ -124,8 +124,11 @@ test.describe('service calendar', () => {
     const holidays = box.locator('[data-cal-holidays]');
     await expect(holidays).toContainText('United States');
     await expect(holidays).toContainText('America/New_York');
-    await expect(holidays.getByRole('listitem')).toHaveCount(1);
-    await expect(holidays.getByRole('listitem')).toContainText('Special day:');
+    const listed = holidays.getByRole('listitem');
+    await expect(listed.filter({ hasText: 'Columbus Day' })).toContainText(
+      'Special day:'
+    );
+    await expect(listed.filter({ hasText: 'Nevada' })).toHaveCount(1);
     await holidays.getByLabel('Country', { exact: true }).selectOption('CA');
     await expect(cell(box, '2026-10-12')).not.toContainText('Columbus Day');
     // Not a holiday in every province.

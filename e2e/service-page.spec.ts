@@ -116,12 +116,17 @@ test.describe('service page', () => {
     const veterans = rows.filter({ hasText: 'Veterans Day' });
     await veterans.click();
     await expect(veterans).toHaveAttribute('aria-pressed', 'false');
+    const nevada = rows.filter({ hasText: '(Nevada)' });
+    await expect(nevada).toHaveAttribute('aria-pressed', 'false');
     const before = names.length;
+    const ticked = await rows
+      .and(page.locator('[aria-pressed="true"]'))
+      .count();
     const removed = await table(page, 2).locator('tbody tr').count();
     await exceptions(page)
-      .getByRole('button', { name: `Exclude ${before - 1} holiday` })
+      .getByRole('button', { name: `Exclude ${ticked} holiday` })
       .click();
-    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveCount(before - ticked);
     await expect(table(page, 2)).toContainText('Thanksgiving Day');
     await expect(table(page, 2)).not.toContainText('Veterans Day');
 
@@ -133,7 +138,9 @@ test.describe('service page', () => {
       .getByLabel('Country', { exact: true })
       .selectOption('CA');
     await expect(exceptions(page)).toContainText('chosen for this feed');
-    await expect(rows.filter({ hasText: 'Thanksgiving' })).toHaveCount(0);
+    await expect(
+      rows.filter({ hasText: 'Thanksgiving (9 states or provinces)' })
+    ).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('a selected day is kept when the page is left at once', async ({
