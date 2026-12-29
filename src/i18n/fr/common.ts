@@ -43,8 +43,6 @@ export const common: Translation<typeof en> = {
   'ref.noRegularDays': 'Aucun jour régulier',
   'ref.viewRoute': 'Voir la ligne',
   'ref.viewStop': "Voir l'arrêt",
-  'ref.route': 'Ligne',
-  'ref.service': 'Service',
   'ref.pathwayTo': '{mode} vers {stop}',
   'ref.pathwayFrom': '{mode} depuis {stop}',
 };

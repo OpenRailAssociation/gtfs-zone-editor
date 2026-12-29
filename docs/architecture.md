@@ -574,6 +574,12 @@ last one left, and are kept when the user leaves the page meanwhile.
 the page, which asks the worker for all it needs at once: a read that waits for
 the one before also waits for whatever the worker or the map does in between.
 
+Under the calendar, `calendar_dates` is one folded list of added and removed
+dates, open while one of them differs from the reference. A field there sets
+any date through `setDayOps` too, for dates the calendar is far from. The list
+says which rows only repeat the weekly pattern, and deletes or reverts single
+rows.
+
 Excluding holidays takes the picked dates off in one patch through the same
 function. It lists every holiday the service runs on between start and end, and ticks
 those `suggestsExclusion` names: the ones the whole region keeps, each once

@@ -96,9 +96,6 @@ import {
   PATHWAY_REF_ROW,
   PATHWAY_SWITCH_ATTR,
   ENTITY_REF_BTN,
-  TIMETABLE_REF_ROW,
-  VIEW_ROUTE_BTN,
-  VIEW_SERVICE_BTN,
 } from '../utils/entity-references';
 import { introHtml } from '../intro';
 import {
@@ -1271,37 +1268,7 @@ export class PageContentRenderer {
       }
     });
 
-    // Timetable rows: the row opens the timetable, the buttons branch off to
-    // either half of the route/service pair.
-    container.querySelectorAll(`.${TIMETABLE_REF_ROW}`).forEach((row) => {
-      row.addEventListener('click', () => {
-        const route_id = row.getAttribute('data-route-id');
-        const service_id = row.getAttribute('data-service-id');
-        if (route_id && service_id) {
-          this.dependencies.onTimetableClick(route_id, service_id);
-        }
-      });
-    });
-    container.querySelectorAll(`.${VIEW_ROUTE_BTN}`).forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const route_id = btn.getAttribute('data-route-id');
-        if (route_id) {
-          this.dependencies.onRouteClick(route_id);
-        }
-      });
-    });
-    container.querySelectorAll(`.${VIEW_SERVICE_BTN}`).forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const service_id = btn.getAttribute('data-service-id');
-        if (service_id && this.dependencies.onServiceClick) {
-          this.dependencies.onServiceClick(service_id);
-        }
-      });
-    });
-
-    // "View ..." button clicks: handles stops and services
+    // "View ..." button clicks: handles stops, routes and services
     const entityRefBtns = container.querySelectorAll(`.${ENTITY_REF_BTN}`);
     entityRefBtns.forEach((btn) => {
       btn.addEventListener('click', (e) => {
@@ -1309,6 +1276,11 @@ export class PageContentRenderer {
         const stop_id = btn.getAttribute('data-stop-id');
         if (stop_id) {
           this.dependencies.onStopClick(stop_id);
+          return;
+        }
+        const route_id = btn.getAttribute('data-route-id');
+        if (route_id) {
+          this.dependencies.onRouteClick(route_id);
           return;
         }
         const service_id = btn.getAttribute('data-service-id');

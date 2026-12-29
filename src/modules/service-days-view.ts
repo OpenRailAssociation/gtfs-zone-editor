@@ -1,11 +1,12 @@
 /**
  * The days one service runs, on its page: a month, or all its months a year at
  * a time, where a day is a switch that adds the service or takes it away
- * (`setDayOps`), and the holidays it can be taken off in one step. In diff
- * mode the days it gained or lost are marked.
+ * (`setDayOps`), and under it the holidays it can be taken off in one step, its
+ * added and removed dates and a field to set any date. In diff mode the days
+ * it gained or lost are marked.
  *
- * `load` reads the feed; `renderDays` and `renderHolidays` draw, `mountDays`
- * and `mountHolidays` wire what was drawn. An edit redraws the whole page, so
+ * `load` reads the feed; the `render` methods draw, `mountDays` and
+ * `mountExceptions` wire what was drawn. An edit redraws the whole page, so
  * the month and what is folded open live here and survive it.
  * docs/architecture.md#editing-a-services-days
  */
@@ -244,10 +245,6 @@ export class ServiceDaysView {
     void this.holidays.load();
   }
 
-  isOpen(key: string): boolean {
-    return this.open.has(key);
-  }
-
   private redrawDays(): void {
     if (this.daysRoot?.isConnected && this.model) {
       this.redraw(this.daysRoot, this.daysHtml());
@@ -267,7 +264,7 @@ export class ServiceDaysView {
   }
 
   private daysHtml(): string {
-    const { service, days, changes } = this.need();
+    const { service, changes } = this.need();
     const type = ownTypeOf(this.need().live, this.id);
     const outside = hasPattern(service)
       ? [...service!.added].filter(
@@ -300,8 +297,7 @@ export class ServiceDaysView {
         ${this.renderControls()}
         ${this.all ? this.renderMonths() : this.renderGrid(this.month, 'normal')}
         ${this.renderLegend()}
-      </div></div>
-      ${days.length > 0 ? this.renderSameDays() : ''}`;
+      </div></div>`;
   }
 
   /** When the service runs, as HTML. */
@@ -535,8 +531,11 @@ export class ServiceDaysView {
   }
 
   /** The services that run on exactly the same dates, each a link. */
-  private renderSameDays(): string {
-    const { live } = this.need();
+  renderSameDays(): string {
+    const { live, days } = this.need();
+    if (days.length === 0) {
+      return '';
+    }
     const ids = servicesWithSameDays(live, this.id).sort(collator.compare);
     if (ids.length === 0) {
       return '';
@@ -630,19 +629,46 @@ export class ServiceDaysView {
 
   private toggleDay(id: string, day: EpochDay): void {
     this.cursor = day;
+    this.setDay(id, day, (service) => !serviceRunsOn(service, day));
+  }
+
+  /** Make service `id` run on `day` or not, as `wanted` says of it then. */
+  private setDay(
+    id: string,
+    day: EpochDay,
+    wanted: (service: ServiceDates | undefined) => boolean
+  ): void {
     this.write(id, async (service, rows) => {
-      const runs = !serviceRunsOn(service, day);
+      const runs = wanted(service);
+      const date = dateWords(day);
+      const ops = setDayOps(id, service, rows, day, runs);
+      if (id === this.id) {
+        this.cursor = day;
+        this.showMonthOf(day);
+      }
+      if (ops.length === 0) {
+        notify.info(
+          t(runs ? 'svc.dates.runsAlready' : 'svc.dates.idleAlready', { date })
+        );
+        return;
+      }
       await this.feed.apply(
-        setDayOps(id, service, rows, day, runs),
-        t(runs ? 'svc.addDayLabel' : 'svc.removeDayLabel', {
-          id,
-          date: dateWords(day),
-        })
+        ops,
+        t(runs ? 'svc.addDayLabel' : 'svc.removeDayLabel', { id, date })
       );
       console.log(
         `[ServiceDaysView] ${id} ${runs ? 'runs' : 'does not run'} on ${gtfsDateOfDay(day)}`
       );
     });
+  }
+
+  /** Turn to the month of `day`, unless it is on screen. */
+  private showMonthOf(day: EpochDay): void {
+    const { first, last } = this.screen();
+    if (day < first || day > last) {
+      this.month = monthStart(day);
+      this.redrawDays();
+    }
   }
 
   /**
@@ -689,22 +715,70 @@ export class ServiceDaysView {
   }
 
   renderHolidays(): string {
-    return `<details class="rounded border border-base-content/15 px-3 py-2" data-open="holidays"${this.open.has('holidays') ? ' open' : ''}>
-      <summary class="w-fit cursor-pointer text-sm font-medium" data-focus="holidays">${escapeHtml(t('svc.holidays.title'))}</summary>
-      <div class="space-y-3 pt-3" data-service-holidays>${this.holidaysHtml()}</div>
+    return `<details data-open="holidays"${this.open.has('holidays') ? ' open' : ''}>
+      <summary class="btn btn-sm btn-outline" data-focus="holidays">${escapeHtml(t('svc.holidays.title'))}</summary>
+      <div class="card bg-base-100 shadow-lg mt-3"><div class="card-body block space-y-3 p-4 max-sm:p-2" data-service-holidays>${this.holidaysHtml()}</div></div>
     </details>`;
   }
 
-  /** Wire the exceptions in `root`, which hold `renderHolidays`. */
+  /**
+   * The added and removed dates, folded under their number, with `table`
+   * listing them and a field to set a date the calendar is far from. Open
+   * while a date differs from the reference: that is never hidden (ADR 0001).
+   */
+  renderDates(
+    rows: readonly { exception_type?: unknown }[],
+    table: string
+  ): string {
+    const number = (type: string) =>
+      rows.filter((row) => String(row.exception_type) === type).length;
+    const [added, removed] = [number('1'), number('2')];
+    const summary =
+      [
+        added > 0
+          ? t(
+              hasPattern(this.need().service)
+                ? 'svc.dates.added'
+                : 'svc.dates.listed',
+              { count: added }
+            )
+          : '',
+        removed > 0 ? t('svc.dates.removed', { count: removed }) : '',
+      ]
+        .filter(Boolean)
+        .join(', ') || t('svc.dates.none');
+    const differs = table.includes('data-diff-dot');
+    const open = this.open.has('dates') || differs;
+    const set = (runs: 0 | 1, label: string) =>
+      `<button type="button" class="btn btn-sm btn-outline" data-set-date="${runs}" data-focus="set-date-${runs}">${escapeHtml(label)}</button>`;
+    return `<details data-open="dates"${open ? ' open' : ''} data-service-dates>
+      <summary class="w-fit cursor-pointer text-sm font-medium" data-focus="dates">${escapeHtml(summary)}</summary>
+      <div class="card bg-base-100 shadow-lg mt-2"><div class="card-body block space-y-3 p-4 max-sm:p-2">
+        ${rows.length > 0 || differs ? table : ''}
+        <div class="flex flex-wrap items-end gap-2">
+          <label class="text-sm"><span class="block pb-1">${escapeHtml(t('svc.dates.date'))}</span>
+            <input type="date" class="input input-sm w-40" min="1900-01-01" max="2999-12-31" required data-date-field data-focus="set-date"></label>
+          ${set(1, t('svc.dates.run'))}
+          ${set(0, t('svc.dates.doNotRun'))}
+        </div>
+      </div></div>
+    </details>`;
+  }
+
+  /** Wire what `renderHolidays`, `renderDates` and `renderSameDays` drew. */
   mountExceptions(root: HTMLElement): void {
     this.exceptionsRoot = root;
     const { id } = this;
     this.holidays.bind(root);
     rememberOpen(root, this.open);
     root.addEventListener('click', (event) => {
-      const button = (event.target as Element).closest<HTMLButtonElement>(
-        'button[data-holiday]'
-      );
+      const target = event.target as Element;
+      const set = target.closest<HTMLButtonElement>('button[data-set-date]');
+      if (set) {
+        this.setDate(id, root, set.dataset.setDate === '1');
+        return;
+      }
+      const button = target.closest<HTMLButtonElement>('button[data-holiday]');
       if (!button || button.disabled) {
         return;
       }
@@ -728,6 +802,16 @@ export class ServiceDaysView {
           );
       }
     });
+  }
+
+  /** Run the service on the date in the field, or not, and show its month. */
+  private setDate(id: string, root: HTMLElement, runs: boolean): void {
+    const input = root.querySelector<HTMLInputElement>('[data-date-field]');
+    if (!input?.reportValidity()) {
+      return;
+    }
+    const day = epochDay(input.value);
+    this.setDay(id, day, () => runs);
   }
 
   private redrawHolidays(): void {

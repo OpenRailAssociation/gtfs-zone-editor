@@ -1,7 +1,6 @@
 import {
   getAgencyDisplay,
   getRouteDisplay,
-  getServiceDisplay,
   getStopDisplay,
   renderCardLabel,
   renderOptionLabel,
@@ -31,7 +30,6 @@ export const PATHWAY_REF_ROW = 'pathway-ref-row';
 /** On the switch between the two rows of a pathway, whose classes are shared. */
 export const PATHWAY_SWITCH_ATTR = 'data-pathway-switch';
 export const ENTITY_REF_BTN = 'entity-ref-btn';
-export const TIMETABLE_REF_ROW = 'timetable-ref-row';
 
 /** The rows of a page that the views of a station mark, and are marked by. */
 export const STATION_REF_ROWS: HoverRows = {
@@ -43,8 +41,6 @@ export const STATION_REF_ROWS: HoverRows = {
     return stopId ? { type: 'node', id: stopId } : null;
   },
 };
-export const VIEW_ROUTE_BTN = 'view-route-btn';
-export const VIEW_SERVICE_BTN = 'view-service-btn';
 
 export interface RouteReferenceOpts {
   agencyName?: string;
@@ -189,7 +185,7 @@ export function renderRouteReference(
   );
 
   const agencyLine = opts.agencyName
-    ? `<div class="text-xs opacity-60">${opts.agencyName}</div>`
+    ? `<div class="text-xs opacity-60">${escapeHtml(opts.agencyName)}</div>`
     : '';
 
   const count =
@@ -307,81 +303,5 @@ export function renderPathwayReference(
     ${label}
   </div>
   ${viewStopBtn}
-</div>`;
-}
-
-export interface TimetableReferenceOpts {
-  calendarDates?: Array<{ date: string; exception_type: string | number }>;
-  tripCount?: number;
-  agencyName?: string;
-  /** Suppress the button pointing at the page we are already on. */
-  hide?: 'route' | 'service';
-}
-
-/**
- * One timetable, which in GTFS terms is a route crossed with a service.
- *
- * Shared by the stop, route and service pages so a timetable looks the same
- * wherever it is listed, and so every listing names both halves of the pair
- * rather than only the one the surrounding page is not already about.
- */
-export function renderTimetableReference(
-  route: Record<string, unknown>,
-  service: Record<string, unknown>,
-  opts: TimetableReferenceOpts = {}
-): string {
-  const route_id = String(route.route_id ?? '');
-  const service_id = String(service.service_id ?? '');
-
-  const icon = routeRowIcon(route_id, route);
-
-  const routeLabel = renderCardLabel(
-    getRouteDisplay(route as Record<string, string>)
-  );
-  const agencyTag = opts.agencyName
-    ? `<span class="text-xs opacity-60 flex-shrink-0">${escapeHtml(opts.agencyName)}</span>`
-    : '';
-
-  const serviceName = renderOptionLabel(
-    getServiceDisplay(service as Record<string, string>)
-  );
-  const dateRange = formatDateRange(service, opts.calendarDates);
-  const serviceLine = escapeHtml(serviceName);
-  const scheduleLine = [
-    escapeHtml(formatDaysOfWeek(service)),
-    dateRange ? escapeHtml(dateRange) : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
-  const count =
-    opts.tripCount !== undefined
-      ? renderCount(t('count.trips', { count: opts.tripCount }))
-      : '';
-
-  const routeBtn =
-    opts.hide === 'route'
-      ? ''
-      : `<button class="btn btn-xs btn-ghost ${VIEW_ROUTE_BTN}" data-route-id="${escapeAttr(route_id)}">${t('ref.route')}</button>`;
-  const serviceBtn =
-    opts.hide === 'service'
-      ? ''
-      : `<button class="btn btn-xs btn-ghost ${VIEW_SERVICE_BTN}" data-service-id="${escapeAttr(service_id)}">${t('ref.service')}</button>`;
-
-  return `<div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${TIMETABLE_REF_ROW}" data-route-id="${escapeAttr(route_id)}" data-service-id="${escapeAttr(service_id)}">
-  ${icon}
-  <div class="flex-1 min-w-0">
-    <div class="flex items-baseline gap-2 min-w-0">
-      <span class="truncate">${routeLabel}</span>
-      ${agencyTag}
-    </div>
-    <div class="text-xs opacity-60 truncate">${serviceLine}</div>
-    <div class="text-xs opacity-60 truncate">${scheduleLine}</div>
-  </div>
-  ${count}
-  <div class="flex items-center gap-1 flex-shrink-0">
-    ${routeBtn}
-    ${serviceBtn}
-  </div>
 </div>`;
 }

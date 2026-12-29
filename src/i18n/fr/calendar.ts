@@ -5,20 +5,12 @@ import type { calendar as en } from '../en/calendar';
 export const calendar: Translation<typeof en> = {
   'svc.loadFailed': "Échec du chargement de l'éditeur de service",
   'svc.dayFailed': 'Échec de la mise à jour de {day}',
-  'svc.addExceptionFailed': "Échec de l'ajout de l'exception",
   'svc.weeklyPattern': 'Jours de la semaine',
   'svc.dateRange': 'Période',
-  'svc.exceptions': 'Exceptions de service',
   'svc.renameNeedsRow':
     'Seul un service ayant une ligne `calendar.txt` peut être renommé. Activez un jour de la semaine pour en créer une.',
   'svc.noCalendarRow':
-    "Ce service n'a pas de ligne `calendar.txt`, donc pas de période. Ses dates viennent des exceptions ci-dessous. Activez un jour de la semaine pour en créer une.",
-  'svc.added': 'Service ajouté',
-  'svc.removed': 'Service supprimé',
-  'svc.noAdded':
-    "Aucune date n'ajoute de service en plus des jours de la semaine.",
-  'svc.noRemoved': 'Aucune date ne retire de service des jours de la semaine.',
-  'svc.enterDate': 'Saisissez une date au format AAAAMMJJ',
+    "Ce service n'a pas de ligne `calendar.txt`, donc pas de période. Ses dates sont celles indiquées ci-dessous. Activez un jour de la semaine pour en créer une.",
   'svc.setRangeBeforeHolidays':
     "Définissez une date de début et de fin avant d'exclure les jours fériés.",
   'svc.holidays.title': 'Exclure les jours fériés',
@@ -43,6 +35,19 @@ export const calendar: Translation<typeof en> = {
     'Faire circuler de nouveau {id} {count} jour férié',
   'svc.holidays.includeLabel_other':
     'Faire circuler de nouveau {id} {count} jours fériés',
+  'svc.dates.change': 'Changement',
+  'svc.dates.none': 'Aucune date ajoutée ni retirée',
+  'svc.dates.added_one': '{count} date ajoutée',
+  'svc.dates.added_other': '{count} dates ajoutées',
+  'svc.dates.removed_one': '{count} date retirée',
+  'svc.dates.removed_other': '{count} dates retirées',
+  'svc.dates.listed_one': '{count} date indiquée',
+  'svc.dates.listed_other': '{count} dates indiquées',
+  'svc.dates.date': 'Définir une date',
+  'svc.dates.run': 'Circule',
+  'svc.dates.doNotRun': 'Ne circule pas',
+  'svc.dates.runsAlready': 'Le service circule déjà : {date}.',
+  'svc.dates.idleAlready': 'Le service ne circule déjà pas : {date}.',
   'svc.days': 'Jours de circulation',
   'svc.runs': 'Circule : {days}.',
   'svc.runsOn': 'Circule : {days}.',

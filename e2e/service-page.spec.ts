@@ -1,7 +1,7 @@
 /**
  * The service page's calendar, on the MBTA demo feed with the clock at
  * 2026-10-07: selecting a day adds or removes it as one undoable edit that
- * the exception lists show too, holidays are listed before they are excluded,
+ * the list of dates shows too, any date can be set by typing it, holidays are listed before they are excluded,
  * and in diff mode the changed days are marked and can be reverted.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#editing-a-services-days
  */
@@ -24,8 +24,11 @@ const days = (page: Page) => page.locator('[data-service-days]');
 const cell = (page: Page, date: string) =>
   days(page).locator(`[data-day="${day(date)}"]`);
 const exceptions = (page: Page) => page.locator('[data-service-exceptions]');
-const table = (page: Page, type: 1 | 2) =>
-  exceptions(page).locator(`table:has([data-et^="calendar-dates-${type}-"])`);
+const dates = (page: Page) => page.locator('[data-service-dates]');
+/** Rows of the list of dates, those added or those removed. */
+const listed = (page: Page, change: 'Added' | 'Removed') =>
+  dates(page).locator('tbody tr').filter({ hasText: change });
+const openDates = (page: Page) => dates(page).locator('summary').click();
 
 test.describe('service page', () => {
   test.beforeEach(async ({ page }, testInfo) => {
@@ -43,10 +46,14 @@ test.describe('service page', () => {
     await friday.click();
     await expect(friday).toContainText('Removed');
     await expect(friday).toHaveAttribute('aria-pressed', 'false');
-    await expect(table(page, 2)).toContainText('Fri, Oct 9, 2026');
+    await expect(
+      listed(page, 'Removed').filter({ hasText: 'Fri, Oct 9, 2026' })
+    ).toHaveCount(1);
     await saturday.click();
     await expect(saturday).toContainText('Added');
-    await expect(table(page, 1)).toContainText('Sat, Oct 17, 2026');
+    await expect(
+      listed(page, 'Added').filter({ hasText: 'Sat, Oct 17, 2026' })
+    ).toHaveCount(1);
 
     await page.locator('#undo-btn').click();
     await expect(saturday).not.toContainText('Added');
@@ -97,6 +104,40 @@ test.describe('service page', () => {
     expect(before).toContain('Runs Monday to Friday');
   });
 
+  test('a typed date is set, shown and deleted again', async ({ page }) => {
+    await openDates(page);
+    const set = async (date: string, name: string) => {
+      await dates(page).getByLabel('Set a date').fill(date);
+      await dates(page).getByRole('button', { name, exact: true }).click();
+    };
+    await set('2028-02-05', 'Runs');
+    await expect(cell(page, '2028-02-05')).toContainText('Added');
+    const row = listed(page, 'Added').filter({ hasText: 'Feb 5, 2028' });
+    await expect(row).toBeVisible();
+    await row.locator('.editable-table-delete').click();
+    await page
+      .getByRole('button', { name: 'Delete', exact: true })
+      .last()
+      .click();
+    await expect(row).toHaveCount(0);
+    await set('2026-10-09', 'Does not run');
+    await expect(cell(page, '2026-10-09')).toContainText('Removed');
+    await set('2026-10-09', 'Does not run');
+    await expect(page.getByText('already does not run on')).toBeVisible();
+  });
+
+  test('a timetable row opens the timetable, its button the route', async ({
+    page,
+  }) => {
+    const row = page.locator('.route-ref-row').first();
+    const route = await row.getAttribute('data-route-id');
+    await row.getByRole('button', { name: 'View Route' }).click();
+    await expect(page).toHaveURL(new RegExp(`#route=${route}(&|$)`));
+    await go(page, WEEKDAY);
+    await row.click();
+    await expect(page).toHaveURL(/modal=timetable/);
+  });
+
   test('services with the same days are listed as links', async ({ page }) => {
     await go(page, 'service=Boat-F1-Weekday-Summer-26');
     const same = page.locator('[data-service-same-days]');
@@ -122,17 +163,19 @@ test.describe('service page', () => {
     const ticked = await rows
       .and(page.locator('[aria-pressed="true"]'))
       .count();
-    const removed = await table(page, 2).locator('tbody tr').count();
+    const removed = await listed(page, 'Removed').count();
     await exceptions(page)
       .getByRole('button', { name: `Exclude ${ticked} holiday` })
       .click();
     await expect(rows).toHaveCount(before - ticked);
-    await expect(table(page, 2)).toContainText('Thanksgiving Day');
-    await expect(table(page, 2)).not.toContainText('Veterans Day');
+    await expect(
+      listed(page, 'Removed').filter({ hasText: 'Thanksgiving Day' })
+    ).toHaveCount(1);
+    await expect(dates(page)).not.toContainText('Veterans Day');
 
     await page.locator('#undo-btn').click();
     await expect(rows).toHaveCount(before);
-    await expect(table(page, 2).locator('tbody tr')).toHaveCount(removed);
+    await expect(listed(page, 'Removed')).toHaveCount(removed);
 
     await exceptions(page)
       .getByLabel('Country', { exact: true })
@@ -155,7 +198,7 @@ test.describe('service page', () => {
     await expect(cell(page, '2026-10-09')).toContainText('Removed');
   });
 
-  test('on a phone the exception lists fit their width', async ({ page }) => {
+  test('on a phone the list of dates fits its width', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.locator('#mobile-dock').getByText('Browse').click();
     await exceptions(page).getByText('Exclude holidays').click();
@@ -165,10 +208,11 @@ test.describe('service page', () => {
     await exceptions(page)
       .getByRole('button', { name: /^Exclude \d+ holiday/ })
       .click();
-    await expect(table(page, 2)).toContainText(
-      'International Human Rights Day'
-    );
-    const hidden = await table(page, 2).evaluate(
+    await expect(dates(page)).toContainText('International Human Rights Day');
+    await openDates(page);
+    const table = dates(page).locator('table');
+    await expect(table).toBeVisible();
+    const hidden = await table.evaluate(
       ({ parentElement: box }) => box!.scrollWidth - box!.clientWidth
     );
     expect(hidden).toBe(0);
@@ -202,7 +246,7 @@ test.describe('service page', () => {
     await expect(cell(page, '2026-10-17')).toContainText('Now runs', {
       timeout: 30_000,
     });
-    await table(page, 1).locator('[data-diff-revert]').click();
+    await listed(page, 'Added').locator('[data-diff-revert]').click();
     await expect(cell(page, '2026-10-17')).not.toContainText('Added');
     await page
       .getByRole('button', { name: 'Revert the weekly pattern' })
