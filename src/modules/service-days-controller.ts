@@ -109,7 +109,7 @@ export class ServiceDaysController {
     exceptions: readonly FeedRow[]
   ): Promise<string> {
     return `
-      <div class="exceptions bg-base-200/50 p-4 rounded-lg max-sm:p-2">
+      <div class="exceptions bg-base-200/50 p-4 rounded-lg max-sm:p-2 [&_.editable-cell]:whitespace-normal">
         <h4 class="text-sm font-semibold mb-2 text-base-content/80">${t('svc.exceptions')}</h4>
         ${await this.renderExceptions(
           service_id,

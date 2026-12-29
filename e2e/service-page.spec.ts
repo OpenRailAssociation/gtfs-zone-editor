@@ -148,6 +148,25 @@ test.describe('service page', () => {
     await expect(cell(page, '2026-10-09')).toContainText('Removed');
   });
 
+  test('on a phone the exception lists fit their width', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.locator('#mobile-dock').getByText('Browse').click();
+    await exceptions(page).getByText('Exclude holidays').click();
+    await exceptions(page)
+      .getByLabel('Country', { exact: true })
+      .selectOption('NA');
+    await exceptions(page)
+      .getByRole('button', { name: /^Exclude \d+ holiday/ })
+      .click();
+    await expect(table(page, 2)).toContainText(
+      'International Human Rights Day'
+    );
+    const hidden = await table(page, 2).evaluate(
+      ({ parentElement: box }) => box!.scrollWidth - box!.clientWidth
+    );
+    expect(hidden).toBe(0);
+  });
+
   test('42 service-page-diff', async ({ page }) => {
     await cell(page, '2026-10-17').click();
     await expect(cell(page, '2026-10-17')).toContainText('Added');
