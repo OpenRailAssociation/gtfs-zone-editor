@@ -129,9 +129,12 @@ test.describe('service calendar', () => {
     await holidays.getByLabel('Country', { exact: true }).selectOption('CA');
     await expect(cell(box, '2026-10-12')).not.toContainText('Columbus Day');
     // Not a holiday in every province.
-    await expect(holidays).toContainText('No public holiday in October 2026.');
+    await expect(cell(box, '2026-10-12')).toContainText(
+      'Thanksgiving (9 states or provinces)'
+    );
     await holidays.getByLabel('State or province').selectOption('QC');
     await expect(cell(box, '2026-10-12')).toContainText('Thanksgiving');
+    await expect(cell(box, '2026-10-12')).not.toContainText('provinces');
     await expect(holidays).toContainText('chosen for this feed');
     await holidays.getByRole('button', { name: 'Use the time zone' }).click();
     await expect(cell(box, '2026-10-12')).toContainText('Columbus Day');

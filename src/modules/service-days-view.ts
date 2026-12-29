@@ -64,6 +64,7 @@ import {
   hasPattern,
   patternRunsOn,
   serviceHolidays,
+  suggestsExclusion,
   serviceRunsOn,
   setDayOps,
 } from '../utils/service-day-edit';
@@ -160,8 +161,8 @@ export class ServiceDaysView {
   private all = false;
   /** The day last selected or moved to, which Tab lands on again. */
   private cursor: EpochDay | null = null;
-  /** Holidays the user left out of the exclusion. */
-  private readonly kept = new Set<EpochDay>();
+  /** Holidays the user ticked or unticked, against what is suggested. */
+  private readonly toggled = new Set<EpochDay>();
   /** `<details>` the user opened, by their `data-open` key. */
   private readonly open = new Set<string>();
   /** Edits in the order of the clicks: each reads what the last one wrote. */
@@ -201,7 +202,7 @@ export class ServiceDaysView {
       this.month = openingMonth(days, span, todayDay());
       this.all = false;
       this.cursor = null;
-      this.kept.clear();
+      this.toggled.clear();
       this.open.clear();
     }
   }
@@ -710,8 +711,8 @@ export class ServiceDaysView {
       const day = Number(button.dataset.value);
       switch (button.dataset.holiday) {
         case 'pick':
-          if (!this.kept.delete(day)) {
-            this.kept.add(day);
+          if (!this.toggled.delete(day)) {
+            this.toggled.add(day);
           }
           this.redrawHolidays();
           return;
@@ -748,6 +749,15 @@ export class ServiceDaysView {
     );
   }
 
+  /** Whether a holiday is ticked: as suggested, unless the user changed it. */
+  private picks(
+    service: ServiceDates,
+    toggled: ReadonlySet<EpochDay>
+  ): (day: EpochDay) => boolean {
+    return (day) =>
+      suggestsExclusion(service, this.holidays.on(day)) !== toggled.has(day);
+  }
+
   private holidaysHtml(): string {
     const { service } = this.need();
     if (!service || service.last < service.first) {
@@ -767,9 +777,10 @@ export class ServiceDaysView {
     const words = (day: EpochDay) =>
       `${dateWords(day)}, ${this.holidayNames(day)}`;
     if (running.length > 0) {
-      const picked = running.filter((day) => !this.kept.has(day)).length;
+      const picks = this.picks(service, this.toggled);
+      const picked = running.filter(picks).length;
       const rows = running.map((day) => {
-        const on = !this.kept.has(day);
+        const on = picks(day);
         const note = patternRunsOn(service, day)
           ? ''
           : ` <span class="opacity-70">(${escapeHtml(t('svc.holidays.addedDate'))})</span>`;
@@ -805,10 +816,14 @@ export class ServiceDaysView {
 
   /** Take the picked holidays off the service, or put all of them back. */
   private setHolidays(id: string, runs: boolean): void {
-    const kept = new Set(this.kept);
+    const toggled = new Set(this.toggled);
     this.write(id, async (service, rows) => {
       const { running, excluded } = this.ownHolidays(service);
-      const days = runs ? excluded : running.filter((day) => !kept.has(day));
+      const days = runs
+        ? excluded
+        : service
+          ? running.filter(this.picks(service, toggled))
+          : [];
       await this.feed.apply(
         days.flatMap((day) => setDayOps(id, service, rows, day, runs)),
         t(runs ? 'svc.holidays.includeLabel' : 'svc.holidays.excludeLabel', {

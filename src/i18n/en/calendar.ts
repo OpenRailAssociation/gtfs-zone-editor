@@ -229,8 +229,11 @@ export const calendar = {
   'cal.holiday.chooseCountry': 'Choose a country',
   'cal.holiday.state': 'State or province',
   'cal.holiday.wholeCountry': 'Whole country',
-  'cal.holiday.onlyNational':
-    'Holidays of single states or provinces are left out: choose one to add its own.',
+  'cal.holiday.allStates':
+    'Holidays that only some states or provinces keep are included, and say which.',
+  'cal.holiday.inStates': '{name} ({states})',
+  'cal.holiday.stateCount_one': '{count} state or province',
+  'cal.holiday.stateCount_other': '{count} states or provinces',
   'cal.holiday.countryFirst': 'Choose a country first',
   'cal.holiday.noStates':
     'No separate holidays by state or province are known for this country',

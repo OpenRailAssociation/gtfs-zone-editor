@@ -23,6 +23,7 @@ import { isRedundantException } from '../src/utils/redundant-exceptions';
 import { serviceDays } from '../src/utils/service-day-changes';
 import {
   serviceHolidays,
+  suggestsExclusion,
   serviceRunsOn,
   setDayOps,
 } from '../src/utils/service-day-edit';
@@ -249,26 +250,31 @@ describe('excluding holidays', () => {
     added: new Set<number>(),
     removed: new Set<number>(),
   });
-  const usHolidays = async (first: string, last: string) => [
-    ...new Set(
-      (await loadHolidays())
-        .between(
-          { country: 'US', state: null },
-          epochDay(first),
-          epochDay(last),
-          { locale: 'en' }
-        )
-        .map(({ date }) => date)
-    ),
-  ];
-
-  it('takes a weekday service off the observed US federal holidays', async () => {
-    const holidays = await usHolidays('20260101', '20271231');
-    const { running, idle } = serviceHolidays(
-      service([0, 1, 2, 3, 4], '20260101', '20271231'),
-      holidays
+  /** The dates of `own` that are ticked for exclusion, in the US. */
+  const suggested = async (own: ReturnType<typeof service>) => {
+    const holidays = (await loadHolidays()).between(
+      { country: 'US', state: null },
+      own.first,
+      own.last,
+      { locale: 'en' }
     );
-    expect(running.map(gtfsDateOfDay)).toEqual([
+    const { running } = serviceHolidays(own, [
+      ...new Set(holidays.map(({ date }) => date)),
+    ]);
+    return running
+      .filter((day) =>
+        suggestsExclusion(
+          own,
+          holidays.filter(({ date }) => date === day)
+        )
+      )
+      .map(gtfsDateOfDay);
+  };
+
+  it('suggests the observed US federal holidays to a weekday service', async () => {
+    expect(
+      await suggested(service([0, 1, 2, 3, 4], '20260101', '20271231'))
+    ).toEqual([
       '20260101',
       '20260119',
       '20260216',
@@ -296,20 +302,23 @@ describe('excluding holidays', () => {
       '20271224',
       '20271231',
     ]);
-    expect(idle.map(gtfsDateOfDay)).toEqual([
-      '20260704',
-      '20270619',
-      '20270704',
-      '20271225',
-    ]);
   });
 
-  it('takes a daily service off both the day and its observed date', async () => {
-    const { running } = serviceHolidays(
-      service([0, 1, 2, 3, 4, 5, 6], '20271201', '20271230'),
-      await usHolidays('20271201', '20271230')
+  it('suggests only the holiday itself to a service that runs on both', async () => {
+    const daily = service([0, 1, 2, 3, 4, 5, 6], '20271201', '20271230');
+    expect(await suggested(daily)).toEqual(['20271225']);
+    // Also once the holiday is excluded.
+    daily.removed.add(epochDay('20271225'));
+    expect(await suggested(daily)).toEqual([]);
+  });
+
+  it('does not suggest a holiday only some states keep', () => {
+    const own = service([0], '20260101', '20261231');
+    const some = { states: ['PA'], substituteFor: null };
+    expect(suggestsExclusion(own, [some])).toBe(false);
+    expect(suggestsExclusion(own, [some, { ...some, states: null }])).toBe(
+      true
     );
-    expect(running.map(gtfsDateOfDay)).toEqual(['20271224', '20271225']);
   });
 
   it('looks at the dates from start to end, and tells what is done', () => {

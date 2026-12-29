@@ -532,7 +532,9 @@ Holidays come from the `date-holidays` package through `loadHolidays`
 out of the initial bundle. The region the user picked is `holidayRegion` in
 the feed state, next to the patch log: it is kept in this browser, goes with
 the feed, is no edit and is never exported. Null follows
-`agency.agency_timezone`. `tests/holidays.test.ts` holds what is listed.
+`agency.agency_timezone`. A whole country
+lists the holidays of its states too, each saying whose it is.
+`tests/holidays.test.ts` holds what is listed.
 
 `ServiceCalendarView` (`src/modules/service-calendar-view.ts`) draws it, as
 Month and Year in the Service Calendar modal and as one month on the feed page,
@@ -563,9 +565,8 @@ the page, which asks the worker for all it needs at once: a read that waits for
 the one before also waits for whatever the worker or the map does in between.
 
 Excluding holidays takes the picked dates off in one patch through the same
-function. It lists what runs between start and end, on the day of a holiday
-and on the date it is observed, so a weekday service loses only the observed
-date and a daily one both
+function. It lists every holiday the service runs on between start and end, and ticks
+those `suggestsExclusion` names: the ones the whole region keeps, each once
 ([ADR 0003](adr/0003-service-day-types-and-holidays.md#holidays)).
 `e2e/service-page.spec.ts` covers the page.
 

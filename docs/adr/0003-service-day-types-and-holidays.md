@@ -61,6 +61,9 @@ countries and their states offline.
 - The country comes from `agency_timezone`, by the zones the package lists per
   country. A zone of several countries, or of none, is reported as such and
   the user chooses. A state or province is never guessed.
+- A whole country lists every date that any of its states keeps, so nothing is
+  missing before a state is chosen: Thanksgiving is no holiday of all of
+  Canada. Such a date is listed once and says who keeps it.
 - Only public holidays by default. A substitute day counts as the type of the
   holiday it stands for: the package types the US Veterans Day substitute
   `bank`, but it is as much a day off as the others.
@@ -70,9 +73,11 @@ countries and their states offline.
   which has no field for it, and not in the patch log, since it is no edit.
 - Excluding holidays from a service replaces the button for US federal
   holidays, whose hand-written list is gone. It shows the dates first and any
-  can be left out. Only days the service runs are listed, on the holiday and
-  on its substitute, and only those get a row: the old button also wrote rows
-  for days outside the weekly pattern, which changed nothing.
+  can be ticked or not. Ticked at first are the holidays of the whole region,
+  each once: on its substitute only when the service does not run on the day
+  itself. Only days the service runs are listed, and only those get a row: the
+  old button also wrote rows for days outside the weekly pattern, which changed
+  nothing.
 - Licence: the package's code is ISC and its data CC BY-SA 4.0. Nothing of it
   is copied into this repo, so `LICENSES/` and `REUSE.toml` do not change. The
   About page credits it, with its licence and its list of sources.

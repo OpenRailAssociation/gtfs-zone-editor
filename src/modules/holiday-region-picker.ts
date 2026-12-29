@@ -30,6 +30,9 @@ export type HolidayFeed = Pick<
   'table' | 'holidayRegion' | 'setHolidayRegion'
 >;
 
+/** A holiday kept by more states than this gives their number. */
+const NAMED_STATES = 2;
+
 /** Pickers can be on screen twice, so their field ids are numbered. */
 let pickers = 0;
 
@@ -64,7 +67,10 @@ export class HolidayRegionPicker {
     this.onChange();
   }
 
-  /** Holidays on one day, public ones only. */
+  /**
+   * Holidays on one day, public ones only. The name of one that not the whole
+   * country keeps says who does.
+   */
   on(day: EpochDay): readonly Holiday[] {
     const region = this.region();
     if (!this.calendar || !region) {
@@ -83,13 +89,32 @@ export class HolidayRegionPicker {
           epochDay(`${year}1231`),
           { locale: getLocale() }
         )) {
-          days.set(holiday.date, [...(days.get(holiday.date) ?? []), holiday]);
+          days.set(holiday.date, [
+            ...(days.get(holiday.date) ?? []),
+            { ...holiday, name: this.nameWithStates(holiday, region.country) },
+          ]);
         }
       } catch (error) {
         console.error(`[HolidayRegionPicker] no holidays for ${key}:`, error);
       }
     }
     return days.get(day) ?? [];
+  }
+
+  private nameWithStates({ name, states }: Holiday, country: string): string {
+    if (states === null || !this.calendar) {
+      return name;
+    }
+    const named = this.calendar
+      .states(country, getLocale())
+      .filter(({ code }) => states.includes(code));
+    return t('cal.holiday.inStates', {
+      name,
+      states:
+        named.length <= NAMED_STATES
+          ? listWords(named.map((state) => state.name))
+          : t('cal.holiday.stateCount', { count: named.length }),
+    });
   }
 
   /** The dates with holidays from `first` to `last`, both included. */
@@ -223,7 +248,7 @@ export class HolidayRegionPicker {
       : '';
     return `
       <div class="space-y-2" data-holiday-picker>
-        <p class="text-sm${region ? ' opacity-70' : ''}">${escapeHtml(this.explanation(calendar))}${region?.state === null && states.length > 0 ? ` ${escapeHtml(t('cal.holiday.onlyNational'))}` : ''}</p>
+        <p class="text-sm${region ? ' opacity-70' : ''}">${escapeHtml(this.explanation(calendar))}${region?.state === null && states.length > 0 ? ` ${escapeHtml(t('cal.holiday.allStates'))}` : ''}</p>
         <div class="flex flex-wrap items-end gap-2">
           <div class="flex min-w-0 flex-1 basis-44 flex-col gap-1 text-xs"><label for="${this.id}-country">${escapeHtml(t('cal.holiday.country'))}</label>
             <select id="${this.id}-country" class="select select-sm w-full" data-holiday-country data-focus="holiday-country">

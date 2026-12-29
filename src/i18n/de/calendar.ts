@@ -244,8 +244,11 @@ export const calendar: Translation<typeof en> = {
   'cal.holiday.chooseCountry': 'Land wählen',
   'cal.holiday.state': 'Bundesland oder Provinz',
   'cal.holiday.wholeCountry': 'Ganzes Land',
-  'cal.holiday.onlyNational':
-    'Feiertage einzelner Bundesländer oder Provinzen fehlen: Wählen Sie eines, um sie zu ergänzen.',
+  'cal.holiday.allStates':
+    'Feiertage, die nur einzelne Bundesländer oder Provinzen haben, sind mit deren Namen enthalten.',
+  'cal.holiday.inStates': '{name} ({states})',
+  'cal.holiday.stateCount_one': '{count} Bundesland oder Provinz',
+  'cal.holiday.stateCount_other': '{count} Bundesländer oder Provinzen',
   'cal.holiday.countryFirst': 'Wählen Sie zuerst ein Land',
   'cal.holiday.noStates':
     'Für dieses Land sind keine eigenen Feiertage nach Bundesland oder Provinz bekannt',

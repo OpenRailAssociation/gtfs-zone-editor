@@ -33,13 +33,18 @@ function list(
     })
     .map(
       (h) =>
-        `${isoDate(h.date)} ${h.name}${h.substituteFor === null ? '' : ` for ${isoDate(h.substituteFor)}`}`
+        `${isoDate(h.date)} ${h.name}${h.substituteFor === null ? '' : ` for ${isoDate(h.substituteFor)}`}${h.states === null ? '' : ` in ${h.states.length}`}`
     );
+}
+
+/** Those the whole country keeps. */
+function national(...args: Parameters<typeof list>): string[] {
+  return list(...args).filter((words) => !/ in \d+$/.test(words));
 }
 
 describe('HolidayCalendar.between', () => {
   it('lists the US federal holidays, with their substitute days', () => {
-    expect(list('US', '20260101', '20261231')).toEqual([
+    expect(national('US', '20260101', '20261231')).toEqual([
       '2026-01-01 New Year’s Day',
       '2026-01-19 Martin Luther King Jr. Day',
       '2026-02-16 Washington’s Birthday',
@@ -57,11 +62,11 @@ describe('HolidayCalendar.between', () => {
 
   it('keeps a substitute day across new year or of another type', () => {
     // 2028-01-01 is a Saturday, observed in the year before.
-    expect(list('US', '20271226', '20271231')).toEqual([
+    expect(national('US', '20271226', '20271231')).toEqual([
       '2027-12-31 New Year’s Day (substitute day) for 2028-01-01',
     ]);
     // The package has this substitute as a bank holiday, not a public one.
-    expect(list('US', '20281101', '20281115')).toEqual([
+    expect(national('US', '20281101', '20281115')).toEqual([
       '2028-11-10 Veterans Day (substitute day) for 2028-11-11',
       '2028-11-11 Veterans Day',
     ]);
@@ -71,8 +76,44 @@ describe('HolidayCalendar.between', () => {
     expect(list('US-MA', '20260401', '20260430')).toEqual([
       '2026-04-20 Patriots’ Day',
     ]);
-    expect(list('US', '20260401', '20260430')).toEqual([]);
+    expect(national('US', '20260401', '20260430')).toEqual([]);
   });
+
+  it('lists a date only some provinces keep once, by its commonest name', () => {
+    expect(list('CA', '20260201', '20260228')).toEqual([
+      '2026-02-16 Family Day in 8',
+    ]);
+    expect(list('CA', '20261001', '20261031')).toEqual([
+      '2026-10-12 Thanksgiving in 9',
+    ]);
+  });
+
+  // Mexico has no states in the package; rules of Malaysia end in some year.
+  it.each(['CA', 'MX', 'MY', 'US'])(
+    'lists for %s the dates that it or one of its states keeps',
+    (country) => {
+      const dates = (state: string | null) =>
+        holidays
+          .between(
+            { country, state },
+            epochDay('20260101'),
+            epochDay('20261231'),
+            { locale: 'en' }
+          )
+          .filter(({ states }) => states === null)
+          .map(({ date }) => date);
+      const each = holidays
+        .states(country, 'en')
+        .flatMap(({ code }) => dates(code));
+      const whole = list(country, '20260101', '20261231').map((words) =>
+        epochDay(words.slice(0, 10).replaceAll('-', ''))
+      );
+      expect([...new Set(whole)]).toEqual(
+        [...new Set([...dates(null), ...each])].sort((a, b) => a - b)
+      );
+    },
+    20_000
+  );
 
   it('names Quebec holidays in French', () => {
     expect(list('CA-QC', '20260101', '20261231', 'fr')).toEqual([
@@ -88,7 +129,7 @@ describe('HolidayCalendar.between', () => {
   });
 
   it('lists the German holidays of every state', () => {
-    expect(list('DE', '20260101', '20261231', 'de')).toEqual([
+    expect(national('DE', '20260101', '20261231', 'de')).toEqual([
       '2026-01-01 Neujahr',
       '2026-04-03 Karfreitag',
       '2026-04-06 Ostermontag',
@@ -106,9 +147,9 @@ describe('HolidayCalendar.between', () => {
   });
 
   it('gives other types only when asked', () => {
-    expect(list('US', '20261224', '20261224')).toEqual([]);
+    expect(national('US', '20261224', '20261224')).toEqual([]);
     expect(
-      list('US', '20261224', '20261224', 'en', ['public', 'optional'])
+      national('US', '20261224', '20261224', 'en', ['public', 'optional'])
     ).toEqual(['2026-12-24 Christmas Eve']);
   });
 

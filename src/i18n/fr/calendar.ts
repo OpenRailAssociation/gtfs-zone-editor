@@ -239,8 +239,11 @@ export const calendar: Translation<typeof en> = {
   'cal.holiday.chooseCountry': 'Choisir un pays',
   'cal.holiday.state': 'État ou province',
   'cal.holiday.wholeCountry': 'Tout le pays',
-  'cal.holiday.onlyNational':
-    'Les jours fériés propres à un État ou une province ne sont pas inclus : choisissez-en un pour les ajouter.',
+  'cal.holiday.allStates':
+    'Les jours fériés propres à certains États ou provinces sont inclus, avec leur nom.',
+  'cal.holiday.inStates': '{name} ({states})',
+  'cal.holiday.stateCount_one': '{count} État ou province',
+  'cal.holiday.stateCount_other': '{count} États ou provinces',
   'cal.holiday.countryFirst': "Choisissez d'abord un pays",
   'cal.holiday.noStates':
     'Aucun jour férié propre à un État ou une province connu pour ce pays',
