@@ -10,8 +10,6 @@ import { getStopDisplay, renderOptionLabel } from '../utils/entity-display';
 import { modeName } from 'gtfs-zone-web-common/gtfs/station/station-labels';
 import {
   directionArrow,
-  directionSwitch,
-  directionText,
   pathwayDirection,
 } from 'gtfs-zone-web-common/gtfs/station/pathway-direction';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
@@ -19,6 +17,7 @@ import { pageHeaderEyebrow } from 'gtfs-zone-web-common/ui/breadcrumb-trail';
 import { t } from '../i18n/messages';
 import { diffBadge, diffHeaderActions } from '../utils/diff-field';
 import { deleteButton, entityHeader } from '../utils/entity-header';
+import { renderPathwayDirection } from '../utils/pathway-switch';
 import { entityDiff, pageDiffOn } from './page-diff';
 
 export interface PathwayViewDependencies {
@@ -111,17 +110,15 @@ export class PathwayViewController {
       [pathway.from_stop_id, fromStop?.stop_name],
       [pathway.to_stop_id, toStop?.stop_name],
     ]);
-    // Inside a station every node can have the name of the station.
-    const isNamed = new Set(names.values()).size === names.size;
-    const choices = direction.rows.map(({ pathway_id, to_stop_id }) => ({
-      pathway_id,
-      to: (isNamed && names.get(to_stop_id)) || to_stop_id,
-      attributes: `${PATHWAY_SWITCH_ATTR} data-pathway-id="${escapeHtml(pathway_id)}"`,
-    }));
     return `
       ${this.renderEndpoints(pathway, fromStop, toStop, direction.isTwoWay)}
-      <p class="text-sm opacity-70">${escapeHtml(directionText(direction))}</p>
-      ${choices.length ? directionSwitch(choices, pathway.pathway_id) : ''}
+      ${renderPathwayDirection(
+        direction,
+        pathway,
+        (stop_id) => names.get(stop_id),
+        (pathway_id) =>
+          `${PATHWAY_SWITCH_ATTR} data-pathway-id="${escapeHtml(pathway_id)}"`
+      )}
     `;
   }
 
