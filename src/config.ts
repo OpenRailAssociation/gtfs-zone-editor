@@ -124,4 +124,8 @@ export const CONFIG = {
   // unlike gtfs-zone-rt-viewer, this app has no local realtime stack to talk to in
   // dev.
   RT_BASE: 'https://rt.gtfs.zone',
+
+  // Folder whose osm-cells/ has the OSM shapes, published by
+  // gtfs-zone-stations. Asked only while the reader has the shapes on.
+  STATIONS_DATA: 'https://stations-data.gtfs.zone/',
 } as const;

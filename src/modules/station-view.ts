@@ -9,6 +9,7 @@
  * again when it is uncovered.
  */
 
+import { OsmCells } from 'gtfs-zone-web-common/gtfs/station/osm-cells';
 import type { StationFocus } from 'gtfs-zone-web-common/gtfs/station/spotlight';
 import { StationPane } from 'gtfs-zone-web-common/gtfs/station/station-pane';
 import type { StationRows } from 'gtfs-zone-web-common/gtfs/station/station-rows';
@@ -19,7 +20,10 @@ import {
   type ViewKind,
 } from 'gtfs-zone-web-common/gtfs/station/station-views';
 import { ringColors } from 'gtfs-zone-web-common/gtfs/stop-markers';
+import { notify } from 'gtfs-zone-web-common/ui/notification-system';
+import { CONFIG } from '../config';
 import type { EditorFeed } from '../feed/editor-feed';
+import { t } from '../i18n/messages';
 import { hasLiveEditor } from '../utils/inline-edit';
 import {
   focusOfPage,
@@ -28,6 +32,8 @@ import {
 } from '../utils/station-rows';
 import type { ClickTarget } from './map-click-chooser';
 import { MapMode, type MapController } from './map-controller';
+import { OsmShapes } from './osm-shapes';
+import { OsmShapesSwitch } from './osm-shapes-switch';
 import { StationDiffs } from './station-diff';
 import type { DiffController } from './diff-controller';
 import type { PageStateManager } from './page-state-manager';
@@ -50,6 +56,11 @@ export class StationView {
   private hoverListener: (targets: readonly StationObject[]) => void = () => {};
   private pickListener: (kind: ViewKind) => void = () => {};
   private readonly diffs: StationDiffs;
+  private readonly osm = new OsmShapes(new OsmCells(CONFIG.STATIONS_DATA), {
+    onChange: () => this.render(),
+    onFailed: () => notify.warning(t('osm.failed')),
+  });
+  private osmSwitch: OsmShapesSwitch | null = null;
 
   constructor(
     private feed: EditorFeed,
@@ -61,6 +72,7 @@ export class StationView {
       | 'openTargets'
       | 'handleEmptyClick'
       | 'stationMarker'
+      | 'setOsmShapes'
     >
   ) {
     // Read before anything rewrites the hash, as diff mode's params are.
@@ -85,6 +97,10 @@ export class StationView {
       onEmpty: () => void this.map.handleEmptyClick(),
       onHover: (targets) => this.hoverListener(targets),
       isDismissal: hasLiveEditor,
+    });
+    this.osmSwitch = new OsmShapesSwitch(this.pane.bar, () => {
+      this.osm.setOn(!this.osm.isOn);
+      this.render();
     });
 
     this.pageStateManager.addNavigationHandler(() => {
@@ -278,10 +294,25 @@ export class StationView {
       this.rows = null;
       this.rowsStale = true;
     }
-    if (station_id && !isMap && this.rowsStale) {
+    if (station_id && (!isMap || this.osm.isOn) && this.rowsStale) {
       this.rows = stationRows(this.feed, station_id);
       this.rowsStale = false;
     }
+
+    const focus: StationFocus = station_id
+      ? focusOfPage(page, station_id)
+      : { type: 'station' };
+    const shapes = this.osm.at(this.stationKey, station_id ? this.rows : null);
+    this.map.setOsmShapes(
+      shapes,
+      focus.type === 'node' ? this.osm.levelOf(focus.id) : null
+    );
+    this.osmSwitch?.show({
+      isShown: station_id !== null,
+      isOn: this.osm.isOn,
+      isNone: shapes?.shapes.length === 0,
+      isGraph: kind === 'graph',
+    });
 
     const marker =
       station_id && !isMap ? this.map.stationMarker(station_id) : null;
@@ -296,7 +327,8 @@ export class StationView {
         station_id && this.rows && kind === 'layers'
           ? this.diffs.overlay(station_id, this.rows, page)
           : null,
-      focus: station_id ? focusOfPage(page, station_id) : { type: 'station' },
+      focus,
+      shapes,
     });
     if (isUncovered && station_id) {
       this.map.showOpenObject(page);
