@@ -16,6 +16,8 @@ import { FeedDiff } from '../src/feed/feed-diff';
 import { feedWorkerApi } from '../src/feed/feed-worker-api';
 import { updateOp } from '../src/feed/patch-build';
 import { readServiceCalendar } from '../src/feed/service-calendar';
+import { ServiceDatesBuilder } from '../src/utils/service-calendar';
+import { serviceDays } from '../src/utils/service-day-changes';
 import { importZip, readZip, zipCsvs } from './feed-io';
 
 function feed(service: string): Uint8Array {
@@ -45,6 +47,28 @@ describe('readServiceCalendar', () => {
     });
     expect(services.get('X')).toMatchObject({ first: 0, last: -1 });
     expect(trips).toEqual(new Map([['WD', 2]]));
+  });
+
+  it('reads no day from a date that does not exist, nor from a bad range', () => {
+    const builder = new ServiceDatesBuilder();
+    const week = ['1', '1', '1', '1', '1', '1', '1'];
+    builder.addCalendar('REVERSED', '20260131', '20260101', week);
+    builder.addCalendar('BAD', '20260101', '20261301', week);
+    builder.addException('BAD', '20260231', '1');
+    builder.addException('BAD', '2026-03-01', '1');
+    for (const id of ['REVERSED', 'BAD']) {
+      expect(serviceDays(builder.services.get(id)!)).toEqual([]);
+    }
+    expect(builder.skipped).toBe(3);
+  });
+
+  it('stops at 2199 for an end date that means none', () => {
+    const builder = new ServiceDatesBuilder();
+    builder.addCalendar('S', '20260101', '99991231', ['1']);
+    expect(builder.services.get('S')).toMatchObject({
+      first: dayOf('20260101'),
+      last: dayOf('21991231'),
+    });
   });
 
   it('gives a renamed service of the reference its live id', async () => {

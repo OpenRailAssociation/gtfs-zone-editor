@@ -369,7 +369,9 @@ On the reference side a renamed service has its live id, as everywhere in the
 or history move of one of the three tables drops the live side. Any edit drops
 the reference side, since any table can change which services pair as renamed,
 and so does opening, closing or swapping the reference. An edit that fails
-drops both. `tests/service-calendar.test.ts` holds this.
+drops both. A date that does not exist (`20260231`) is read as none, and an
+end date past 2199 (`99991231`) as the end of 2199, since days are listed one
+by one. `tests/service-calendar.test.ts` holds this.
 
 `serviceDayTypes` (`src/utils/service-day-types.ts`) groups the dates by the
 exact set of services with trips running on them

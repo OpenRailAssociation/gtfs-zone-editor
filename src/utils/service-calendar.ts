@@ -4,9 +4,11 @@
  * feed and the diff reference.
  */
 
-import type {
-  EpochDay,
-  ServiceDates,
+import {
+  epochDay,
+  isoDate,
+  type EpochDay,
+  type ServiceDates,
 } from 'gtfs-zone-web-common/gtfs/service-rule';
 import { dayOf } from '../feed/diff-calendars';
 
@@ -31,12 +33,25 @@ export const WEEKDAY_COLUMNS = [
   'sunday',
 ] as const;
 
+/**
+ * Days are listed one by one, so a date that stands for "no end" (`99991231`)
+ * is read as the last of these.
+ */
+const EARLIEST = epochDay('19000101');
+const LATEST = epochDay('21991231');
+
+/** The day of a date that exists; null for `20260231` as for any other text. */
+function realDay(date: string): EpochDay | null {
+  const day = dayOf(date);
+  return day !== null && isoDate(day).replaceAll('-', '') === date ? day : null;
+}
+
 const NO_RANGE: { first: EpochDay; last: EpochDay } = { first: 0, last: -1 };
 
 /** Collects calendar.txt and calendar_dates.txt rows into `ServiceDates`. */
 export class ServiceDatesBuilder {
   readonly services = new Map<string, ServiceDates>();
-  /** Rows whose dates are not GTFS dates; they add nothing. */
+  /** Rows whose dates do not exist or are out of reach; they add nothing. */
   skipped = 0;
 
   private service(id: string): ServiceDates {
@@ -56,14 +71,16 @@ export class ServiceDatesBuilder {
   /** `days` are the weekday values from Monday. The last row of an id wins. */
   addCalendar(id: string, start: string, end: string, days: string[]): void {
     const service = this.service(id);
-    const first = dayOf(start);
-    const last = dayOf(end);
+    const first = realDay(start);
+    const last = realDay(end);
     if (first === null || last === null) {
       this.skipped++;
     }
     Object.assign(
       service,
-      first === null || last === null ? NO_RANGE : { first, last }
+      first === null || last === null || last < first
+        ? NO_RANGE
+        : { first: Math.max(first, EARLIEST), last: Math.min(last, LATEST) }
     );
     service.weekdays = days.map((value) => Number(value) === 1);
   }
@@ -71,8 +88,8 @@ export class ServiceDatesBuilder {
   /** The first row of a date wins, as in `serviceRunDays`. */
   addException(id: string, date: string, type: string): void {
     const service = this.service(id);
-    const day = dayOf(date);
-    if (day === null) {
+    const day = realDay(date);
+    if (day === null || day < EARLIEST || day > LATEST) {
       this.skipped++;
       return;
     }

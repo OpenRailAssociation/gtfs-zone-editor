@@ -35,7 +35,7 @@ export function readServiceCalendar(
   }
   if (dates.skipped > 0) {
     console.warn(
-      `[ServiceCalendar] skipped ${dates.skipped} row(s) whose dates are not YYYYMMDD`
+      `[ServiceCalendar] skipped ${dates.skipped} row(s) without a usable YYYYMMDD date`
     );
   }
   const trips = new Map<string, number>();
