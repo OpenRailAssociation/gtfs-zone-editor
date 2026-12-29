@@ -410,7 +410,9 @@ the one row it needs: none when the weekly pattern already says so, never one
 that repeats the pattern (an imported one is turned round or deleted), never
 two for the same date. Edits run one after the other, each on the rows the
 last one left, and are kept when the user leaves the page meanwhile.
-`tests/service-day-edit.test.ts` holds the rows from any state.
+`tests/service-day-edit.test.ts` holds the rows from any state. An edit redraws
+the page, which asks the worker for all it needs at once: a read that waits for
+the one before also waits for whatever the worker or the map does in between.
 
 Excluding holidays takes the picked dates off in one patch through the same
 function. It lists what runs between start and end, on the day of a holiday

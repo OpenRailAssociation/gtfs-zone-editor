@@ -5,7 +5,7 @@
  */
 
 import type { Calendar, CalendarDates } from '../types/gtfs-entities';
-import type { EditorFeed } from '../feed/editor-feed';
+import type { EditorFeed, FeedRow } from '../feed/editor-feed';
 import { insertOp, updateOp } from '../feed/patch-build';
 import { GTFSSchemas, GTFS_TABLES } from '../types/gtfs';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
@@ -104,14 +104,17 @@ export class ServiceDaysController {
   }
 
   /** The service's exceptions, with the holidays to exclude. */
-  async renderExceptionsEditor(service_id: string): Promise<string> {
+  async renderExceptionsEditor(
+    service_id: string,
+    exceptions: readonly FeedRow[]
+  ): Promise<string> {
     return `
       <div class="exceptions bg-base-200/50 p-4 rounded-lg max-sm:p-2">
         <h4 class="text-sm font-semibold mb-2 text-base-content/80">${t('svc.exceptions')}</h4>
         ${await this.renderExceptions(
           service_id,
           this.calendarRow(service_id),
-          await this.exceptionsFor(service_id)
+          exceptions as unknown as CalendarDates[]
         )}
       </div>`;
   }

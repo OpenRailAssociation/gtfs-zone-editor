@@ -7,7 +7,7 @@
  */
 
 import type { Agency, Routes } from '../types/gtfs';
-import type { EditorFeed } from '../feed/editor-feed';
+import type { EditorFeed, FeedRow } from '../feed/editor-feed';
 import { normalizeAgencyId } from '../utils/agency-helpers';
 import { renderTrashIcon } from 'gtfs-zone-web-common/ui/modal-utils';
 import {
@@ -41,7 +41,10 @@ export interface ServiceViewDependencies {
     loadDays: (service_id: string) => Promise<void>;
     renderServiceEditor: (service_id: string) => Promise<string>;
     renderDays: () => string;
-    renderExceptionsEditor: (service_id: string) => Promise<string>;
+    renderExceptionsEditor: (
+      service_id: string,
+      exceptions: readonly FeedRow[]
+    ) => Promise<string>;
     addEventListeners: (container: HTMLElement) => void;
   };
   onAgencyClick?: (agency_id: string) => void;
@@ -73,11 +76,22 @@ export class ServiceViewController {
     );
 
     try {
-      const trips = await this.dependencies.feed.find(
-        'trips',
-        'service_id',
-        service_id
-      );
+      const { feed, serviceDaysController } = this.dependencies;
+      // Asked for together: the worker answers in order and may be validating,
+      // so every read that waits for the one before waits for that again.
+      const [trips, exceptions, diffs] = await Promise.all([
+        feed.find('trips', 'service_id', service_id),
+        feed.find('calendar_dates', 'service_id', service_id),
+        pageDiffOn() ? loadServiceData(feed, [service_id]) : null,
+        serviceDaysController.loadDays(service_id),
+      ]);
+      const calendarDates = exceptions as unknown as {
+        date: string;
+        exception_type: string;
+      }[];
+      const diff = diffs?.get(service_id)?.diff;
+      // A service may live only in calendar_dates.txt.
+      const calendar = feed.byKey('calendar', service_id) ?? { service_id };
       const routes = this.routesOfTrips(trips);
       const agencies = this.getAgenciesForRoutes(routes);
 
@@ -95,16 +109,7 @@ export class ServiceViewController {
         );
       }
 
-      const { calendar, calendarDates } =
-        await this.getServiceCalendar(service_id);
-      const bounds = feedBounds(this.dependencies.feed);
-      const diff = pageDiffOn()
-        ? (await loadServiceData(this.dependencies.feed, [service_id])).get(
-            service_id
-          )?.diff
-        : undefined;
-      const { serviceDaysController } = this.dependencies;
-      await serviceDaysController.loadDays(service_id);
+      const bounds = feedBounds(feed);
 
       const html = `
         <div class="p-4 space-y-4" data-diff-slot>
@@ -112,7 +117,7 @@ export class ServiceViewController {
           ${serviceDaysController.renderDays()}
           <div class="card bg-base-100 shadow-lg">
             <div class="card-body p-4 max-sm:p-2">
-              ${await serviceDaysController.renderExceptionsEditor(service_id)}
+              ${await serviceDaysController.renderExceptionsEditor(service_id, exceptions)}
             </div>
           </div>
           ${this.renderTimetablesSection(service_id, routes, agencyNameByNormalizedId, tripCountByRoute, calendar, calendarDates)}
@@ -124,27 +129,6 @@ export class ServiceViewController {
       console.error('Error rendering service view:', error);
       return this.renderError(t('view.serviceFailed'));
     }
-  }
-
-  /**
-   * The calendar row and exception dates behind a service. A service may live
-   * only in calendar_dates.txt, in which case there is no calendar row and the
-   * caller falls back to the bare service_id.
-   */
-  private async getServiceCalendar(service_id: string): Promise<{
-    calendar: Record<string, unknown>;
-    calendarDates: Array<{ date: string; exception_type: string | number }>;
-  }> {
-    const feed = this.dependencies.feed;
-    const calendarDates = (await feed.find(
-      'calendar_dates',
-      'service_id',
-      service_id
-    )) as Array<{ date: string; exception_type: string }>;
-    return {
-      calendar: feed.byKey('calendar', service_id) ?? { service_id },
-      calendarDates,
-    };
   }
 
   /** The routes `trips` run on, in routes.txt order. */
