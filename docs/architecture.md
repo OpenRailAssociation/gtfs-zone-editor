@@ -410,8 +410,18 @@ the station keeps the param, and a page outside it drops it, one in another
 station included. Moving a stop is only done on the map: the move starts with
 `showMap()` and ends, saved or not, with `restoreView()`, neither of which is
 a step in the history.
+
+**OSM shapes.** With the switch beside the views on, `OsmShapes`
+(`src/modules/osm-shapes.ts`) loads what OpenStreetMap has around the open
+station and `StationView` hands it to the map and the drawing
+([ADR 0004](adr/0004-osm-shapes.md)). It gets the copied rows and never the
+feed, and asks for nothing while the switch is off. `LayerManager` draws the
+shapes under everything of the feed, again with each style, and takes them off
+the map when there are none. `tests/osm-shapes.test.ts` and
+`e2e/osm-shapes.spec.ts` hold this.
+
 `tests/station-rows.test.ts`, `tests/station-view.test.ts` and
-`tests/station-view-restore.test.ts` hold this, the first over
+`tests/station-view-restore.test.ts` hold the views, the first over
 `fixtures/station`.
 
 ## Spec overlays

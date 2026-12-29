@@ -16,9 +16,12 @@ import {
 import { ensureMapIcons } from 'gtfs-zone-web-common/map/icons';
 import {
   PATHWAYS_CLICKAREA_LAYER,
+  STATION_GROUND_FILL_LAYER,
   StationInternalsLayers,
   buildStationInternals,
 } from 'gtfs-zone-web-common/map/station-internals';
+import { OsmShapeLayers } from 'gtfs-zone-web-common/map/osm-shape-layers';
+import type { StationShapes } from 'gtfs-zone-web-common/gtfs/station/station-shapes';
 import { stopSpotlight } from '../utils/stop-spotlight';
 import { listZones, zoneName } from './zone-store';
 import { StopMarkerLayers } from 'gtfs-zone-web-common/map/stop-marker-layers';
@@ -107,6 +110,8 @@ export class LayerManager {
   /** What the open stop or pathway touches; null when it dims nothing. */
   private touchedStops: readonly string[] | null = null;
   private stationInternals: StationInternalsLayers;
+  private readonly osm: OsmShapeLayers;
+  private hasOsmShapes = false;
   private pathwayHoverBound = false;
   private focusedZoneId: string | null = null;
   private hoveredZoneId: string | null = null;
@@ -142,6 +147,9 @@ export class LayerManager {
         this.touchedStops = stop_ids;
         this.applySpotlight();
       },
+    });
+    this.osm = new OsmShapeLayers(map, {
+      before: () => STATION_GROUND_FILL_LAYER,
     });
   }
 
@@ -190,6 +198,7 @@ export class LayerManager {
       'shapes',
     ];
 
+    this.osm.remove();
     this.stationInternals.remove();
     this.stops.remove();
     const sourcesToRemove = [
@@ -490,8 +499,33 @@ export class LayerManager {
     this.stops.addTo();
     this.addStopsHoverBehavior();
     this.refreshStationInternals();
+    this.drawOsmShapes();
 
     console.log('[LayerManager] stop layers added');
+  }
+
+  /**
+   * What OpenStreetMap has at the open station, under all that is the feed's;
+   * null for none.
+   *
+   * @param level the `level_index` that is open: shapes of others fade
+   */
+  public setOsmShapes(
+    shapes: StationShapes | null,
+    level: number | null
+  ): void {
+    this.hasOsmShapes = shapes !== null;
+    this.osm.setShapes(shapes);
+    this.osm.setFocus(level, null);
+    this.drawOsmShapes();
+  }
+
+  private drawOsmShapes(): void {
+    if (!this.hasOsmShapes) {
+      this.osm.remove();
+    } else if (this.isDrawn()) {
+      this.osm.addLayers();
+    }
   }
 
   /**
