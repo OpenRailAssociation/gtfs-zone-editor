@@ -284,7 +284,7 @@ export class ServiceDaysController {
           </div>
 
           <!-- Date Range -->
-          <div class="date-range" id="service-date-range-${service_id}">
+          <div class="date-range" id="service-date-range-${escapeHtml(service_id)}">
             <h4 class="text-sm font-semibold mb-2 text-base-content/80">${t('svc.dateRange')}</h4>
             ${dateRangeHTML}
           </div>
@@ -310,12 +310,12 @@ export class ServiceDaysController {
     const toggles = renderWeekdayToggles(
       active,
       (key) =>
-        `data-service-id="${service_id}" onclick="window.gtfsEditor.serviceDaysController.toggleDay('${service_id}', '${key}')"`,
+        `data-service-id="${escapeHtml(service_id)}" onclick="window.gtfsEditor.serviceDaysController.toggleDay(this.dataset.serviceId, '${key}')"`,
       (key) => {
         const diff = fieldDiff('calendar', service_id, key);
         return `
         ${diff ? diffDot(diff.state, diff.formatting) : ''}
-        <span class="saving-indicator" id="saving-day-${key}-${service_id}" style="display: none;">
+        <span class="saving-indicator" id="saving-day-${key}-${escapeHtml(service_id)}" style="display: none;">
           <span class="loading loading-spinner loading-xs"></span>
         </span>
       `;
@@ -460,7 +460,7 @@ export class ServiceDaysController {
     );
 
     return `
-      <div id="service-exceptions-${service_id}" class="space-y-4" data-service-exceptions>
+      <div id="service-exceptions-${escapeHtml(service_id)}" class="space-y-4" data-service-exceptions>
         <div class="saving-indicator" id="saving-exceptions" style="display: none;">
           <span class="loading loading-spinner loading-xs"></span>
         </div>
@@ -651,7 +651,7 @@ export class ServiceDaysController {
 
       // Find the button and update its classes
       const button = document.querySelector(
-        `button[data-service-id="${service_id}"][data-day="${dayKey}"]`
+        `button[data-service-id="${CSS.escape(service_id)}"][data-day="${dayKey}"]`
       ) as HTMLButtonElement;
 
       if (button) {

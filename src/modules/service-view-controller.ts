@@ -25,6 +25,7 @@ import {
   showOptionPickerModal,
   type OptionPickerItem,
 } from './option-picker-modal';
+import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { t } from '../i18n/messages';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { diffBadge } from '../utils/diff-field';
@@ -226,9 +227,9 @@ export class ServiceViewController {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-lg font-semibold flex items-center gap-2">${t('view.serviceSchedule')}${diff ? diffBadge(diff, { remove: { table: 'calendar', id: service_id }, renameBack }) : ''}</h2>
           <div class="flex items-center gap-2">
-            <button class="btn btn-xs btn-outline ${TRIM_TO_FEED_START_BTN}" data-service-id="${service_id}" title="${trimTitle}" ${trimDisabled ? 'disabled' : ''}>${t('view.trimToStart')}</button>
-            <button class="btn btn-xs btn-outline ${EXTEND_TO_FEED_END_BTN}" data-service-id="${service_id}" title="${extendTitle}" ${extendDisabled ? 'disabled' : ''}>${t('view.extendToEnd')}</button>
-            <button class="btn btn-sm btn-error btn-outline delete-service-btn" data-service-id="${service_id}" title="${t('common.delete')}">${renderTrashIcon()}</button>
+            <button class="btn btn-xs btn-outline ${TRIM_TO_FEED_START_BTN}" data-service-id="${escapeHtml(service_id)}" title="${trimTitle}" ${trimDisabled ? 'disabled' : ''}>${t('view.trimToStart')}</button>
+            <button class="btn btn-xs btn-outline ${EXTEND_TO_FEED_END_BTN}" data-service-id="${escapeHtml(service_id)}" title="${extendTitle}" ${extendDisabled ? 'disabled' : ''}>${t('view.extendToEnd')}</button>
+            <button class="btn btn-sm btn-error btn-outline delete-service-btn" data-service-id="${escapeHtml(service_id)}" title="${t('common.delete')}">${renderTrashIcon()}</button>
           </div>
         </div>
         <div class="card bg-base-100 shadow-lg">
@@ -247,7 +248,7 @@ export class ServiceViewController {
         <button
           type="button"
           class="btn btn-sm btn-outline ${CREATE_TIMETABLE_BTN}"
-          data-service-id="${service_id}"
+          data-service-id="${escapeHtml(service_id)}"
         >${t('view.addTimetable')}</button>
       </div>
     `;
@@ -273,7 +274,7 @@ export class ServiceViewController {
                   <button
                     type="button"
                     class="btn btn-sm btn-primary ${CREATE_TIMETABLE_BTN} mt-2"
-                    data-service-id="${service_id}"
+                    data-service-id="${escapeHtml(service_id)}"
                   >${t('view.createTimetable')}</button>
                 </div>
               </div>
