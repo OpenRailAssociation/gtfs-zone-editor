@@ -105,6 +105,8 @@ test.describe('demo feed', () => {
   });
 
   test('32 history', async ({ page }) => {
+    // Five edits on five pages, each waiting for the map, near the default limit.
+    test.slow();
     await go(page, `stop=${BUS_STOP.id}`);
     await editField(page, 'stop_name', 'Mass Ave @ Pearl St');
     await go(page, 'route=1');

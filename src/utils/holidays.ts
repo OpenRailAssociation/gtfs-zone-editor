@@ -11,6 +11,7 @@ import {
   epochDay,
   type EpochDay,
 } from 'gtfs-zone-web-common/gtfs/service-rule';
+import { yieldToEventLoop } from './async-yield';
 
 /** Where holidays are taken from: `{ country: 'CA', state: 'QC' }`. */
 export interface HolidayRegion {
@@ -72,6 +73,8 @@ interface CombinedSource extends RegionSource {
 const DAY_MS = 86_400_000;
 /** Days a substitute may be away from its holiday. */
 const SUBSTITUTE_REACH = 7;
+/** Countries whose zones are read before the page gets a turn. */
+const COUNTRIES_PER_TURN = 20;
 
 /**
  * Date and time of an instant in a zone, as the package wants them. The zone
@@ -161,12 +164,19 @@ export class HolidayCalendar {
   /** Per country, locale and types; null for a country without states. */
   private readonly combined = new Map<string, CombinedSource | null>();
   /** Countries per zone the package lists. */
-  private zones: Map<string, string[]> | null = null;
+  private readonly zones = new Map<string, string[]>();
   /** Countries per canonical name of those zones. */
   private canonicalZones: Map<string, string[]> | null = null;
 
-  constructor(private readonly Package: HolidaysClass) {
+  private constructor(private readonly Package: HolidaysClass) {
     this.all = new Package({ timezoneAdapter: TIMEZONE_ADAPTER });
+  }
+
+  /** Reads the zones of every country, in turns so the page stays usable. */
+  static async open(Package: HolidaysClass): Promise<HolidayCalendar> {
+    const calendar = new HolidayCalendar(Package);
+    await calendar.readZones();
+    return calendar;
   }
 
   /** Every country with holidays, by name. */
@@ -189,7 +199,6 @@ export class HolidayCalendar {
 
   /** The country whose zones, as the package lists them, hold `timezone`. */
   countryOf(timezone: string): CountryMatch {
-    this.zones ??= this.countriesByZone();
     let countries = this.zones.get(timezone);
     if (!countries) {
       const canonical = canonicalZone(timezone);
@@ -423,17 +432,20 @@ export class HolidayCalendar {
     return source;
   }
 
-  private countriesByZone(): Map<string, string[]> {
-    const zones = new Map<string, string[]>();
-    for (const country of Object.keys(this.all.getCountries())) {
+  private async readZones(): Promise<void> {
+    const countries = Object.keys(this.all.getCountries());
+    for (const [index, country] of countries.entries()) {
+      if (index % COUNTRIES_PER_TURN === 0) {
+        await yieldToEventLoop();
+      }
       // The package parses only the rules of the types asked for, and it is
       // the parsing that makes 200 countries slow.
       const source = new this.Package(country, { types: ['school'] });
       for (const zone of source.getTimezones()) {
-        zones.set(zone, [...(zones.get(zone) ?? []), country]);
+        this.zones.set(zone, [...(this.zones.get(zone) ?? []), country]);
       }
     }
-    return zones;
+    await yieldToEventLoop();
   }
 }
 
@@ -442,8 +454,8 @@ let loading: Promise<HolidayCalendar> | null = null;
 /** The holiday calendar, importing the package the first time. */
 export function loadHolidays(): Promise<HolidayCalendar> {
   if (!loading) {
-    loading = import('date-holidays').then(
-      ({ default: Package }) => new HolidayCalendar(Package)
+    loading = import('date-holidays').then(({ default: Package }) =>
+      HolidayCalendar.open(Package)
     );
     loading.catch((err: unknown) => {
       console.error('[Holidays] could not load date-holidays', err);
