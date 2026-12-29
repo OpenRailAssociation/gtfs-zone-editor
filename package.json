@@ -70,7 +70,7 @@
     "daisyui": "^5.7.46",
     "fflate": "^0.8.3",
     "gtfs-zone-vocab": "github:gtfs-zone/gtfs-zone-vocab#v0.2.0",
-    "gtfs-zone-web-common": "github:gtfs-zone/gtfs-zone-web-common#f9aa6ac6d18d2ef78e039409b08a5d4be8f78918",
+    "gtfs-zone-web-common": "github:gtfs-zone/gtfs-zone-web-common#fd82183c521ed7060350efa3726498dd40f5ad1d",
     "idb": "^8.0.3",
     "maplibre-gl": "^6.11.2",
     "papaparse": "^5.7.0",
