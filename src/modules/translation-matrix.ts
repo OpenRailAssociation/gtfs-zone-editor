@@ -30,6 +30,7 @@ import {
 } from '../utils/translation-targets';
 import { GTFS_FIELD_SPECS, GTFS_TABLES } from '../types/gtfs';
 import { t } from '../i18n/messages';
+import { renderCount } from '../utils/count-text';
 
 export type MatrixMode = 'value' | 'record';
 
@@ -739,7 +740,7 @@ function renderCell(
     content = `<span class="opacity-50" title="${escapeHtml(t('translations.inherited'))}">${escapeHtml(cell.inherited)}</span>`;
   }
   if (cell.overrides > 0) {
-    content += ` <span class="badge badge-warning badge-xs whitespace-nowrap" title="${escapeHtml(t('translations.overridesTitle'))}">${t('translations.overrides', { count: cell.overrides })}</span>`;
+    content += ` ${renderCount(t('translations.overrides', { count: cell.overrides }), t('translations.overridesTitle'))}`;
   }
   const diff = cellDiffHtml(view, row, language, cell.own);
   if (diff.dot) {

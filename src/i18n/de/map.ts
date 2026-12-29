@@ -25,6 +25,12 @@ export const map: Translation<typeof en> = {
   'map.ok': 'OK',
   'map.coordsFailed':
     'Die Koordinaten der Haltestelle konnten nicht aktualisiert werden: {message}',
+  'map.moveStop': 'Auf der Karte verschieben',
+  'map.placeStop': 'Auf der Karte platzieren',
+  'map.moveHint': 'Karte verschieben, um die Haltestelle zu bewegen',
+  'map.moveConfirm': 'Bestätigen',
+  'map.movePosition': '{coords} ({distance} verschoben)',
+  'map.moveUnchanged': 'Die Haltestelle wurde nicht verschoben.',
   'map.servedBy': '{serves} von {total} Fahrten',
   'map.servedByTitle': 'Bedient von {serves} von {total} Fahrten',
   'map.routeDiagram': 'Linienschema',

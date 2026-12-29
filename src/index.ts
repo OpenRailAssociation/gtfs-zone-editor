@@ -44,6 +44,12 @@ import { showTimetableModal } from './modules/timetable-modal';
 import { showTimetableBrowserModal } from './modules/timetable-browser-modal';
 import type { ModalState, PageState } from './types/page-state';
 import { HistoryController } from './modules/history-controller';
+import {
+  followRowHover,
+  markRows,
+} from 'gtfs-zone-web-common/gtfs/station/hover-rows';
+import { StationView } from './modules/station-view';
+import { STATION_REF_ROWS } from './utils/entity-references';
 import { DiffController } from './modules/diff-controller';
 import { DiffChangesList } from './modules/diff-changes-list';
 import { installPageDiff, onPageDiffChanged } from './modules/page-diff';
@@ -51,6 +57,7 @@ import { installRemovedEntityView } from './modules/removed-entity-view';
 import { installDiffRevert } from './modules/diff-revert-ui';
 import { TabLockController } from './modules/tab-lock';
 import { humanLabel } from './utils/patch-label';
+import { installFileLinks } from './utils/file-link';
 import { bindExtensionColumns } from './utils/extension-fields';
 import { getShapeTolerance } from './utils/shape-tolerance';
 import { bindFeedActiveRange } from './utils/feed-active-range';
@@ -124,6 +131,7 @@ import { batch, deleteOp, insertOp, updateOp } from './feed/patch-build';
 import { checkStoredFormat, resetFeedStorage } from './feed/feed-boot';
 import { RouteRefsIndex } from './feed/route-refs';
 import { deleteDatabaseWithTimeout } from './utils/idb-request';
+import { READING_MODAL_BOX } from './utils/modal-box';
 
 // Reference anchors resolve against the schedule reference, and the three
 // diagrams it embeds are bundled here.
@@ -173,6 +181,7 @@ export class GTFSEditor {
   public pageStateManager: PageStateManager;
   public historyController: HistoryController;
   public diffController: DiffController;
+  public stationView: StationView;
   public navbarCounts: NavbarCounts;
   public tabLock: TabLockController;
   public levelsController: LevelsController;
@@ -203,6 +212,7 @@ export class GTFSEditor {
         if (payload.kind === 'entity') {
           this.focusSearchResult(payload.state);
         } else {
+          this.stationView.show('map');
           this.mapController.focusPlace(payload);
         }
       },
@@ -221,9 +231,18 @@ export class GTFSEditor {
       this.pageStateManager,
       () => this.uiController.pickReference()
     );
+    this.stationView = new StationView(
+      this.feed,
+      this.pageStateManager,
+      this.mapController
+    );
     installPageDiff({ feed: this.feed, diff: this.diffController });
     installRemovedEntityView({ feed: this.feed, diff: this.diffController });
     installDiffRevert({ feed: this.feed });
+    installFileLinks({
+      feed: this.feed,
+      listedFiles: () => this.uiController.listedFiles(),
+    });
 
     // A route_color shared by every route renders as no color. Registered
     // before the map's edit listener so its re-render reads the new state.
@@ -233,7 +252,7 @@ export class GTFSEditor {
       } else if (e.tables.includes('routes') && this.refreshRouteColors()) {
         // The surgical map update only redraws the edited route.
         this.mapController
-          .updateMap()
+          .redrawMap()
           .catch((err: unknown) =>
             console.error('[GTFSEditor] route color redraw failed:', err)
           );
@@ -349,11 +368,12 @@ export class GTFSEditor {
       // Before the boot feed is adopted, so a boot hash with diff=1 opens the
       // reference once that feed is in place.
       this.diffController.initialize();
-      new DiffChangesList(
+      const changesList = new DiffChangesList(
         this.feed,
         this.diffController,
         this.pageStateManager
-      ).initialize();
+      );
+      changesList.initialize();
 
       // Initialize all modules
       await this.mapController.initialize(this.feed, this.routeRefs);
@@ -364,6 +384,8 @@ export class GTFSEditor {
           this.pageStateManager.setPageState({ type: 'home' });
         },
       });
+      this.stationView.attachDiff(this.diffController);
+      this.stationView.initialize();
       this.editor.initialize(this.feed);
 
       this.uiController.initialize(
@@ -388,6 +410,7 @@ export class GTFSEditor {
       this.feed.setRenameFollower(({ keyField, from, to }) => {
         this.pageStateManager.followRename(keyField, from, to);
         this.browseNavigation.followRename(keyField, from, to);
+        this.stationView.followRename(keyField, from, to);
         this.scheduleController.followIdRename(keyField, from, to);
       });
 
@@ -549,13 +572,18 @@ export class GTFSEditor {
         version: __APP_VERSION__,
         shortcuts: describeShortcuts(this.shortcutCommands),
       });
-      document
-        .getElementById('help-btn')
-        ?.addEventListener('click', () => void showHelpModal());
-
-      this.themeController.onThemeChange(() =>
-        this.mapController.refreshAccentColor()
+      document.getElementById('help-btn')?.addEventListener(
+        'click',
+        () =>
+          void showHelpModal(undefined, {
+            boxClassName: READING_MODAL_BOX,
+          })
       );
+
+      this.themeController.onThemeChange(() => {
+        this.mapController.refreshAccentColor();
+        this.stationView.redraw();
+      });
 
       // The Changes panel renders into the modal body, so it is filled on mount
       // and torn down with the modal.
@@ -565,7 +593,7 @@ export class GTFSEditor {
           body: '<div id="changes-panel"></div>',
           actions: [{ label: t('common.close'), onClick: () => {} }],
           escapeAction: 0,
-          boxClassName: 'max-w-2xl w-11/12 h-[80vh]',
+          boxClassName: 'max-w-xl',
           onMount: () => {
             this.historyController
               .render()
@@ -597,7 +625,40 @@ export class GTFSEditor {
         bottomSheet.onDismiss(
           () => void this.pageStateManager.setPageState({ type: 'home' })
         );
+        bottomSheet.onSnapChange((covered) =>
+          this.stationView.setBottomPadding(covered)
+        );
+        // A drawing needs more room than the half sheet leaves; a click in it
+        // opens the sheet again.
+        this.stationView.onPick((kind) => {
+          if (kind !== 'map') {
+            bottomSheet.close();
+          }
+        });
       }
+
+      const pageRows = document.getElementById('panel-content')!;
+      this.mapController.setCallbacks({
+        onStopMoveStart: () => {
+          this.stationView.showMap();
+          // A full sheet hides the map the stop is moved on.
+          bottomSheet?.open('half');
+        },
+        onStopMoveEnd: () => this.stationView.restoreView(),
+        onHover: (object) => this.stationView.setHovered(object),
+        onMapHover: (ids) => markRows(pageRows, STATION_REF_ROWS, ids),
+      });
+      this.stationView.onHover((targets) =>
+        markRows(
+          pageRows,
+          STATION_REF_ROWS,
+          targets.map(({ key }) => key)
+        )
+      );
+      followRowHover(pageRows, STATION_REF_ROWS, (object) =>
+        this.mapController.hoverObject(object)
+      );
+      this.routeRefs.onChange(() => this.stationView.redraw());
 
       if (window.innerWidth < 768) {
         this.mapController.setBottomPadding(
@@ -622,6 +683,8 @@ export class GTFSEditor {
       // Initialize PageStateManager from URL. After the feed, so a deep-linked
       // object is validated against the rows that are actually loaded.
       await this.pageStateManager.initializeFromURL();
+      changesList.syncPage();
+      this.stationView.onPageRestored();
 
       // Only when the database holds no feed at all: creating one commits a new
       // generation and clears the patch log, so a failed restore or a failed
@@ -977,8 +1040,8 @@ export class GTFSEditor {
     this.pageStateManager.addNavigationHandler((event) => {
       const { to } = event;
 
-      // Open the bottom sheet on mobile for route and stop navigation
-      if (to.type === 'route' || to.type === 'stop') {
+      // Open the bottom sheet on mobile for these pages
+      if (['route', 'stop', 'pathway'].includes(to.type)) {
         bottomSheet?.open('half');
       }
     });

@@ -11,6 +11,11 @@ import type { EpochDay } from 'gtfs-zone-web-common/gtfs/service-rule';
 import type { EditorFeed } from '../feed/editor-feed';
 import { t } from '../i18n/messages';
 import { renderModalLoading } from '../utils/modal-loading';
+import {
+  READING_MODAL_BOX,
+  RESIZING_MODAL_BOX,
+  setModalWidth,
+} from '../utils/modal-box';
 import { openModal } from './navigation-actions';
 import { onPageDiffChanged } from './page-diff';
 import { ServiceCalendarView } from './service-calendar-view';
@@ -35,9 +40,7 @@ export function openCalendar(tab: 'month' | 'year', month: EpochDay): void {
   void openModal({ type: 'calendar' });
 }
 
-// The year takes the whole window: a wider box shows more months at once.
-const BOX_CLASS =
-  'h-[90dvh] max-h-[90dvh]! w-11/12 max-w-5xl! max-sm:w-[calc(100%-1rem)] max-sm:p-3 data-[tab=year]:h-[calc(100dvh-2rem)] data-[tab=year]:max-h-none! data-[tab=year]:w-[calc(100%-2rem)] data-[tab=year]:max-w-[110rem]! max-sm:data-[tab=year]:w-[calc(100%-1rem)]';
+const BOX_CLASS = `${READING_MODAL_BOX} ${RESIZING_MODAL_BOX}`;
 
 export async function showCalendarModal(
   deps: CalendarModalDeps
@@ -67,20 +70,23 @@ export async function showCalendarModal(
           close();
           go(id);
         };
+        // A wider box shows more months of the year at once.
+        const fit = (tab: 'month' | 'year') =>
+          setModalWidth(box, tab === 'year' ? 'full' : 'reading');
         const view = new ServiceCalendarView(
           {
             feed: deps.feed,
             onServiceClick: leave(deps.onServiceClick),
             onRemovedServiceClick: leave(deps.onRemovedServiceClick),
             onTab: (tab) => {
-              box.dataset.tab = tab;
+              fit(tab);
               view.setTab(tab);
             },
           },
           start?.tab ?? 'month',
           start?.month
         );
-        box.dataset.tab = start?.tab ?? 'month';
+        fit(start?.tab ?? 'month');
 
         const load = async (): Promise<boolean> => {
           try {

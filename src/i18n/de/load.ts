@@ -57,6 +57,8 @@ export const load: Translation<typeof en> = {
   'files.extensions': '{origin}-Dateien',
   'files.addExtension': 'Datei hinzufügen',
   'files.additional': 'Zusätzliche Dateien',
+  'files.rows_one': '{count} Zeile',
+  'files.rows_other': '{count} Zeilen',
   'files.lines_one': '{count} Zeile',
   'files.lines_other': '{count} Zeilen',
   'load.emptyCreated': 'Neuer leerer GTFS-Feed angelegt.',

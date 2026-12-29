@@ -13,6 +13,9 @@ import {
   isPageState,
 } from '../types/page-state';
 
+/** `modal_changed=1`: Files shows only the rows that differ. */
+export const CHANGED_ROWS_PARAM = 'modal_changed';
+
 /**
  * Read the modal dimension out of a parsed hash.  An unknown modal name is
  * dropped rather than throwing: the hash is user-editable.
@@ -51,7 +54,9 @@ function parseModalParams(params: URLSearchParams): ModalState | null {
     type: type as PaneModalType,
     ...(table !== null && { table }),
     ...(row !== null && { row }),
-  };
+    ...(type === 'files' &&
+      params.get(CHANGED_ROWS_PARAM) === '1' && { changed: true }),
+  } as ModalState;
 }
 
 export const pageStateCodec: PageStateCodec<PageState> = {
@@ -126,6 +131,9 @@ export const pageStateCodec: PageStateCodec<PageState> = {
         }
         if (modal.row !== undefined) {
           params.set('modal_row', modal.row);
+        }
+        if (modal.type === 'files' && modal.changed) {
+          params.set(CHANGED_ROWS_PARAM, '1');
         }
       }
     }

@@ -1,4 +1,4 @@
-/** Diff mode: its map button, sidebar banner and load errors, in English. */
+/** Diff mode: its navbar button, sidebar banner and load errors, in English. */
 export const diff = {
   'diff.button': 'Diff',
   'diff.buttonTitle': 'Show what changed since the import',
@@ -98,8 +98,6 @@ export const diff = {
   'diff.renameBack': 'Rename back to {id}',
   'diff.renameBackShort': 'Rename back',
   'diff.revertAllTitle': 'Revert every change of this entity to the reference',
-  'diff.remove': 'Remove',
-  'diff.removeTitle': 'Delete this added entity',
   'diff.restore': 'Restore',
   'diff.restoreTitle': 'Restore this entity from the reference',
   'diff.restoreWithChildren_one':

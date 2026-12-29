@@ -1,6 +1,6 @@
 /**
  * How one live row of stop_times or shapes finds its diff inside the entity
- * of its trip or shape, whose rows pair on their sequence (ADR 0001).
+ * of its trip or shape (ADR 0001).
  */
 
 import type { DiffGroupRow } from '../feed/diff-groups';
@@ -95,10 +95,27 @@ export function groupRowDiff(
 }
 
 /**
+ * True for a stop_times row that differs only in its number: taken back alone
+ * it could collide with the trip's other rows, so its trip reverts instead.
+ */
+export function onlyRenumbered(
+  changed: readonly string[],
+  live: string,
+  reference: string
+): boolean {
+  return (
+    changed.length === 1 &&
+    changed[0] === 'stop_sequence' &&
+    seqNumber(live) !== seqNumber(reference)
+  );
+}
+
+/**
  * The revert a raw-grid row of stop_times or shapes offers, from its group's
  * kind and its own diff. A stop_times row reverts alone, by its pair's
  * stop_sequence on each side; a shape reverts whole. A row of an added trip offers none:
- * its revert would delete the whole trip's stop_times. A row whose only
+ * its revert would delete the whole trip's stop_times. Nor does a row that
+ * only has another number (`onlyRenumbered`). A row whose only
  * difference is its group's renamed id renames the group back: a shape by
  * reverting it whole, a trip's stop_times by renaming the trip
  * (`renameBack`).
@@ -131,6 +148,16 @@ export function groupRowRevert(
     return null;
   }
   const reference = row.pair?.reference;
+  if (
+    reference &&
+    onlyRenumbered(
+      row.pair?.changed ?? [],
+      live[cols.seq] ?? '',
+      reference[cols.seq] ?? ''
+    )
+  ) {
+    return null;
+  }
   return {
     action: row.pair?.kind === 'added' ? 'remove' : 'revert',
     rows: [

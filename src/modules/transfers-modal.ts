@@ -18,10 +18,13 @@ import {
 } from './editable-table';
 import type { EditorFeed } from '../feed/editor-feed';
 import { getEntityDisplay } from '../utils/entity-display';
+import { fileLink } from '../utils/file-link';
 import { specStoreName } from '../utils/spec-field-edit';
 import { validateTransferRow } from '../utils/fares-rules';
 import { GTFS_FIELD_SPECS, GTFS_TABLES } from '../types/gtfs';
 import { t } from '../i18n/messages';
+import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
+import { renderCount } from '../utils/count-text';
 import { CONFIG } from '../config';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { renderModalLoading } from '../utils/modal-loading';
@@ -32,6 +35,7 @@ import {
   mountLazyList,
   type LazyList,
 } from 'gtfs-zone-web-common/ui/lazy-list';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 export type TransfersModalDeps = EditableTableDeps;
 
@@ -169,8 +173,8 @@ async function buildGroups(
   return groups;
 }
 
-/** "3 Timed transfer" style chips, one per transfer_type present. */
-function renderTypeChips(group: TransferGroup): string {
+/** "3 Timed transfer" counts, one per transfer_type present. */
+function renderTypeCounts(group: TransferGroup): string {
   const enumValues =
     GTFS_FIELD_SPECS[GTFS_TABLES.TRANSFERS].transfer_type.enumValues ?? [];
   return [...group.countByType.entries()]
@@ -179,7 +183,10 @@ function renderTypeChips(group: TransferGroup): string {
       const label =
         enumValues.find((value) => String(value.value) === type)?.label ??
         t('transfers.type', { type });
-      return `<span class="badge badge-ghost badge-sm whitespace-nowrap" title="transfer_type ${escapeHtml(type)}">${count} ${escapeHtml(label)}</span>`;
+      return renderCount(
+        `${formatNumber(count)} ${label}`,
+        `transfer_type ${type}`
+      );
     })
     .join('');
 }
@@ -200,8 +207,8 @@ function renderGroupSummary(group: TransferGroup): string {
     <summary class="cursor-pointer py-2 flex flex-wrap items-center gap-2">
       <span class="font-medium">${escapeHtml(group.label)}</span>
       ${id}
-      <span class="text-xs opacity-60">${t('transfers.rows', { count: group.count })}</span>
-      <span class="flex flex-wrap gap-1">${renderTypeChips(group)}</span>
+      ${group.countByType.size > 1 ? renderCount(t('transfers.rows', { count: group.count })) : ''}
+      <span class="flex flex-wrap gap-x-3">${renderTypeCounts(group)}</span>
       ${renderRemovedCount(group)}
     </summary>`;
 }
@@ -502,9 +509,7 @@ export async function showTransfersModal(
   await showModal({
     title: t('transfers.title'),
     body: `
-      <p class="text-sm opacity-70 mb-3">${escapeHtml(NOTE)}
-        <a href="https://gtfs.org/documentation/schedule/reference/#transferstxt"
-           target="_blank" rel="noopener noreferrer" class="link">${t('fares.reference')}</a>.</p>
+      <p class="text-sm opacity-70 mb-3">${escapeHtml(NOTE)} ${fileLink(GTFS_TABLES.TRANSFERS)}</p>
       <div class="mb-4">
         <h4 class="text-sm font-semibold mb-1">${t('transfers.new')}</h4>
         <div id="transfers-new"></div>
@@ -515,7 +520,7 @@ export async function showTransfersModal(
         <span id="transfers-total" class="text-sm opacity-60"></span>
       </div>
       <div class="scroll-rows"><div id="transfers-groups">${renderModalLoading()}</div></div>`,
-    boxClassName: 'max-w-6xl',
+    boxClassName: FULL_SCREEN_MODAL_BOX,
     escapeAction: 0,
     actions: [{ label: t('common.close'), onClick: () => {} }],
     onMount,

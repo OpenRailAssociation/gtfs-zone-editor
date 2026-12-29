@@ -6,21 +6,18 @@ import { gtfsName } from 'gtfs-zone-web-common/gtfs/field';
 import { GTFS_TABLES } from '../types/gtfs';
 import type { Shapes } from '../types/gtfs-entities';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
-import {
-  renderTrashIcon,
-  renderUploadIcon,
-} from 'gtfs-zone-web-common/ui/modal-utils';
+import { renderUploadIcon } from 'gtfs-zone-web-common/ui/modal-utils';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
 import type { EditorFeed } from '../feed/editor-feed';
 import type { ShapeSequence } from '../feed/feed-worker-api';
 import type { Stops } from '../types/gtfs-entities';
-import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
 import {
   bindMoreButtons,
   renderMoreItems,
 } from 'gtfs-zone-web-common/ui/more-list';
 import { getRouteDisplay } from '../utils/entity-display';
+import { routeRowIcon } from '../utils/entity-icons';
 import { buildBrouterUrl } from '../utils/brouter';
 import { pageStateHref } from './page-state-manager';
 import { timetableModalState } from '../types/page-state';
@@ -50,9 +47,19 @@ import {
 import { simplifyShapeRows } from '../utils/shape-simplify';
 import { formatDistance, formatLength, getUnits } from '../utils/units';
 import { getShapeTolerance } from '../utils/shape-tolerance';
-import { t, tHtml } from '../i18n/messages';
+import { t } from '../i18n/messages';
+import { renderCount } from '../utils/count-text';
 import { entityDiff, loadDiff, pageDiffOn } from './page-diff';
-import { diffBadge, diffOldValueHtml } from '../utils/diff-field';
+import {
+  diffBadge,
+  diffHeaderActions,
+  diffOldValueHtml,
+} from '../utils/diff-field';
+import {
+  deleteButton,
+  entityHeader,
+  headerButton,
+} from '../utils/entity-header';
 import { shapeDiffStats, shapeLength } from '../utils/shape-diff';
 import type { DiffGroupEntity } from '../feed/feed-diff';
 
@@ -143,8 +150,8 @@ function renderSequence(
     const display = getRouteDisplay(
       (route ?? { route_id }) as Record<string, string>
     );
-    const dot = `<span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${routeColor(route_id, route?.route_color)}"></span>`;
-    return `<span class="inline-flex items-center gap-1">${dot}${navLink(
+    const icon = routeRowIcon(route_id, route);
+    return `<span class="inline-flex items-center gap-1">${icon}${navLink(
       pageStateHref({ type: 'route', route_id }),
       escapeHtml(display.primary),
       { route: route_id },
@@ -192,8 +199,8 @@ function renderSequence(
 
   const stopCount =
     sequence.stop_ids.length === 0
-      ? tHtml('view.shapeNoStopTimes')
-      : tHtml('count.stops', { count: sequence.stop_ids.length });
+      ? t('view.shapeNoStopTimes')
+      : t('count.stops', { count: sequence.stop_ids.length });
 
   return `
     <div class="card bg-base-100 shadow-lg">
@@ -208,10 +215,7 @@ function renderSequence(
           </div>
           ${brouter}
         </div>
-        <div class="flex flex-wrap gap-1">
-          <div class="badge badge-outline badge-sm">${stopCount}</div>
-          <div class="badge badge-outline badge-sm">${escapeHtml(t('count.trips', { count: sequence.trips.length }))}</div>
-        </div>
+        <div>${renderCount(`${stopCount}, ${t('count.trips', { count: sequence.trips.length })}`)}</div>
         <ul class="flex flex-wrap gap-x-3 gap-y-1 font-mono text-sm">
           ${renderMoreItems(trips, TRIPS_SHOWN)}
         </ul>
@@ -267,26 +271,25 @@ export class ShapeViewController {
 
     return `
       <div class="p-4 space-y-4 ${SHAPE_PAGE}" data-shape-id="${escapeHtml(shape_id)}" data-diff-slot>
-        <div class="flex items-start justify-between gap-2">
-          <div>
-            <div class="flex items-center gap-1">
-              <h2 class="text-lg font-semibold">${escapeHtml(shape_id)}</h2>
-              ${rowTitleIssueMarker(GTFS_TABLES.SHAPES, shape_id).marker}
-              ${diff ? diffBadge(diff, { revert: { table: 'shapes', key: shape_id }, remove: { table: 'shapes', id: shape_id } }) : ''}
-            </div>
-            <div class="badge badge-sm badge-outline mt-1">${t('view.shape')}</div>
-          </div>
-          <div class="flex gap-2">
-            <button type="button" class="btn btn-sm btn-outline ${GPX_BTN}">
-              ${renderUploadIcon()}
-              ${t('shapes.replaceGpx')}
-            </button>
-            <button type="button" class="btn btn-sm btn-error btn-outline ${DELETE_BTN}"
-              title="${escapeHtml(t('shapes.deleteShape'))}">
-              ${renderTrashIcon()}
-            </button>
-          </div>
-        </div>
+        ${entityHeader({
+          titleHtml: escapeHtml(shape_id),
+          markerHtml: rowTitleIssueMarker(GTFS_TABLES.SHAPES, shape_id).marker,
+          kind: t('view.shape'),
+          diffBadge: diff ? diffBadge(diff) : '',
+          tools: [
+            headerButton({
+              label: t('shapes.replaceGpx'),
+              icon: renderUploadIcon(),
+              hook: GPX_BTN,
+            }),
+          ],
+          diffActions: diff
+            ? diffHeaderActions(diff, {
+                revert: { table: 'shapes', key: shape_id },
+              })
+            : '',
+          remove: deleteButton(DELETE_BTN),
+        })}
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
             <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">

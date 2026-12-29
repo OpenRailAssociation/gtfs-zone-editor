@@ -16,7 +16,7 @@
 import {
   showOptionPickerModal,
   type OptionPickerItem,
-} from '../modules/option-picker-modal';
+} from 'gtfs-zone-web-common/ui/option-picker';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { isOutsideTopModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import {
@@ -657,6 +657,7 @@ function openPlainEditor(
     sizeClass: 'input-sm',
     className: 'w-full',
     placeholder: span.dataset.placeholder,
+    submitsDialog: span.dataset.draft !== undefined,
     onCommit: (value) => {
       const stored = type ? convertValueToGTFS(value, type) : value;
       return commit(span, spec, stored);

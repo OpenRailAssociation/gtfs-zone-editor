@@ -6,13 +6,15 @@ import {
   type EditableTableConfig,
   type EditableTableJoinColumn,
 } from './editable-table';
-import type { OptionPickerItem } from './option-picker-modal';
+import type { OptionPickerItem } from 'gtfs-zone-web-common/ui/option-picker';
 import type { EditorFeed } from '../feed/editor-feed';
 import { updateOp } from '../feed/patch-build';
 import { getStopDisplay, renderOptionLabel } from '../utils/entity-display';
+import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
 import { specStoreName } from '../utils/spec-field-edit';
 import { GTFS_TABLES } from '../types/gtfs';
 import { t, tHtml } from '../i18n/messages';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 
 const INSTANCE_ID = 'levels';
 const STOPS_STORE = specStoreName(GTFS_TABLES.STOPS);
@@ -52,6 +54,7 @@ export class LevelsController {
         getStopDisplay(stop as Record<string, string>)
       ),
       secondary: String(stop.stop_id ?? ''),
+      icon: stopRowIcon(stop),
     }));
 
     return {
@@ -131,6 +134,7 @@ export class LevelsController {
     await showModal({
       title: t('levels.title'),
       body: `<div id="levels-panel"></div>`,
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       escapeAction: 0,
       actions: [{ label: t('common.close'), onClick: () => {} }],
       onMount: () => void refresh(),

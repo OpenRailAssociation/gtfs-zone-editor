@@ -12,6 +12,7 @@ import type { CoupledTimes } from '../utils/stop-time-coupling';
 import { TimeFormatter } from '../utils/time-formatter';
 import { chronologicalOrder } from '../utils/stop-time-order';
 import { mirrorTripTimes, shiftRowTimes } from '../utils/stop-time-shift';
+import { insertSequence } from '../utils/stop-sequence';
 import { t } from '../i18n/messages';
 
 /** The two ends of a stop_time's pickup/drop-off window. */
@@ -19,29 +20,69 @@ export type FlexWindowField =
   'start_pickup_drop_off_window' | 'end_pickup_drop_off_window';
 
 /**
- * The full before/after row set for one trip, produced by planStopTimeEdit.
+ * The full before/after row set for one trip, both in trip order.
  *
  * Nothing is written: the caller diffs the two sets, writes once, and records
- * the matching patch, so a stop_time create or a stop_sequence renumber is
- * never invisible to the patch log.
+ * the matching patch. Every `stop_sequence` follows the rules in
+ * `utils/stop-sequence`.
  */
 export interface StopTimeEditPlan {
   /** Every stop_time of the trip as it currently stands. */
   beforeRows: StopTimes[];
-  /** The same rows after the edit, re-sorted and renumbered from 0. */
+  /** The same rows after the edit. */
   afterRows: StopTimes[];
+  /** Per `afterRows` row, its index in `beforeRows`, or -1 for a new one. */
+  origins: number[];
   /** True when the edit creates a stop_time that did not exist. */
   isInsert: boolean;
-  /** Index of the created row in `afterRows`, when the plan inserts one. */
-  insertedIndex?: number;
   /**
-   * Index in `afterRows` of the row the edit touched, which is also its new
-   * stop_sequence. An insert renumbers every row after it, so this is how the
-   * caller carries the selection onto the right cell.
+   * The `afterRows` row the edit wrote or created. An insert can shift
+   * numbers, so its stop_sequence is where the caller's selection goes.
    */
-  resultIndex?: number;
-  /** Rows the resort moved, as `before -> after` stop_sequence pairs. */
-  moved?: { from: number; to: number }[];
+  resultRow?: StopTimes;
+  /** How many rows a re-sort moved. */
+  movedCount?: number;
+}
+
+/**
+ * One stored stop_time of a trip. The number names it; `row`, its index in
+ * trip order, tells apart rows that share one.
+ */
+export interface StopTimeAt {
+  stop_sequence: string;
+  row: number;
+}
+
+/** The index in `rows`, a trip's in trip order, of the row at `at`, or -1. */
+export function findStopTime(
+  rows: readonly { stop_sequence?: unknown }[],
+  at: StopTimeAt
+): number {
+  const same = rows.flatMap((st, i) =>
+    String(st.stop_sequence ?? '') === at.stop_sequence ? [i] : []
+  );
+  if (same.length > 1 && !same.includes(at.row)) {
+    throw new Error(
+      `[TimetableDatabase] ${same.length} rows have stop_sequence '${at.stop_sequence}' and none is row ${at.row}`
+    );
+  }
+  return same.length > 1 ? at.row : (same[0] ?? -1);
+}
+
+/** `rows` numbered by `sequences`, one value per row. */
+export function withSequences(
+  rows: readonly StopTimes[],
+  sequences: readonly string[]
+): StopTimes[] {
+  return rows.map(
+    (row, i) =>
+      ({ ...row, stop_sequence: sequences[i] }) as unknown as StopTimes
+  );
+}
+
+/** The `stop_sequence` values of a trip's rows, as stored. */
+export function sequencesOf(rows: readonly StopTimes[]): string[] {
+  return rows.map((row) => String(row.stop_sequence ?? ''));
 }
 
 /**
@@ -113,13 +154,11 @@ export class TimetableDatabase {
    * Plan the effect of a single arrival/departure edit on a trip, without writing.
    *
    * Returns the trip's complete stop_times before and after the edit so the
-   * caller can diff them, write once, and record one patch. This is the only
-   * place stop_sequence numbering is decided.
+   * caller can diff them, write once, and record one patch.
    *
-   * The target row is located by stop_sequence, the only unambiguous key on a
-   * loop route where one stop_id appears several times in a trip. No
-   * stop_sequence means the cell has no saved row, so the edit inserts one;
-   * `forceInsert` does the same for the pending add-stop row.
+   * The target row is located by `at`, never by stop_id, which a loop route
+   * has several times in a trip. Without it the cell has no saved row, so the
+   * edit inserts one; `forceInsert` does the same for the pending add-stop row.
    *
    * `insertIndex` is where a new row lands in the trip's own stop_sequence
    * order; it defaults to the end. Passing the slot the edited cell occupies on
@@ -131,7 +170,7 @@ export class TimetableDatabase {
    * @param stop_id - GTFS stop identifier
    * @param timeType - Which field to write ('arrival' or 'departure')
    * @param newTime - New HH:MM:SS value, or null to clear the field
-   * @param stopSequence - stop_sequence of the row being edited, when known
+   * @param at - The row being edited, when the cell has one
    * @param forceInsert - Always create a new stop_time instead of editing one
    * @param insertIndex - Slot in the trip's stop_sequence order for a new row
    * @param coupled - Both time fields as coupleStopTimes resolved them; when
@@ -143,7 +182,7 @@ export class TimetableDatabase {
     stop_id: string,
     timeType: 'arrival' | 'departure',
     newTime: string | null,
-    stopSequence?: string,
+    at?: StopTimeAt,
     forceInsert = false,
     insertIndex?: number,
     coupled?: CoupledTimes
@@ -162,42 +201,27 @@ export class TimetableDatabase {
       : { [field]: newTime };
     const beforeRows = await this.readTripRows(trip_id);
 
-    const targetIndex =
-      forceInsert || !stopSequence
-        ? -1
-        : beforeRows.findIndex(
-            (st) => String(st.stop_sequence) === stopSequence
-          );
+    const targetIndex = forceInsert || !at ? -1 : findStopTime(beforeRows, at);
 
-    const edited = beforeRows.map((st) => ({ ...st }));
+    // A row stays where the user put it. stop_sequence order is what defines a
+    // strip element's occurrence, so sorting by time here would silently
+    // rewrite the identity of rows the user never touched, and a trip that then
+    // disagrees with its siblings about stop order has no valid supersequence
+    // at all. Sorting is an explicit action instead: see planTripResort.
     const isInsert = targetIndex === -1;
-    let target: StopTimes;
-    if (isInsert) {
-      const slot = Math.max(
-        0,
-        Math.min(insertIndex ?? edited.length, edited.length)
-      );
-      target = {
-        trip_id,
-        stop_id,
-        stop_sequence: 0,
-        arrival_time: null,
-        departure_time: null,
-        ...written,
-      } as unknown as StopTimes;
-      edited.splice(slot, 0, target);
-    } else {
-      target = edited[targetIndex];
-      Object.assign(target as unknown as Record<string, unknown>, written);
-    }
-
-    // A row stays where the user put it. Sorting the trip by time here would
-    // renumber it, and stop_sequence order is what defines a strip element's
-    // occurrence - so re-sorting silently rewrites the identity of rows the
-    // user never touched, and a trip that then disagrees with its siblings
-    // about stop order has no valid supersequence at all. Sorting is an
-    // explicit action instead: see planTripResort.
-    const resultIndex = edited.indexOf(target);
+    const plan = isInsert
+      ? this.planInsert(
+          beforeRows,
+          {
+            trip_id,
+            stop_id,
+            arrival_time: null,
+            departure_time: null,
+            ...written,
+          } as unknown as StopTimes,
+          insertIndex
+        )
+      : this.planUpdate(beforeRows, targetIndex, written);
 
     console.log(
       `[TimetableDatabase] planStopTimeEdit ${JSON.stringify({
@@ -206,27 +230,55 @@ export class TimetableDatabase {
         timeType,
         newTime,
         written,
-        stopSequence,
+        at,
         forceInsert,
         insertIndex,
         isInsert,
-        resultIndex,
         before: beforeRows.map(describeRow),
-        after: edited.map(describeRow),
+        after: plan.afterRows.map(describeRow),
       })}`
     );
 
-    const afterRows = edited.map((st, index) => ({
-      ...st,
-      stop_sequence: index,
-    })) as unknown as StopTimes[];
+    return plan;
+  }
 
+  /** Write `fields` on one row; every row keeps its number. */
+  private planUpdate(
+    beforeRows: StopTimes[],
+    index: number,
+    fields: Record<string, string | null>
+  ): StopTimeEditPlan {
+    const afterRows = beforeRows.map((st, i) =>
+      i === index ? ({ ...st, ...fields } as unknown as StopTimes) : st
+    );
     return {
       beforeRows,
       afterRows,
-      isInsert,
-      insertedIndex: isInsert ? resultIndex : undefined,
-      resultIndex,
+      origins: beforeRows.map((_, i) => i),
+      isInsert: false,
+      resultRow: afterRows[index],
+    };
+  }
+
+  /** Place `row` at `insertIndex` in trip order, by default at the end. */
+  private planInsert(
+    beforeRows: StopTimes[],
+    row: StopTimes,
+    insertIndex = beforeRows.length
+  ): StopTimeEditPlan {
+    const slot = Math.max(0, Math.min(insertIndex, beforeRows.length));
+    const afterRows = withSequences(
+      [...beforeRows.slice(0, slot), row, ...beforeRows.slice(slot)],
+      insertSequence(sequencesOf(beforeRows), slot)
+    );
+    return {
+      beforeRows,
+      afterRows,
+      origins: afterRows.map((_, i) =>
+        i === slot ? -1 : i < slot ? i : i - 1
+      ),
+      isInsert: true,
+      resultRow: afterRows[slot],
     };
   }
 
@@ -235,8 +287,7 @@ export class TimetableDatabase {
    *
    * The sibling of planStopTimeEdit for flex rows. It cannot reuse that method:
    * that one edits a named time field on a row addressed by stop_sequence, and
-   * a flex row has neither. The whole trip is renumbered from 0 over its
-   * existing order once the row is spliced in.
+   * a flex row has neither.
    *
    * `insertIndex` is where the row lands in the trip's own stop_sequence order;
    * it defaults to the end. Appending unconditionally would scramble the
@@ -275,7 +326,6 @@ export class TimetableDatabase {
     const newRow = {
       trip_id,
       [refField]: ref.id,
-      stop_sequence: 0,
       arrival_time: null,
       departure_time: null,
       start_pickup_drop_off_window: window,
@@ -290,12 +340,7 @@ export class TimetableDatabase {
         : {}),
     } as unknown as StopTimes;
 
-    const slot = Math.max(
-      0,
-      Math.min(insertIndex ?? beforeRows.length, beforeRows.length)
-    );
-    const edited = beforeRows.map((st) => ({ ...st }));
-    edited.splice(slot, 0, newRow);
+    const plan = this.planInsert(beforeRows, newRow, insertIndex);
 
     console.log(
       `[TimetableDatabase] planFlexStopTimeInsert ${JSON.stringify({
@@ -303,24 +348,12 @@ export class TimetableDatabase {
         ref: `${ref.kind}:${ref.id}`,
         window,
         insertIndex,
-        slot,
         before: beforeRows.map(describeRow),
-        after: edited.map(describeRow),
+        after: plan.afterRows.map(describeRow),
       })}`
     );
 
-    const afterRows = edited.map((st, index) => ({
-      ...st,
-      stop_sequence: index,
-    })) as unknown as StopTimes[];
-
-    return {
-      beforeRows,
-      afterRows,
-      isInsert: true,
-      insertedIndex: slot,
-      resultIndex: slot,
-    };
+    return plan;
   }
 
   /**
@@ -330,48 +363,45 @@ export class TimetableDatabase {
    * rather than a field clear: a flex row with no window fails
    * `validateFlexStopTimeRow`, and a stop row with no arrival, no departure and
    * no window is not addressable from the grid at all, so in both cases "empty"
-   * can only mean "this trip does not serve this row". The rest of the trip is
-   * renumbered from 0, which moves every later row's primary key - the caller
-   * writes the whole set as one patch for that reason.
+   * can only mean "this trip does not serve this row". The other rows keep
+   * their numbers.
    *
    * @param trip_id - GTFS trip identifier
-   * @param stopSequence - stop_sequence of the row to remove
+   * @param at - The row to remove
    */
   async planStopTimeDelete(
     trip_id: string,
-    stopSequence: string
+    at: StopTimeAt
   ): Promise<StopTimeEditPlan | null> {
     const beforeRows = await this.readTripRows(trip_id);
 
-    const targetIndex = beforeRows.findIndex(
-      (st) => String(st.stop_sequence) === stopSequence
-    );
+    const targetIndex = findStopTime(beforeRows, at);
     if (targetIndex === -1) {
       return null;
     }
 
-    const edited = beforeRows
-      .filter((_, index) => index !== targetIndex)
-      .map((st) => ({ ...st }));
-    const afterRows = edited.map((st, index) => ({
-      ...st,
-      stop_sequence: index,
-    })) as unknown as StopTimes[];
-
-    return { beforeRows, afterRows, isInsert: false };
+    const origins = beforeRows
+      .map((_, index) => index)
+      .filter((index) => index !== targetIndex);
+    return {
+      beforeRows,
+      afterRows: origins.map((index) => beforeRows[index]),
+      origins,
+      isInsert: false,
+    };
   }
 
   /**
    * Plan a re-sort of one whole trip into chronological order, without writing.
    *
    * The explicit counterpart to the edits, which never move a row on their own.
-   * Sorting renumbers rows, and stop_sequence order is what gives a strip
-   * element its occurrence number, so a re-sort can change which strip column
-   * every row of the trip belongs to - and if it leaves this trip disagreeing
-   * with its siblings about stop order, the route has no valid supersequence
-   * and the strip falls back to a fold that can emit duplicate columns. That is
-   * a thing to do on request and then look at, not a side effect of typing a
-   * time.
+   * The trip's numbers are dealt out again in the new order, and stop_sequence
+   * order is what gives a strip element its occurrence number, so a re-sort can
+   * change which strip column every row of the trip belongs to - and if it
+   * leaves this trip disagreeing with its siblings about stop order, the route
+   * has no valid supersequence and the strip falls back to a fold that can emit
+   * duplicate columns. That is a thing to do on request and then look at, not a
+   * side effect of typing a time.
    *
    * Returns null when the trip has no rows or is already in order, so the
    * caller can say "nothing to do" instead of recording an empty patch.
@@ -384,38 +414,37 @@ export class TimetableDatabase {
       return null;
     }
 
-    const edited = beforeRows.map((st) => ({ ...st }));
-    const reordered = this.reorderByTime(edited);
-    const moved = reordered
-      .map((row, index) => ({ from: edited.indexOf(row), to: index }))
-      .filter((pair) => pair.from !== pair.to);
+    const reordered = chronologicalOrder(beforeRows);
+    const origins = reordered.map((row) => beforeRows.indexOf(row));
+    const movedCount = origins.filter((from, to) => from !== to).length;
 
     console.log(
       `[TimetableDatabase] planTripResort ${JSON.stringify({
         trip_id,
-        moved,
+        movedCount,
         before: beforeRows.map(describeRow),
         after: reordered.map(describeRow),
       })}`
     );
 
-    if (moved.length === 0) {
+    if (movedCount === 0) {
       return null;
     }
 
-    const afterRows = reordered.map((st, index) => ({
-      ...st,
-      stop_sequence: index,
-    })) as unknown as StopTimes[];
-
-    return { beforeRows, afterRows, isInsert: false, moved };
+    return {
+      beforeRows,
+      afterRows: withSequences(reordered, sequencesOf(beforeRows)),
+      origins,
+      isInsert: false,
+      movedCount,
+    };
   }
 
   /**
    * Plan a shift of every time in one trip, without writing.
    *
-   * Rows keep their stop_sequence: a shift moves the whole trip along the clock
-   * and cannot change stop order.
+   * A shift moves the whole trip along the clock and cannot change stop order,
+   * so rows keep their stop_sequence.
    *
    * @param trip_id - GTFS trip identifier
    * @param offsetSeconds - Seconds to add to every time, may be negative
@@ -440,13 +469,18 @@ export class TimetableDatabase {
       })}`
     );
 
-    return { beforeRows, afterRows, isInsert: false, moved: [] };
+    return {
+      beforeRows,
+      afterRows,
+      origins: beforeRows.map((_, i) => i),
+      isInsert: false,
+    };
   }
 
   /**
    * Plan a reversal of one trip's stop order, without writing.
    *
-   * The rows are reversed and renumbered from 0, and the times are mirrored so
+   * The rows are reversed over the trip's own numbers, and the times mirrored so
    * the trip still runs forward: the reversed trip departs when the original
    * did and its leg durations are the original's in reverse. shape_dist_traveled
    * is cleared because it measures along a shape the trip no longer follows.
@@ -462,8 +496,9 @@ export class TimetableDatabase {
       return null;
     }
 
-    const afterRows: StopTimes[] = mirrorTripTimes(beforeRows).map(
-      (st, index) => ({ ...st, stop_sequence: index })
+    const afterRows = withSequences(
+      mirrorTripTimes(beforeRows),
+      sequencesOf(beforeRows)
     );
 
     const last = beforeRows.length - 1;
@@ -478,48 +513,35 @@ export class TimetableDatabase {
     return {
       beforeRows,
       afterRows,
+      origins: beforeRows.map((_, index) => last - index),
       isInsert: false,
-      moved: beforeRows.map((_, index) => ({ from: index, to: last - index })),
     };
   }
 
-  /** One trip's stop_times, sorted by stop_sequence. */
+  /** One trip's stop_times, in trip order as the store sorts them. */
   private async readTripRows(trip_id: string): Promise<StopTimes[]> {
-    const rows = (await this.feed.read(
+    return (await this.feed.read(
       'stopTimesForTrip',
       trip_id
     )) as unknown as StopTimes[];
-    rows.sort((a, b) => Number(a.stop_sequence) - Number(b.stop_sequence));
-    return rows;
-  }
-
-  private reorderByTime(rows: StopTimes[]): StopTimes[] {
-    return chronologicalOrder(rows);
   }
 
   /**
-   * Get one trip's stop_time by its primary key.
+   * Get one stored stop_time of a trip.
    *
-   * Addressed by stop_sequence only: a stop_id is ambiguous on loop routes,
-   * where the same stop appears at several positions of a trip. A cell with no
-   * stop_sequence has no record behind it yet, so this returns null rather than
-   * guessing at another instance of the same stop.
+   * Never addressed by stop_id, which is ambiguous on loop routes, where the
+   * same stop appears at several positions of a trip.
    *
    * @param trip_id - GTFS trip identifier
-   * @param stop_sequence - stop_sequence of the row, when the caller knows it
+   * @param at - The row, as its cell names it
    * @returns Promise resolving to StopTimes record or null if not found
    */
   async getStopTime(
     trip_id: string,
-    stop_sequence?: string
+    at: StopTimeAt
   ): Promise<StopTimes | null> {
-    if (!stop_sequence) {
-      return null;
-    }
     const rows = await this.readTripRows(trip_id);
-    return (
-      rows.find((st) => String(st.stop_sequence) === stop_sequence) ?? null
-    );
+    return rows[findStopTime(rows, at)] ?? null;
   }
 
   /**

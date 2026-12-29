@@ -2,6 +2,7 @@ import { Map as MapLibreMap } from 'maplibre-gl';
 import type { ExpressionSpecification } from 'maplibre-gl';
 import type { EditorFeed } from '../feed/editor-feed';
 import { CONFIG } from '../config';
+import { mapGround } from 'gtfs-zone-web-common/map/basemap-control';
 import { ensureMapIcons } from 'gtfs-zone-web-common/map/icons';
 import {
   routeColor as deriveRouteColor,
@@ -20,7 +21,10 @@ import {
   ROUTES_DIRECTION_LAYER,
   ROUTES_SOURCE,
   ROUTE_CASING_WIDTH_STOPS,
+  ROUTE_HIT_WIDTH,
+  ROUTE_SPOTLIGHT_BUMP,
   ROUTE_WIDTH_STOPS,
+  routeCasingColor,
   routeMatch,
   routeSortKeyExpression,
   routeSpotlightOpacity,
@@ -34,6 +38,7 @@ import {
   routeLabelLayerSpec,
   routeLabelText,
 } from 'gtfs-zone-web-common/map/route-labels';
+import { FADED } from 'gtfs-zone-web-common/marks/tokens';
 
 const ROUTE_LINE_WIDTH = zoomWidth(ROUTE_WIDTH_STOPS, null, 1);
 const ROUTE_CASING_WIDTH = zoomWidth(ROUTE_CASING_WIDTH_STOPS, null, 1);
@@ -51,8 +56,6 @@ export class RouteRenderer {
     string,
     { short?: string; long?: string; color: string; textColor: string }
   >();
-  private initialized: boolean = false;
-  private initializationPromise: Promise<void> | null = null;
   /** Bumped per build, so an older build that lands late is dropped. */
   private buildSeq = 0;
 
@@ -73,41 +76,11 @@ export class RouteRenderer {
           }
         : null;
     });
-
-    this.initializationPromise = new Promise((resolve) => {
-      if (this.map.isStyleLoaded() && this.map.loaded()) {
-        this.initializeMapLayers().then(resolve);
-      } else {
-        this.map.once('load', async () => {
-          await this.initializeMapLayers();
-          resolve();
-        });
-      }
-    });
   }
 
-  public async ensureInitialized(): Promise<void> {
-    if (this.initializationPromise && !this.initialized) {
-      await this.initializationPromise;
-    }
-
-    if (this.initialized && !this.map.getSource(ROUTES_SOURCE)) {
-      console.log('[RouteRenderer] Routes source missing, re-initializing...');
-      this.initialized = false;
-      this.initializationPromise = this.initializeMapLayers();
-      await this.initializationPromise;
-    }
-  }
-
-  private async initializeMapLayers(): Promise<void> {
-    console.log('[RouteRenderer] Initializing MapLibre route layers...');
-
-    if (this.initialized) {
-      return;
-    }
-
+  /** Add the source and the layers, without lines, if they are not there. */
+  public addLayers(): void {
     if (this.map.getSource(ROUTES_SOURCE)) {
-      this.initialized = true;
       return;
     }
 
@@ -123,7 +96,7 @@ export class RouteRenderer {
       source: ROUTES_SOURCE,
       'source-layer': ROUTES_SOURCE_LAYER,
       paint: {
-        'line-color': ['get', 'colorDark'],
+        'line-color': routeCasingColor(mapGround(this.map)),
         'line-width': ROUTE_CASING_WIDTH,
         'line-opacity': 1,
       },
@@ -204,7 +177,7 @@ export class RouteRenderer {
       'source-layer': ROUTES_SOURCE_LAYER,
       paint: {
         'line-color': 'transparent',
-        'line-width': 15,
+        'line-width': ROUTE_HIT_WIDTH,
         'line-opacity': 0,
       },
       layout: {
@@ -224,13 +197,17 @@ export class RouteRenderer {
     });
     this.map.setFilter(ROUTE_LABELS_LAYER, null);
 
-    this.initialized = true;
-    console.log('[RouteRenderer] Layers initialized');
+    console.log('[RouteRenderer] Layers added');
   }
 
-  /** Re-index every route's lines in the worker and draw them. */
+  /**
+   * Re-index every route's lines in the worker and draw them. Without the
+   * source it does nothing: the draw that adds it reads the feed as it is then.
+   */
   public async renderRoutes(): Promise<void> {
-    await this.ensureInitialized();
+    if (!this.map.getSource(ROUTES_SOURCE)) {
+      return;
+    }
     const seq = ++this.buildSeq;
     if (!this.feed.isOpen) {
       this.setTiles(null, new Map());
@@ -240,6 +217,10 @@ export class RouteRenderer {
     const built = await this.feed.mapRoutes();
     if (seq !== this.buildSeq) {
       console.log('[RouteRenderer] build superseded');
+      return;
+    }
+    if (!this.map.getSource(ROUTES_SOURCE)) {
+      console.log('[RouteRenderer] source dropped with its style');
       return;
     }
     const labels = new Map<
@@ -261,9 +242,7 @@ export class RouteRenderer {
         textColor: routeTextColor(color, route.route_text_color),
       });
     }
-    if (this.map.style) {
-      clearRouteLabelImages(this.map);
-    }
+    clearRouteLabelImages(this.map);
     this.routeLabels = labels;
     this.setTiles('routes', bounds);
     console.log(
@@ -282,34 +261,31 @@ export class RouteRenderer {
 
   public clearRoutes(): void {
     this.buildSeq++;
-    if (this.map.style) {
-      clearRouteLabelImages(this.map);
-    }
     this.routeLabels = new Map();
     this.setTiles(null, new Map());
   }
 
   /**
    * Spotlight the given routes (or reset with null): non-matching routes dim
-   * to CONFIG.SPOTLIGHT_ROUTE_DIM opacity, matching routes get a width bump.
+   * to FADED opacity, matching routes get a width bump.
    */
   private applySpotlight(route_ids: string[] | null): void {
     if (!this.map.getLayer(ROUTES_BACKGROUND_LAYER)) {
       return;
     }
     const match = routeMatch(route_ids);
-    const opacity = routeSpotlightOpacity(match, CONFIG.SPOTLIGHT_ROUTE_DIM);
+    const opacity = routeSpotlightOpacity(match, FADED);
     this.map.setPaintProperty(ROUTES_BACKGROUND_LAYER, 'line-opacity', opacity);
     this.map.setPaintProperty(ROUTES_CASING_LAYER, 'line-opacity', opacity);
     this.map.setPaintProperty(
       ROUTES_BACKGROUND_LAYER,
       'line-width',
-      zoomWidth(ROUTE_WIDTH_STOPS, match, CONFIG.SPOTLIGHT_LINE_BUMP)
+      zoomWidth(ROUTE_WIDTH_STOPS, match, ROUTE_SPOTLIGHT_BUMP)
     );
     this.map.setPaintProperty(
       ROUTES_CASING_LAYER,
       'line-width',
-      zoomWidth(ROUTE_CASING_WIDTH_STOPS, match, CONFIG.SPOTLIGHT_CASING_BUMP)
+      zoomWidth(ROUTE_CASING_WIDTH_STOPS, match, ROUTE_SPOTLIGHT_BUMP)
     );
 
     // Lift the spotlighted routes above everything else. line-sort-key is a
@@ -377,7 +353,7 @@ export class RouteRenderer {
     }
     this.applySpotlight(null);
     for (const id of [ROUTES_BACKGROUND_LAYER, ROUTES_CASING_LAYER]) {
-      this.map.setPaintProperty(id, 'line-opacity', CONFIG.SPOTLIGHT_ROUTE_DIM);
+      this.map.setPaintProperty(id, 'line-opacity', FADED);
     }
     if (this.map.getLayer(ROUTE_LABELS_LAYER)) {
       this.map.setFilter(ROUTE_LABELS_LAYER, routeLabelFilter([]));
@@ -386,9 +362,6 @@ export class RouteRenderer {
   }
 
   public clearHighlight(): void {
-    if (!this.initialized) {
-      return;
-    }
     this.applySpotlight(null);
   }
 

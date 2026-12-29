@@ -19,9 +19,9 @@
  *
  * Diff mode: `openReference()` loads the reference file as a second,
  * read-only store and diffs it against the live one; `closeReference()`
- * drops both. `diffSummary`, `diffList`, `diffEntity`, `diffEntities`,
- * `diffFileEntity` and `diffGeometry` read the diff; `diffRevert` builds
- * the ops that take an entry back to the reference.
+ * drops both. `diffSummary`, `diffList`, `diffRows`, `diffEntity`,
+ * `diffEntities`, `diffFileEntity` and `diffGeometry` read the diff;
+ * `diffRevert` builds the ops that take an entry back to the reference.
  */
 
 import type {
@@ -58,7 +58,10 @@ import {
   type DiffGroupEntity,
 } from './feed-diff';
 import type { DiffGeometry } from './diff-geometry';
+import type { StationRows } from 'gtfs-zone-web-common/gtfs/station/station-rows';
+import { stationRows } from '../utils/station-rows';
 import type { DiffFileEntity } from './diff-files';
+import type { DiffRowCursor, DiffRowPage } from './diff-rows';
 import type { DiffRevert, RevertRequest } from './diff-revert';
 import { FeedReference, type ReferenceStore } from './feed-reference';
 import { readServiceCalendar } from './service-calendar';
@@ -1165,6 +1168,17 @@ export function feedWorkerApi(
       requireDiff().list(table, offset, limit),
 
     /**
+     * Differing rows of `table` with both sides, at most `limit` from
+     * `cursor` (null: the start), the removed ones last. stop_times and
+     * shapes give their rows, not their trips and shapes.
+     */
+    diffRows: (
+      table: string,
+      cursor: DiffRowCursor | null,
+      limit: number
+    ): DiffRowPage => requireDiff().rows(ctx.store(), table, cursor, limit),
+
+    /**
      * One differing row with its reference and live rows; null when
      * unchanged. For stop_times, `key` is a trip_id and the entity holds
      * every row of the trip on both sides.
@@ -1197,6 +1211,27 @@ export function feedWorkerApi(
       keys: string[]
     ): (DiffEntity | DiffGroupEntity)[] =>
       requireDiff().entities(ctx.store(), table, keys),
+
+    /** The rows of one station of the reference; null when it has none. */
+    referenceStation: (station_id: string): StationRows | null => {
+      const store = reference.store();
+      const table = (name: string) =>
+        store.hasTable(name) ? store.rows(name).map(({ row }) => row) : [];
+      return stationRows(
+        {
+          table,
+          byKey: (name, key) =>
+            (store.hasTable(name) &&
+              store.find(
+                name,
+                name === 'stops' ? 'stop_id' : 'level_id',
+                key
+              )[0]?.row) ||
+            null,
+        },
+        station_id
+      );
+    },
 
     /** Map geometry of the differing stops, shapes and shapeless stop lists. */
     diffGeometry: (): DiffGeometry => requireDiff().geometry(ctx.store()),

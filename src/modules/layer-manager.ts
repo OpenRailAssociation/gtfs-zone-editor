@@ -19,12 +19,17 @@ import {
   StationInternalsLayers,
   buildStationInternals,
 } from 'gtfs-zone-web-common/map/station-internals';
+import { stopSpotlight } from '../utils/stop-spotlight';
 import { listZones, zoneName } from './zone-store';
 import { StopMarkerLayers } from 'gtfs-zone-web-common/map/stop-marker-layers';
-import { casingColor } from 'gtfs-zone-web-common/gtfs/route-colors';
+import { mapAccent, mapGround } from 'gtfs-zone-web-common/map/basemap-control';
+import { signImageId } from 'gtfs-zone-web-common/map/stop-marker-style';
+import { casingFor, onGround } from 'gtfs-zone-web-common/marks/contrast';
+import { CASING_PX, FADED, GRID } from 'gtfs-zone-web-common/marks/tokens';
 import {
   ROUTES_CASING_LAYER,
   ROUTE_CASING_WIDTH_STOPS,
+  ROUTE_SPOTLIGHT_BUMP,
   ROUTE_WIDTH_STOPS,
   STOPS_SOURCE,
   zoomWidth,
@@ -37,20 +42,23 @@ const ZONE_OUTLINE_LAYER = 'zones-outline';
 const ZONE_FILL_OPACITY = 0.12;
 const ZONE_FILL_OPACITY_FOCUSED = 0.3;
 const ZONE_FILL_OPACITY_HOVERED = 0.2;
-const ZONE_OUTLINE_OPACITY = 0.8;
-// Applied to zones outside the route spotlight, as the stops outside it are.
-const ZONE_FILL_OPACITY_DIMMED = 0.03;
-const ZONE_OUTLINE_OPACITY_DIMMED = 0.2;
 
 /** Transfer edges of the focused stop. Ephemeral, cleared with the focus. */
 const TRANSFER_SOURCE = 'transfer-edges';
+const TRANSFER_CASING_LAYER = 'transfer-edges-casing';
 const TRANSFER_DASHED_LAYER = 'transfer-edges-dashed';
 const TRANSFER_SOLID_LAYER = 'transfer-edges-solid';
 const TRANSFER_STUB_LAYER = 'transfer-edges-stub';
+/** Crosses out a transfer that is not possible, on its line or its stub. */
+const TRANSFER_SIGN_LAYER = 'transfer-edges-sign';
+const TRANSFER_STUB_SIGN_LAYER = 'transfer-edges-stub-sign';
 const TRANSFER_LAYER_IDS = [
+  TRANSFER_CASING_LAYER,
   TRANSFER_DASHED_LAYER,
   TRANSFER_SOLID_LAYER,
   TRANSFER_STUB_LAYER,
+  TRANSFER_SIGN_LAYER,
+  TRANSFER_STUB_SIGN_LAYER,
 ];
 /** Below this the two endpoints are the same place and the line has nothing to draw. */
 const TRANSFER_STUB_LENGTH_M = 5;
@@ -64,10 +72,10 @@ const SHAPE_LAYER_IDS = [
   SHAPE_LINE_LAYER,
   SHAPE_CASING_LAYER,
 ];
-const TRANSFER_WIDTH = 2.5;
+const TRANSFER_WIDTH = 3;
 const TRANSFER_WIDTH_HOVERED = 4.5;
-const TRANSFER_OPACITY = 0.9;
-const TRANSFER_OPACITY_HOVERED = 1;
+const TRANSFER_STUB_RADIUS = 10;
+const TRANSFER_SIGN_PX = 13;
 
 const METERS_PER_DEG_LAT = 110540;
 const METERS_PER_DEG_LNG_EQUATOR = 111320;
@@ -87,6 +95,17 @@ export class LayerManager {
   private stopsBuildSeq = 0;
 
   private readonly stops: StopMarkerLayers;
+  private stopsFilter: FilterSpecification | null = null;
+  private movedStopId: string | null = null;
+  /** Stops of the route spotlight; empty without one. */
+  private routeStops: readonly string[] = [];
+  /** Of the open station, and those lit whatever is spotlit. */
+  private kept: { members: readonly string[]; always: readonly string[] } = {
+    members: [],
+    always: [],
+  };
+  /** What the open stop or pathway touches; null when it dims nothing. */
+  private touchedStops: readonly string[] | null = null;
   private stationInternals: StationInternalsLayers;
   private pathwayHoverBound = false;
   private focusedZoneId: string | null = null;
@@ -119,6 +138,10 @@ export class LayerManager {
       groundBefore: () => this.belowRoutes(),
       pathwaysBefore: () => this.belowStops(),
       clickable: true,
+      onTouched: (stop_ids) => {
+        this.touchedStops = stop_ids;
+        this.applySpotlight();
+      },
     });
   }
 
@@ -128,11 +151,11 @@ export class LayerManager {
   }
 
   /**
-   * Selection color, taken from the active DaisyUI theme. Red is reserved for
-   * errors, so selection must not use it.
+   * Selection color, from the active DaisyUI theme and legible on the basemap.
+   * Red is reserved for errors, so selection must not use it.
    */
   private accent(): string {
-    return resolveThemeColor('--color-primary', '#3b82f6');
+    return mapAccent(this.map);
   }
 
   /**
@@ -169,7 +192,6 @@ export class LayerManager {
 
     this.stationInternals.remove();
     this.stops.remove();
-    this.stops.clearImages();
     const sourcesToRemove = [
       STOPS_SOURCE,
       TRANSFER_SOURCE,
@@ -198,6 +220,9 @@ export class LayerManager {
    * focus highlight) has to survive a string id like "zone-north".
    */
   public updateZonesLayer(): void {
+    if (!this.isDrawn()) {
+      return;
+    }
     const features: GeoJSON.Feature[] = (
       this.feed.isOpen ? listZones(this.feed) : []
     ).map((feature) => ({
@@ -274,7 +299,7 @@ export class LayerManager {
             3,
             ['boolean', ['feature-state', 'hovered'], false],
             2.5,
-            1.5,
+            2,
           ] as unknown as ExpressionSpecification,
           'line-opacity': this.zoneOutlineOpacity(this.routeZoneIds.length > 0),
           'line-dasharray': [4, 2],
@@ -309,20 +334,22 @@ export class LayerManager {
       'case',
       ['boolean', ['feature-state', 'onRoute'], false],
       base,
-      ZONE_FILL_OPACITY_DIMMED,
+      ZONE_FILL_OPACITY * FADED,
     ] as unknown as ExpressionSpecification;
   }
 
   /** The outline counterpart of zoneFillOpacity. */
-  private zoneOutlineOpacity(dimmed: boolean): ExpressionSpecification {
+  private zoneOutlineOpacity(
+    dimmed: boolean
+  ): ExpressionSpecification | number {
     if (!dimmed) {
-      return ZONE_OUTLINE_OPACITY as unknown as ExpressionSpecification;
+      return 1;
     }
     return [
       'case',
       ['boolean', ['feature-state', 'onRoute'], false],
-      ZONE_OUTLINE_OPACITY,
-      ZONE_OUTLINE_OPACITY_DIMMED,
+      1,
+      FADED,
     ] as unknown as ExpressionSpecification;
   }
 
@@ -434,8 +461,19 @@ export class LayerManager {
     }
   }
 
+  /**
+   * Whether the feed is on the map: `addStopsLayer` starts that, and what else
+   * the feed or the focus shows is added after it. Until then an update has
+   * nothing to change, and the draw to come reads the feed and the focus as
+   * they are.
+   */
+  private isDrawn(): boolean {
+    return !!this.map.getSource(STOPS_SOURCE);
+  }
+
   /** Add the stops' source and layers, on top of what is on the map. */
   public addStopsLayer(): void {
+    this.stops.clearImages();
     // Vector tiles cut in the feed worker (see MapTiles.buildStops), empty
     // until the re-index below lands. promoteId tells MapLibre to use the
     // stop_id property as the feature id for feature-state lookups, keeping
@@ -462,7 +500,28 @@ export class LayerManager {
    * Pass an array filter expression to apply a custom filter (e.g., station-expanded view).
    */
   public setStopsFilter(filter: FilterSpecification | null): void {
-    this.stops.setFilter(filter);
+    this.stopsFilter = filter;
+    this.applyStopsFilter();
+  }
+
+  /** Leave out the stop that the move mode draws itself; null for none. */
+  public setMovedStop(stop_id: string | null): void {
+    this.movedStopId = stop_id;
+    this.applyStopsFilter();
+  }
+
+  private applyStopsFilter(): void {
+    const filters = [
+      ...(this.stopsFilter ? [this.stopsFilter] : []),
+      ...(this.movedStopId === null
+        ? []
+        : [['!=', ['get', 'stop_id'], this.movedStopId]]),
+    ];
+    this.stops.setFilter(
+      filters.length > 0
+        ? (['all', ...filters] as unknown as FilterSpecification)
+        : null
+    );
   }
 
   /**
@@ -493,6 +552,9 @@ export class LayerManager {
     transfers: readonly FeedRow[]
   ): void {
     this.clearTransferEdges();
+    if (!this.isDrawn()) {
+      return;
+    }
 
     const stops = this.rows('stops');
     const pathways = this.rows('pathways');
@@ -549,90 +611,111 @@ export class LayerManager {
     });
 
     // Red is the error color and type 3 means the transfer is not possible,
-    // which is the one case where it is the right read.
-    const color = [
-      'case',
-      ['==', ['get', 'transfer_type'], 3],
+    // which is the one case where it is the right read. A sign says so too.
+    const ground = mapGround(this.map);
+    const accent = this.accent();
+    const error = onGround(
       resolveThemeColor('--color-error', '#ef4444'),
-      this.accent(),
-    ] as unknown as ExpressionSpecification;
+      ground
+    );
+    const isImpossible = ['==', ['get', 'transfer_type'], 3];
+    const isLine = ['==', ['geometry-type'], 'LineString'];
+    const byType = (other: string, impossible: string) =>
+      [
+        'case',
+        isImpossible,
+        impossible,
+        other,
+      ] as unknown as ExpressionSpecification;
+    const color = byType(accent, error);
+    const before = this.belowStops();
+    const width = this.transferEmphasis(0);
+    const line = (
+      id: string,
+      filter: unknown[],
+      paint: Record<string, unknown>
+    ) =>
+      this.map.addLayer(
+        {
+          id,
+          type: 'line',
+          source: TRANSFER_SOURCE,
+          filter,
+          paint,
+          layout: {
+            'line-cap': paint['line-dasharray'] ? 'butt' : 'round',
+            'line-join': 'round',
+          },
+        } as unknown as Parameters<MapLibreMap['addLayer']>[0],
+        before
+      );
+    line(TRANSFER_CASING_LAYER, isLine, {
+      'line-color': byType(casingFor(accent, ground), casingFor(error, ground)),
+      'line-width': this.transferEmphasis(CASING_PX),
+    });
     // line-dasharray is not data-driven, so the dashed types need their own
     // layer. 0 (or empty) is a suggestion; 1, 2 and 3 are rules.
-    const before = this.belowStops();
-    const width = this.transferEmphasis(TRANSFER_WIDTH, TRANSFER_WIDTH_HOVERED);
-    const opacity = this.transferEmphasis(
-      TRANSFER_OPACITY,
-      TRANSFER_OPACITY_HOVERED
-    );
+    line(TRANSFER_DASHED_LAYER, ['==', ['get', 'transfer_type'], 0], {
+      'line-color': color,
+      'line-width': width,
+      'line-dasharray': [2, 2],
+    });
+    line(TRANSFER_SOLID_LAYER, ['!=', ['get', 'transfer_type'], 0], {
+      'line-color': color,
+      'line-width': width,
+    });
 
-    this.map.addLayer(
-      {
-        id: TRANSFER_DASHED_LAYER,
-        type: 'line',
-        source: TRANSFER_SOURCE,
-        filter: [
-          '==',
-          ['get', 'transfer_type'],
-          0,
-        ] as unknown as FilterSpecification,
-        paint: {
-          'line-color': color,
-          'line-width': width,
-          'line-opacity': opacity,
-          'line-dasharray': [2, 2],
-        },
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-      } as unknown as Parameters<MapLibreMap['addLayer']>[0],
-      before
-    );
-
-    this.map.addLayer(
-      {
-        id: TRANSFER_SOLID_LAYER,
-        type: 'line',
-        source: TRANSFER_SOURCE,
-        filter: [
-          '!=',
-          ['get', 'transfer_type'],
-          0,
-        ] as unknown as FilterSpecification,
-        paint: {
-          'line-color': color,
-          'line-width': width,
-          'line-opacity': opacity,
-        },
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-      } as unknown as Parameters<MapLibreMap['addLayer']>[0],
-      before
-    );
-
-    // Point features only: a circle layer ignores the line geometries.
+    // A circle layer would draw the ends of the lines as well.
     this.map.addLayer(
       {
         id: TRANSFER_STUB_LAYER,
         type: 'circle',
         source: TRANSFER_SOURCE,
+        filter: ['!', isLine] as unknown as FilterSpecification,
         paint: {
-          'circle-radius': 10,
+          'circle-radius': TRANSFER_STUB_RADIUS,
           'circle-color': 'transparent',
           'circle-stroke-color': color,
           'circle-stroke-width': width,
-          'circle-stroke-opacity': opacity,
         },
-      } as unknown as Parameters<MapLibreMap['addLayer']>[0],
+      },
       before
     );
+    const size = TRANSFER_SIGN_PX / GRID;
+    for (const [id, filter, placement] of [
+      [TRANSFER_SIGN_LAYER, isLine, 'line-center'],
+      [TRANSFER_STUB_SIGN_LAYER, ['!', isLine], 'point'],
+    ] as const) {
+      this.map.addLayer(
+        {
+          id,
+          type: 'symbol',
+          source: TRANSFER_SOURCE,
+          filter: ['all', filter, isImpossible],
+          layout: {
+            'symbol-placement': placement,
+            'icon-image': signImageId(ground, 'removed'),
+            'icon-size': size,
+            'icon-offset':
+              placement === 'point'
+                ? [0, -TRANSFER_STUB_RADIUS / size]
+                : [0, 0],
+            'icon-rotation-alignment': 'viewport',
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+          },
+        } as unknown as Parameters<MapLibreMap['addLayer']>[0],
+        before
+      );
+    }
   }
 
   /**
-   * Emphasis expression for the hovered transfer edge, matched on the endpoint
-   * pair the features carry. Built in one place so the three transfer layers
-   * and `setHoveredTransfer` never drift apart.
+   * Width of a transfer edge and `extra`, wider for the hovered one, which is
+   * matched on the endpoint pair the features carry.
    */
-  private transferEmphasis(
-    plain: number,
-    emphasized: number
-  ): ExpressionSpecification | number {
+  private transferEmphasis(extra: number): ExpressionSpecification | number {
+    const plain = TRANSFER_WIDTH + extra;
     if (!this.hoveredTransfer) {
       return plain;
     }
@@ -643,7 +726,7 @@ export class LayerManager {
         ['==', ['get', 'from_stop_id'], this.hoveredTransfer.from_stop_id],
         ['==', ['get', 'to_stop_id'], this.hoveredTransfer.to_stop_id],
       ],
-      emphasized,
+      TRANSFER_WIDTH_HOVERED + extra,
       plain,
     ] as unknown as ExpressionSpecification;
   }
@@ -663,28 +746,19 @@ export class LayerManager {
     }
     this.hoveredTransfer = edge;
 
-    const width = this.transferEmphasis(TRANSFER_WIDTH, TRANSFER_WIDTH_HOVERED);
-    const opacity = this.transferEmphasis(
-      TRANSFER_OPACITY,
-      TRANSFER_OPACITY_HOVERED
-    );
-    for (const layerId of [TRANSFER_DASHED_LAYER, TRANSFER_SOLID_LAYER]) {
+    for (const [layerId, property, extra] of [
+      [TRANSFER_CASING_LAYER, 'line-width', CASING_PX],
+      [TRANSFER_DASHED_LAYER, 'line-width', 0],
+      [TRANSFER_SOLID_LAYER, 'line-width', 0],
+      [TRANSFER_STUB_LAYER, 'circle-stroke-width', 0],
+    ] as const) {
       if (this.map.getLayer(layerId)) {
-        this.map.setPaintProperty(layerId, 'line-width', width);
-        this.map.setPaintProperty(layerId, 'line-opacity', opacity);
+        this.map.setPaintProperty(
+          layerId,
+          property,
+          this.transferEmphasis(extra)
+        );
       }
-    }
-    if (this.map.getLayer(TRANSFER_STUB_LAYER)) {
-      this.map.setPaintProperty(
-        TRANSFER_STUB_LAYER,
-        'circle-stroke-width',
-        width
-      );
-      this.map.setPaintProperty(
-        TRANSFER_STUB_LAYER,
-        'circle-stroke-opacity',
-        opacity
-      );
     }
   }
 
@@ -709,6 +783,9 @@ export class LayerManager {
     color: string | null
   ): void {
     this.clearShapeLine();
+    if (!this.isDrawn()) {
+      return;
+    }
     const lineColor = color ?? this.accent();
     if (coordinates.length < 2) {
       console.warn(
@@ -735,11 +812,11 @@ export class LayerManager {
         type: 'line',
         source: SHAPE_SOURCE,
         paint: {
-          'line-color': casingColor(lineColor),
+          'line-color': casingFor(lineColor, mapGround(this.map)),
           'line-width': zoomWidth(
             ROUTE_CASING_WIDTH_STOPS,
             null,
-            CONFIG.SPOTLIGHT_CASING_BUMP
+            ROUTE_SPOTLIGHT_BUMP
           ),
         },
         layout,
@@ -756,7 +833,7 @@ export class LayerManager {
           'line-width': zoomWidth(
             ROUTE_WIDTH_STOPS,
             null,
-            CONFIG.SPOTLIGHT_LINE_BUMP
+            ROUTE_SPOTLIGHT_BUMP
           ),
         },
         layout,
@@ -801,18 +878,30 @@ export class LayerManager {
    */
   public setRouteStops(stop_ids: string[]): void {
     console.log(`[LayerManager] Spotlighting ${stop_ids.length} route stops`);
-    this.stops.setSpotlight(stop_ids.length > 0 ? stop_ids : null);
+    this.routeStops = stop_ids;
+    this.applySpotlight();
   }
 
   /**
-   * Keep stops fully visible and clickable regardless of the route spotlight.
-   *
-   * Selection is additive: expanding a station must not hide the platforms it
-   * contains, and a transfer edge must land on a dot that is actually drawn.
-   * Pass an empty array to clear.
+   * Keep stops visible and clickable regardless of the route spotlight: the
+   * `members` of the open station, and `always` the ends of transfer edges,
+   * which have to land on a dot that is drawn. While a stop or a pathway in the
+   * station is open, only the members it touches are at full strength.
    */
-  public setKeptStops(stop_ids: string[]): void {
-    this.stops.setKept(stop_ids);
+  public setKeptStops(members: string[], always: string[]): void {
+    this.kept = { members, always };
+    this.applySpotlight();
+  }
+
+  /** The route spotlight and what the open object touches, as one. */
+  private applySpotlight(): void {
+    const { kept, spotlit } = stopSpotlight({
+      routeStops: this.routeStops,
+      ...this.kept,
+      touched: this.touchedStops,
+    });
+    this.stops.setKept(kept);
+    this.stops.setSpotlight(spotlit);
   }
 
   /**
@@ -822,9 +911,10 @@ export class LayerManager {
     this.clearTransferEdges();
     this.setFocusedStop(null);
     this.setHoveredStop(null);
+    this.setHoveredPathway(null);
     this.setHoveredZone(null);
     this.setRouteStops([]);
-    this.setKeptStops([]);
+    this.setKeptStops([], []);
     if (this.routeZoneIds.length > 0) {
       this.setRouteZones([]);
     }
@@ -832,6 +922,13 @@ export class LayerManager {
 
   public setFocusedStop(stop_id: string | null): void {
     this.stops.setFocused(stop_id);
+    const stop =
+      stop_id !== null && this.feed.isOpen
+        ? this.feed.byKey('stops', stop_id)
+        : null;
+    this.stationInternals.setFocusedStop(
+      stop && stop.location_type !== '1' ? stop_id : null
+    );
   }
 
   /**
@@ -856,8 +953,20 @@ export class LayerManager {
     this.stationInternals.setFocusedPathway(pathway_id);
   }
 
+  public setHoveredPathway(pathway_id: string | null): void {
+    this.stationInternals.setHoveredPathway(pathway_id);
+  }
+
   public invalidateCoordResolver(): void {
     this._resolverDirty = true;
+  }
+
+  /** Where the map draws a stop, its own coordinates or not. */
+  public stopPosition(stop_id: string): [number, number] | null {
+    return this.getCachedResolver(
+      this.rows('stops') as readonly Stops[],
+      this.rows('pathways') as readonly Pathways[]
+    )(stop_id);
   }
 
   private getCachedResolver(
@@ -877,7 +986,7 @@ export class LayerManager {
    * tiles. Runs in the background; a newer call supersedes an older one.
    */
   public updateStopsData(): void {
-    if (!this.map.getSource(STOPS_SOURCE) || !this.feed.isOpen) {
+    if (!this.isDrawn() || !this.feed.isOpen) {
       return;
     }
     this.stops.setStopCount(this.rows('stops').length);
@@ -920,6 +1029,9 @@ export class LayerManager {
    * after the stop layers are (re-)added.
    */
   public refreshStationInternals(): void {
+    if (!this.isDrawn()) {
+      return;
+    }
     const stops = this.rows('stops') as readonly Stops[];
     const pathways = this.rows('pathways') as readonly Pathways[];
     this.stationInternals.setData(
@@ -953,12 +1065,7 @@ export class LayerManager {
     this.stationInternals.setExpandedStation(station_id);
   }
 
-  /**
-   * The beforeId that puts a layer under the stops. A basemap switch or a feed
-   * load removes the stop layers and re-adds them after an await, and a station
-   * focused in between gets here first: the layer then goes on top for now,
-   * and the stops added after it still land above.
-   */
+  /** The beforeId that puts a layer under the stops. */
   private belowStops(): string | undefined {
     const { bottomLayer } = this.stops;
     return this.map.getLayer(bottomLayer) ? bottomLayer : undefined;

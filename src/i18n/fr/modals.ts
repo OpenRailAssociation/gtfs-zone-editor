@@ -48,7 +48,6 @@ export const modals: Translation<typeof en> = {
   'fares.routes': 'Lignes',
   'fares.intro':
     "Fares v2 : les produits qu'un voyageur peut acheter, les règles qui en tirent le prix d'un parcours, et la géographie à laquelle ces règles font référence. Fares v1 ({files}) ne se modifie pas ici : ouvrez ces tables dans la visionneuse de fichiers.",
-  'fares.reference': 'Référence GTFS',
   'fares.title': 'Tarifs',
   'attributions.title': 'Attributions',
   'attributions.note':
@@ -86,7 +85,7 @@ export const modals: Translation<typeof en> = {
     "Ajoutez-en une par valeur traduite. Désignez ce qu'il faut traduire soit par `record_id`, soit par `field_value` pour traduire chaque champ contenant exactement cette valeur.",
   'translations.byValue': 'Par valeur',
   'translations.byRecord': 'Par enregistrement',
-  'translations.coverage': '{lang} {done} / {total} traduits',
+  'translations.coverage': '{lang} : {done} sur {total} traduits',
   'translations.search': 'Rechercher du texte',
   'translations.untranslatedOnly': 'Non traduits uniquement',
   'translations.addLanguage': 'Ajouter une langue',
