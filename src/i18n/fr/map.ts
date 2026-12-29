@@ -80,4 +80,10 @@ export const map: Translation<typeof en> = {
   'search.locationGroups': "Groupes d'emplacements",
   'search.shapes': 'Tracés',
   'search.shapeTerms': 'tracé forme shape',
+  'osm.switch': 'Formes OSM',
+  'osm.none': 'Aucune forme OSM ici',
+  'osm.switchTitle':
+    "Dessiner sous la station ce qu'OpenStreetMap a cartographié ici : quais, escaliers, bâtiments, etc. Les formes viennent de {host}, qui voit la zone de la station.",
+  'osm.notInGraph': "Le graphe n'a pas de lieux où dessiner des formes OSM",
+  'osm.failed': "Les formes OSM n'ont pas pu être chargées",
 };

@@ -3,7 +3,7 @@ export const help = {
   'help.welcome.label': 'Welcome',
   'help.welcome.title': 'Load, edit, and export a GTFS feed',
   'help.intro':
-    'edit.gtfs.zone is a browser-based GTFS transit data editor. All data stays in your browser. No server, no account required.',
+    'edit.gtfs.zone is a browser-based GTFS transit data editor. Your feed stays in your browser, no account required. The map and what is shown around the feed come from servers, which see the area you look at.',
   'help.welcome.load': 'Load a feed',
   'help.welcome.loadText': 'From a URL or a local file.',
   'help.welcome.edit': 'Edit any table',

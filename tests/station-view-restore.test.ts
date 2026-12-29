@@ -14,6 +14,7 @@ import type { PageState } from '../src/types/page-state';
 
 vi.mock('gtfs-zone-web-common/gtfs/station/station-pane', () => ({
   StationPane: class {
+    bar = null;
     show() {}
     setHovered() {}
     cancelEmptyClick() {}
@@ -26,6 +27,12 @@ const STOPS: FeedRow[] = [
   { stop_id: 'S2', parent_station: 'S' },
   { stop_id: 'T', location_type: '1' },
 ];
+
+vi.mock('../src/modules/osm-shapes-switch', () => ({
+  OsmShapesSwitch: class {
+    show() {}
+  },
+}));
 
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -57,6 +64,7 @@ function open(rows = STOPS) {
     openTargets: async () => {},
     handleEmptyClick: async () => {},
     stationMarker: () => null,
+    setOsmShapes: () => {},
   });
   view.initialize();
   const go = (page: PageState) => pages.navigateTo(page);

@@ -6,7 +6,7 @@ export const help: Translation<typeof en> = {
   'help.welcome.label': 'Bienvenue',
   'help.welcome.title': 'Charger, modifier et exporter un flux GTFS',
   'help.intro':
-    'edit.gtfs.zone est un éditeur de données de transport GTFS dans le navigateur. Toutes les données restent dans votre navigateur : aucun serveur, aucun compte.',
+    'edit.gtfs.zone est un éditeur de données de transport GTFS dans le navigateur. Votre flux reste dans votre navigateur, sans compte. La carte et ce qui est affiché autour du flux viennent de serveurs, qui voient la zone que vous regardez.',
   'help.welcome.load': 'Charger un flux',
   'help.welcome.loadText': 'Depuis une URL ou un fichier local.',
   'help.welcome.edit': "Modifier n'importe quelle table",

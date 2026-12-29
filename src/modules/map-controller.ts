@@ -40,6 +40,7 @@ import {
 } from 'gtfs-zone-web-common/map/basemap-styles';
 import { clearThemeColorCache } from 'gtfs-zone-web-common/util/theme-color';
 import type { StationFocus } from 'gtfs-zone-web-common/gtfs/station/spotlight';
+import type { StationShapes } from 'gtfs-zone-web-common/gtfs/station/station-shapes';
 import { fitPadding } from 'gtfs-zone-web-common/map/fit-padding';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { getZoneFeature, listZones, zoneBounds } from './zone-store';
@@ -1196,6 +1197,14 @@ export class MapController {
     this.layerManager?.setHoveredStops(stops);
     this.layerManager?.setHoveredPathway(pathways[0] ?? null);
     this.callbacks.onMapHover?.([...stops, ...pathways]);
+  }
+
+  /** Draw what OpenStreetMap has at the open station; null for none. */
+  public setOsmShapes(
+    shapes: StationShapes | null,
+    level: number | null
+  ): void {
+    this.layerManager?.setOsmShapes(shapes, level);
   }
 
   /** The lines at a station, as its marker has them; null until known. */

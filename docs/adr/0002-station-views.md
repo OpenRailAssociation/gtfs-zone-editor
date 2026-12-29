@@ -41,6 +41,7 @@ stations.gtfs.zone only has published feeds.
   nodes without coordinates are drawn at an estimate.
 - **Data**: only the feed. OpenStreetMap shapes, which stations.gtfs.zone
   draws on the levels, are left out: they would need a remote lookup.
+  [ADR 0003](0003-osm-shapes.md) adds them behind a switch.
 
 ### Consequences
 

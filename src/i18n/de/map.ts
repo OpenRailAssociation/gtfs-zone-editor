@@ -80,4 +80,11 @@ export const map: Translation<typeof en> = {
   'search.locationGroups': 'Ortsgruppen',
   'search.shapes': 'Linienverläufe',
   'search.shapeTerms': 'linienverlauf verlauf form shape',
+  'osm.switch': 'OSM-Formen',
+  'osm.none': 'Keine OSM-Formen hier',
+  'osm.switchTitle':
+    'Unter der Station zeichnen, was OpenStreetMap hier kartiert hat, etwa Bahnsteige, Treppen und Gebäude. Die Formen kommen von {host}; dort ist das Gebiet der Station zu sehen.',
+  'osm.notInGraph':
+    'Der Graph hat keine Orte, an denen OSM-Formen gezeichnet werden können',
+  'osm.failed': 'Die OSM-Formen konnten nicht geladen werden',
 };

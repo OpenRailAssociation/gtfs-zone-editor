@@ -71,4 +71,10 @@ export const map = {
   'search.locationGroups': 'Location groups',
   'search.shapes': 'Shapes',
   'search.shapeTerms': 'shape',
+  'osm.switch': 'OSM shapes',
+  'osm.none': 'No OSM shapes here',
+  'osm.switchTitle':
+    'Draw what OpenStreetMap has mapped here under the station, such as platforms, stairs and buildings. They come from {host}, which sees the area of the station.',
+  'osm.notInGraph': 'The graph has no places to draw OSM shapes at',
+  'osm.failed': 'The OSM shapes could not be loaded',
 } as const;

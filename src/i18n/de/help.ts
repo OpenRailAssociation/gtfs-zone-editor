@@ -6,7 +6,7 @@ export const help: Translation<typeof en> = {
   'help.welcome.label': 'Willkommen',
   'help.welcome.title': 'GTFS-Feed laden, bearbeiten und exportieren',
   'help.intro':
-    'edit.gtfs.zone ist ein browserbasierter Editor für GTFS-Fahrplandaten. Alle Daten bleiben in Ihrem Browser. Kein Server, kein Konto nötig.',
+    'edit.gtfs.zone ist ein browserbasierter Editor für GTFS-Fahrplandaten. Ihr Feed bleibt in Ihrem Browser, kein Konto nötig. Die Karte und was um den Feed herum gezeigt wird, kommen von Servern, die das betrachtete Gebiet sehen.',
   'help.welcome.load': 'Feed laden',
   'help.welcome.loadText': 'Von einer URL oder aus einer lokalen Datei.',
   'help.welcome.edit': 'Jede Tabelle bearbeiten',
