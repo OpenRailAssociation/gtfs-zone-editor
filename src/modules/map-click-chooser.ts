@@ -10,6 +10,7 @@ import { chooseTarget } from 'gtfs-zone-web-common/gtfs/station/station-choice';
 import type { StationTarget } from 'gtfs-zone-web-common/gtfs/station/station-views';
 import {
   stationClickAt,
+  type StationClick,
   type StationOverlay,
 } from 'gtfs-zone-web-common/map/station-click';
 import {
@@ -69,7 +70,14 @@ const DIFF_OVERLAY: StationOverlay<ClickTarget> = {
  * The stops, or else the pathways, that a click at `point` can mean. Empty where
  * neither is on top, as under a changed line of the diff.
  */
-export function clickTargetsAt(map: MapLibreMap, point: Point): ClickTarget[] {
+export const clickTargetsAt = (map: MapLibreMap, point: Point): ClickTarget[] =>
+  stationTargetsAt(map, point).targets;
+
+/** `clickTargetsAt`, and whether a stop is only near the click. */
+export function stationTargetsAt(
+  map: MapLibreMap,
+  point: Point
+): StationClick<ClickTarget> {
   const isHit = (...layers: string[]) => {
     const present = layers.filter((id) => map.getLayer(id));
     return (
@@ -87,9 +95,9 @@ export function clickTargetsAt(map: MapLibreMap, point: Point): ClickTarget[] {
       DIFF_STOPS_CLICK_LAYER
     )
   ) {
-    return [];
+    return { targets: [], isNear: false };
   }
-  return stationClickAt(map, point, STOPS_CLICK_LAYER, DIFF_OVERLAY).targets;
+  return stationClickAt(map, point, STOPS_CLICK_LAYER, DIFF_OVERLAY);
 }
 
 /** Ask which of several targets is meant; null when the user cancels. */

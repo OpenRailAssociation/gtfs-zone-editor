@@ -1,5 +1,6 @@
 import { showHelpModal } from 'gtfs-zone-web-common/ui/help-modal';
 import type { ShortcutCommand } from 'gtfs-zone-web-common/ui/keyboard-shortcuts';
+import { modalStackDepth } from 'gtfs-zone-web-common/ui/modal-utils';
 import { t } from '../i18n/messages';
 
 /**
@@ -76,7 +77,10 @@ export function editorShortcuts(host: ShortcutHost): ShortcutCommand[] {
       description: t('shortcut.clearSearch'),
       allowInInputFields: true,
       handler: () => {
-        clearSearches(host);
+        // Escape in a modal closes it, and the page below stays as it was.
+        if (modalStackDepth() === 0) {
+          clearSearches(host);
+        }
       },
     },
     {

@@ -17,6 +17,13 @@ import {
   getModalRouter,
 } from 'gtfs-zone-web-common/ui/modal-router';
 
+declare module 'gtfs-zone-web-common/ui/modal-router' {
+  interface ModalTransient {
+    /** The two stops whose transfers alone the transfers modal opens on. */
+    connection?: { from_stop_id: string; to_stop_id: string };
+  }
+}
+
 /**
  * Navigate to home page (agencies list)
  */
