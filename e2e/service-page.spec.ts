@@ -2,8 +2,8 @@
  * The service page's calendar, on the MBTA demo feed with the clock at
  * 2026-10-07: selecting a day adds or removes it as one undoable edit, a
  * weekday over the days changes the weekly pattern, the start and end date are
- * picked in the calendar, it shows a year where one fits, and in diff mode the
- * changed days are marked and can be reverted.
+ * picked in the calendar, it shows one month at every width, and in diff mode
+ * the changed days are marked and can be reverted.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#editing-a-services-days
  */
 
@@ -24,12 +24,11 @@ const day = (date: string) => Date.parse(`${date}T00:00Z`) / 86_400_000;
 const days = (page: Page) => page.locator('[data-service-days]');
 const cell = (page: Page, date: string) =>
   days(page).locator(`[data-day="${day(date)}"]`);
-/** The switch of a weekday, over the first month drawn. */
+/** The switch of a weekday, over the days. */
 const weekday = (page: Page, name: string) =>
-  days(page).getByRole('button', { name, exact: true }).first();
-const bound = (page: Page, name: 'Starts' | 'Ends') =>
-  days(page).getByRole('button', { name: new RegExp(`^${name}`) });
-/** Room for a year of months, or for one. */
+  days(page).getByRole('button', { name, exact: true });
+const bound = (page: Page, name: 'Start' | 'End') =>
+  days(page).getByRole('button', { name: new RegExp(`^Change ${name} Date`) });
 const widen = (page: Page) =>
   page
     .locator('.app-container')
@@ -48,17 +47,17 @@ test.describe('service page', () => {
   }) => {
     const friday = cell(page, '2026-10-09');
     const saturday = cell(page, '2026-10-17');
-    await expect(friday).not.toContainText('Runs');
+    await expect(friday).not.toContainText('Active');
     await expect(friday).toHaveAttribute('aria-pressed', 'true');
     await friday.click();
-    await expect(friday).toContainText('Removed');
+    await expect(friday).toContainText('Service removed');
     await expect(friday).toHaveAttribute('aria-pressed', 'false');
     await saturday.click();
-    await expect(saturday).toContainText('Added');
+    await expect(saturday).toContainText('Service added');
 
     await page.locator('#undo-btn').click();
-    await expect(saturday).not.toContainText('Added');
-    await expect(friday).toContainText('Removed');
+    await expect(saturday).not.toContainText('Service added');
+    await expect(friday).toContainText('Service removed');
     await page.locator('#undo-btn').click();
     await expect(friday).toHaveAttribute('aria-pressed', 'true');
   });
@@ -66,12 +65,12 @@ test.describe('service page', () => {
   test('selecting a changed day again leaves no row', async ({ page }) => {
     const saturday = cell(page, '2026-10-17');
     await saturday.click();
-    await expect(saturday).toContainText('Added');
+    await expect(saturday).toContainText('Service added');
     await saturday.click();
-    await expect(saturday).not.toContainText('Added');
+    await expect(saturday).not.toContainText('Service added');
     await expect(saturday).toHaveAttribute(
       'aria-label',
-      'Sat, Oct 17, 2026: Does not run'
+      'Sat, Oct 17, 2026: Inactive'
     );
   });
 
@@ -83,29 +82,58 @@ test.describe('service page', () => {
     await page.keyboard.press('ArrowDown');
     await expect(cell(page, '2026-10-15')).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(cell(page, '2026-10-15')).toContainText('Removed');
+    await expect(cell(page, '2026-10-15')).toContainText('Service removed');
     await expect(cell(page, '2026-10-15')).toBeFocused();
     await expect(cell(page, '2026-10-15')).toHaveAttribute(
       'aria-label',
-      'Thu, Oct 15, 2026: Does not run, removed date'
+      'Thu, Oct 15, 2026: Inactive, service removed'
     );
     await page.keyboard.press('PageDown');
     await expect(cell(page, '2026-11-15')).toBeFocused();
   });
 
-  test('a year where it fits, else a month', async ({ page }) => {
-    await expect(days(page).locator('[data-cal-month]')).toHaveCount(0);
+  test('one month at every width, and the arrows reach every month', async ({
+    page,
+  }) => {
+    await expect(days(page).locator('[data-day]')).toHaveCount(31);
     await widen(page);
-    await expect(days(page).locator('[data-cal-month]')).toHaveCount(12);
-    await expect(cell(page, '2026-09-22')).toContainText('Starts');
-    await expect(cell(page, '2026-12-11')).toContainText('Ends');
+    await expect(days(page).locator('[data-day]')).toHaveCount(31);
+    await expect(days(page).getByLabel('Year')).toHaveCount(0);
+    const name = days(page).locator('[aria-live]');
+    const previous = days(page).getByRole('button', { name: 'Previous month' });
+    const next = days(page).getByRole('button', { name: 'Next month' });
+    await previous.click();
+    await expect(cell(page, '2026-09-22')).toContainText('Start Date');
+    for (let i = 0; i < 3; i++) {
+      await next.click();
+    }
+    await expect(cell(page, '2026-12-11')).toContainText('End Date');
     await cell(page, '2026-12-20').click();
-    await expect(cell(page, '2026-12-20')).toContainText('Added');
+    await expect(cell(page, '2026-12-20')).toContainText('Service added');
     await expect(days(page).locator('[data-service-runs]')).toContainText(
       'before the start date or after the end date'
     );
-    await days(page).getByRole('button', { name: '2027' }).click();
-    await expect(cell(page, '2027-02-01')).toBeVisible();
+    for (let i = 0; i < 12; i++) {
+      await next.click();
+    }
+    await expect(name).toHaveText('December 2027');
+    await expect(next).toBeDisabled();
+    await days(page).getByRole('button', { name: 'Today' }).click();
+    await expect(name).toHaveText('October 2026');
+  });
+
+  test('the tooltip of a day says what a click does', async ({ page }) => {
+    const friday = cell(page, '2026-10-09');
+    await expect(friday).toHaveAttribute('title', /Click to remove service$/);
+    await friday.click();
+    // The title is held elsewhere while the pointer rests on the day.
+    await page.mouse.move(0, 0);
+    await expect(friday).toHaveAttribute('title', /Click to add service$/);
+    await bound(page, 'End').click();
+    await expect(cell(page, '2026-12-11')).not.toHaveAttribute(
+      'title',
+      /Click to/
+    );
   });
 
   test('a weekday over the days changes the pattern', async ({ page }) => {
@@ -127,12 +155,12 @@ test.describe('service page', () => {
   });
 
   test('the start and end are picked in the calendar', async ({ page }) => {
-    await expect(bound(page, 'Starts')).toContainText('Tue, Sep 22, 2026');
-    await bound(page, 'Ends').click();
-    await expect(days(page).getByRole('status')).toContainText('ends');
+    await expect(bound(page, 'Start')).toContainText('Tue, Sep 22, 2026');
+    await bound(page, 'End').click();
+    await expect(days(page).getByRole('status')).toContainText('end date');
     await days(page).getByRole('button', { name: 'Next month' }).click();
     await cell(page, '2027-01-29').click();
-    await expect(bound(page, 'Ends')).toContainText('Fri, Jan 29, 2027');
+    await expect(bound(page, 'End')).toContainText('Fri, Jan 29, 2027');
     await expect(cell(page, '2027-01-28')).toHaveAttribute(
       'aria-pressed',
       'true'
@@ -140,19 +168,22 @@ test.describe('service page', () => {
     await expect(days(page).getByRole('status')).toHaveCount(0);
 
     // From its mark; a day past the end is refused, and Escape stops it.
-    await cell(page, '2027-01-29').getByText('Ends').click();
-    await bound(page, 'Starts').click();
-    await days(page).getByLabel('Year').selectOption('2027');
-    await cell(page, '2027-09-30').click();
+    await cell(page, '2027-01-29').getByText('End Date').click();
+    await bound(page, 'Start').click();
+    // It goes to the month of the start date; the end is four months on.
+    await expect(cell(page, '2026-09-22')).toBeVisible();
+    for (let i = 0; i < 5; i++) {
+      await days(page).getByRole('button', { name: 'Next month' }).click();
+    }
+    await cell(page, '2027-02-26').click();
     await expect(
-      page.getByText('cannot start after its end, Fri, Jan 29, 2027')
+      page.getByText(
+        'start date cannot be after the end date, Fri, Jan 29, 2027'
+      )
     ).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(bound(page, 'Starts')).toHaveAttribute(
-      'aria-pressed',
-      'false'
-    );
-    await expect(bound(page, 'Starts')).toContainText('Tue, Sep 22, 2026');
+    await expect(bound(page, 'Start')).toHaveAttribute('aria-pressed', 'false');
+    await expect(bound(page, 'Start')).toContainText('Tue, Sep 22, 2026');
   });
 
   test('a timetable row opens the timetable, its button the route', async ({
@@ -184,7 +215,7 @@ test.describe('service page', () => {
     });
     await expect(page.locator('#undo-btn')).toBeEnabled();
     await go(page, WEEKDAY);
-    await expect(cell(page, '2026-10-09')).toContainText('Removed');
+    await expect(cell(page, '2026-10-09')).toContainText('Service removed');
   });
 
   test('on a phone the calendar fits its width', async ({ page }) => {
@@ -199,17 +230,17 @@ test.describe('service page', () => {
 
   test('42 service-page-diff', async ({ page }) => {
     await cell(page, '2026-10-17').click();
-    await expect(cell(page, '2026-10-17')).toContainText('Added');
+    await expect(cell(page, '2026-10-17')).toContainText('Service added');
     await weekday(page, 'Friday').click();
     await expect(cell(page, '2026-10-16')).toHaveAttribute(
       'aria-pressed',
       'false'
     );
     await go(page, `${WEEKDAY}&diff=1`);
-    await expect(cell(page, '2026-10-17')).toContainText('Now runs', {
+    await expect(cell(page, '2026-10-17')).toContainText('Now active', {
       timeout: 30_000,
     });
-    await expect(cell(page, '2026-10-16')).toContainText('No longer runs');
+    await expect(cell(page, '2026-10-16')).toContainText('No longer active');
     await expect(cell(page, '2026-10-15')).not.toContainText('longer');
     await days(page).scrollIntoViewIfNeeded();
     await clearToasts(page);
@@ -221,11 +252,11 @@ test.describe('service page', () => {
   }) => {
     const friday = weekday(page, 'Friday');
     await cell(page, '2026-10-17').click();
-    await expect(cell(page, '2026-10-17')).toContainText('Added');
+    await expect(cell(page, '2026-10-17')).toContainText('Service added');
     await friday.click();
     await expect(friday).toHaveAttribute('aria-pressed', 'false');
     await go(page, `${WEEKDAY}&diff=1`);
-    await expect(cell(page, '2026-10-17')).toContainText('Now runs', {
+    await expect(cell(page, '2026-10-17')).toContainText('Now active', {
       timeout: 30_000,
     });
     await days(page)
@@ -233,7 +264,7 @@ test.describe('service page', () => {
       .filter({ hasText: 'Sat, Oct 17, 2026' })
       .locator('[data-diff-revert]')
       .click();
-    await expect(cell(page, '2026-10-17')).not.toContainText('Added');
+    await expect(cell(page, '2026-10-17')).not.toContainText('Service added');
     await page
       .getByRole('button', { name: 'Revert the weekly pattern' })
       .click();

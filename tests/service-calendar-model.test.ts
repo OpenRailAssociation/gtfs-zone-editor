@@ -226,7 +226,7 @@ describe('services and days that differ, drawn', () => {
     expect(row('GONE')).toMatch(/<a class="[^"]*line-through[^"]*"/);
     expect(row('GONE')).toContain('data-cal="removed-service"');
     expect(row('GONE')).toContain('data-diff-dot="removed"');
-    expect(row('GONE')).toContain('Removed, 3 days no longer run');
+    expect(row('GONE')).toContain('Removed, 3 days no longer active');
     // The days it had, from the reference.
     expect(row('GONE')).toContain('Jan 5, 2026');
     expect(row('DATES')).not.toContain('<a ');
@@ -247,7 +247,7 @@ describe('services and days that differ, drawn', () => {
       'GONE',
     ]);
     expect(renderServiceRow(at, 'GONE', monday)).toContain(
-      'No longer runs on this day'
+      'No longer active on this day'
     );
     // Live, but not on this day any more: struck, and still its live page.
     const tuesday = epochDay('20260106');
@@ -326,7 +326,7 @@ describe('services and days that differ, drawn', () => {
         selected: false,
       });
     expect(cell('20260201').body).toContain('data-diff-dot="removed"');
-    expect(cell('20260201').label).toContain('1 service no longer runs');
+    expect(cell('20260201').label).toContain('1 service no longer active');
     expect(cell('20260126').body).not.toContain('data-diff-dot');
   });
 });

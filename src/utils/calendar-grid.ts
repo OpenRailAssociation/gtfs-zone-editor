@@ -93,6 +93,8 @@ export interface DayCell {
   body: string;
   /** The whole cell in words, after its date. Plain text. */
   label: string;
+  /** What a click does, after `label` in the tooltip only. Plain text. */
+  hint?: string;
   selected?: boolean;
   /** Of a day that is a switch: on or off. Left out, `selected` is said. */
   pressed?: boolean;
@@ -151,7 +153,7 @@ export function watchWidth(
 
 function renderCell(day: EpochDay, options: MonthOptions): string {
   const { today, tabStop, cell } = options;
-  const { tone, color, body, label, selected, pressed } = cell(day);
+  const { tone, color, body, label, hint, selected, pressed } = cell(day);
   const isToday = day === today;
   const classes = [
     CELL_CLASS,
@@ -162,7 +164,7 @@ function renderCell(day: EpochDay, options: MonthOptions): string {
   const number = Number(gtfsDateOfDay(day).slice(6));
   return `<button type="button" data-day="${day}" data-focus="day-${day}" tabindex="${day === tabStop ? 0 : -1}" class="${classes.join(' ')}"${
     color ? ` style="--k:${color}"` : ''
-  } aria-pressed="${pressed ?? selected === true}"${isToday ? ' aria-current="date"' : ''} aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><span class="${
+  } aria-pressed="${pressed ?? selected === true}"${isToday ? ' aria-current="date"' : ''} aria-label="${escapeHtml(label)}" title="${escapeHtml(hint ? `${label}. ${hint}` : label)}"><span class="${
     isToday
       ? 'w-fit rounded-full bg-primary px-1.5 text-primary-content'
       : 'opacity-80'

@@ -602,6 +602,8 @@ export class ServiceCalendarView {
         this.month,
         bounds,
         monthsBetween(bounds.first, bounds.last).length > 12
+          ? 'years'
+          : undefined
       );
     }
     return span && hasYears(span)
