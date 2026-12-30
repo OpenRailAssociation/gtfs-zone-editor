@@ -202,8 +202,8 @@ test.describe('service calendar', () => {
       'the feed as imported',
       { timeout: 30_000 }
     );
-    await expect(cell(box, '2026-10-17')).toContainText('1 now runs');
-    await expect(cell(box, '2026-10-16')).toContainText('1 no longer runs');
+    await expect(cell(box, '2026-10-17')).toContainText('1 now active');
+    await expect(cell(box, '2026-10-16')).toContainText('1 no longer active');
     await expect(cell(box, '2026-10-15')).not.toContainText('longer');
     const row = box.locator('[data-service-row="Spring/SummerWeekday"]');
     await box
@@ -213,12 +213,12 @@ test.describe('service calendar', () => {
     await expect(row.locator('[data-diff-dot="changed"]')).toBeVisible();
 
     await cell(box, '2026-10-16').click();
-    await expect(row).toContainText('No longer runs on this day');
+    await expect(row).toContainText('No longer active on this day');
     await expect(row.locator('[data-diff-dot="removed"]')).toBeVisible();
     await expect(row.getByRole('link')).toHaveClass(/line-through/);
     await box.getByRole('button', { name: 'Next change' }).click();
     await expect(heading(box)).toContainText('Services on Sat, Oct 17, 2026');
-    await expect(row).toContainText('Now runs on this day');
+    await expect(row).toContainText('Now active on this day');
     await expect(row.locator('[data-diff-dot="added"]')).toBeVisible();
 
     await box
@@ -227,7 +227,7 @@ test.describe('service calendar', () => {
       .click();
     await expect(
       cell(page.locator('[data-service-calendar]'), '2026-10-17')
-    ).toContainText('1 service now runs');
+    ).toContainText('1 service now active');
   });
 });
 

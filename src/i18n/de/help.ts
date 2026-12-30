@@ -32,7 +32,7 @@ export const help: Translation<typeof en> = {
   'help.new.feedInfo': 'Feed-Informationen ausfüllen',
   'help.new.agency': 'Verkehrsunternehmen hinzufügen',
   'help.new.services': 'Einige Services hinzufügen',
-  'help.new.servicesText': 'Die Tage, an denen der Service verkehrt.',
+  'help.new.servicesText': 'Die Tage, an denen der Service aktiv ist.',
   'help.new.routes': 'Linien unter dem Verkehrsunternehmen hinzufügen',
   'help.new.trip': 'Eine Linie mit einem Service verbinden',
   'help.new.tripText': 'Dazu legen Sie eine Fahrt an.',
