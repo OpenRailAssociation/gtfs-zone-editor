@@ -40,18 +40,18 @@ import { generateCompositeKeyFromRecord } from '../utils/gtfs-primary-keys';
 import {
   feedStopDetail,
   isConnectionTransfer,
-  transferStopColumns,
-  transferStopLabels,
+  objectLink,
+  transferColumns,
   type TransferConnection,
 } from '../utils/transfer-stops';
 
 export type TransfersModalDeps = EditableTableDeps;
 
-/** Which station's group to open on, and which row to draw attention to. */
+/** Which station's group to open on, and which rows to draw attention to. */
 export interface TransfersModalTarget {
   focusStopId?: string;
   rowKey?: string;
-  /** Show only the transfers between these two stops, in both directions. */
+  /** Scroll to the transfers between these two stops, whichever way they go. */
   connection?: TransferConnection;
 }
 
@@ -59,7 +59,6 @@ const STORE = specStoreName(GTFS_TABLES.TRANSFERS);
 const STOPS_STORE = specStoreName(GTFS_TABLES.STOPS);
 const NEW_INSTANCE_ID = 'transfers-new';
 const STOP_WIDTH = 'min-w-68';
-const CONNECTION_INSTANCE_ID = 'transfers-connection';
 
 /** Key of the group holding rows with no from stop (types 4 and 5). */
 const TRIP_GROUP_KEY = '';
@@ -217,7 +216,7 @@ function renderRemovedCount(group: TransferGroup): string {
 function renderGroupSummary(group: TransferGroup): string {
   const id =
     group.key !== TRIP_GROUP_KEY && group.label !== group.key
-      ? `<span class="font-mono text-xs opacity-60">${escapeHtml(group.key)}</span>`
+      ? `<span class="font-mono text-xs opacity-60">${objectLink({ type: 'stop', stop_id: group.key }, group.key)}</span>`
       : '';
   return `
     <summary class="cursor-pointer py-2 flex flex-wrap items-center gap-2">
@@ -233,145 +232,6 @@ export async function showTransfersModal(
   deps: TransfersModalDeps,
   target: TransfersModalTarget = {}
 ): Promise<void> {
-  const listTarget = target.connection
-    ? await showConnection(deps, target.connection)
-    : target;
-  if (listTarget) {
-    await showList(deps, listTarget);
-  }
-}
-
-/**
- * The transfers between two stops alone. Resolves with where to open the full
- * list when the user asked for it, null when the modal was closed.
- *
- * A row edited to join other stops stays in the table until the modal closes.
- */
-async function showConnection(
-  deps: TransfersModalDeps,
-  connection: TransferConnection
-): Promise<TransfersModalTarget | null> {
-  const { feed } = deps;
-  const { from_stop_id, to_stop_id } = connection;
-  const ends = [...new Set([from_stop_id, to_stop_id])];
-  let listTarget: TransfersModalTarget | null = null;
-  let latest = 0;
-
-  const config: EditableTableConfig = {
-    instanceId: CONNECTION_INSTANCE_ID,
-    tableName: GTFS_TABLES.TRANSFERS,
-    rows: [],
-    deps,
-    hideNewRow: true,
-    emptyMessage: t('transfers.connectionEmpty'),
-    ...transferStopColumns(feed, STOP_WIDTH),
-    validateRow: validateTransferRow,
-    diffRemovedFilter: (row) => isConnectionTransfer(row, connection),
-    onDelete: () => redraw(),
-    onRowsChanged: () => redraw(),
-  };
-
-  const readRows = async (): Promise<Record<string, unknown>[]> => {
-    const editedAway = config.rows
-      .filter((row) => !isConnectionTransfer(row, connection))
-      .map((row) => generateCompositeKeyFromRecord(STORE, row));
-    const [forward, back, edited] = await Promise.all([
-      feed.where(STORE, [
-        { col: 'from_stop_id', eq: from_stop_id },
-        { col: 'to_stop_id', eq: to_stop_id },
-      ]),
-      from_stop_id === to_stop_id
-        ? []
-        : feed.where(STORE, [
-            { col: 'from_stop_id', eq: to_stop_id },
-            { col: 'to_stop_id', eq: from_stop_id },
-          ]),
-      feed.byKeys(STORE, editedAway),
-    ]);
-    return [
-      ...[...forward, ...back].filter((row) =>
-        isConnectionTransfer(row, connection)
-      ),
-      ...edited.filter((row) => row !== null),
-    ];
-  };
-
-  const draw = async (): Promise<void> => {
-    const run = ++latest;
-    const rows = await readRows();
-    if (run !== latest) {
-      return;
-    }
-    config.rows = rows;
-    const [labels, table] = await Promise.all([
-      transferStopLabels(feed, ends),
-      renderEditableTable(config),
-    ]);
-    const heading = document.getElementById('transfers-connection-stops');
-    const body = document.getElementById('transfers-connection');
-    if (run !== latest || !heading || !body) {
-      return;
-    }
-    heading.innerHTML = ends
-      .map((id) => labels.get(id) ?? `<span>${escapeHtml(id)}</span>`)
-      .join('<span class="opacity-60" aria-hidden="true">&harr;</span>');
-    body.innerHTML = table;
-  };
-
-  const redraw = (): void => {
-    draw().catch((error: unknown) => {
-      console.error('[Transfers] connection failed to load:', error);
-      notify.error(error instanceof Error ? error.message : String(error));
-    });
-  };
-
-  installEditableTableHandlers(config);
-  const offDiff = onPageDiffChanged(redraw);
-  const offEdit = feed.onEdit((e) => {
-    if (e.kind !== 'change') {
-      redraw();
-    }
-  });
-
-  await showModal({
-    title: t('transfers.title'),
-    body: `
-      <div id="transfers-connection-stops" class="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4"></div>
-      <div id="transfers-connection">${renderModalLoading()}</div>`,
-    boxClassName: 'max-w-7xl',
-    enterAction: 1,
-    escapeAction: 1,
-    actions: [
-      {
-        label: t('transfers.showAll'),
-        className: 'mr-auto',
-        onClick: () => {
-          // The rows can all go one way, so the group is that of the first one.
-          const first = config.rows[0];
-          listTarget = first
-            ? {
-                focusStopId: String(first.from_stop_id ?? ''),
-                rowKey: generateCompositeKeyFromRecord(STORE, first),
-              }
-            : { focusStopId: from_stop_id };
-        },
-      },
-      { label: t('common.close'), onClick: () => {} },
-    ],
-    onMount: redraw,
-  });
-
-  latest++;
-  offEdit();
-  offDiff();
-  uninstallEditableTableHandlers(CONNECTION_INSTANCE_ID);
-  return listTarget;
-}
-
-async function showList(
-  deps: TransfersModalDeps,
-  target: TransfersModalTarget
-): Promise<void> {
   let stops = readStops(deps.feed);
   // Null until the worker's counts land.
   let groups: TransferGroup[] | null = null;
@@ -385,24 +245,39 @@ async function showList(
   const expanded = new Set<string>();
   // Group instances currently holding handlers, by group key.
   const installed = new Map<string, EditableTableConfig>();
-  // Row to scroll to and highlight once its group has rendered.
-  let pendingHighlight: { group: string; rowKey: string } | null = null;
+  // Rows to highlight each time their group renders, and to scroll to once.
+  let highlight: {
+    group: string;
+    isMatch: (row: Record<string, unknown>, key: string) => boolean;
+  } | null = null;
+  let isScrollPending = false;
+  const highlightRows = (next: NonNullable<typeof highlight>): void => {
+    highlight = next;
+    isScrollPending = true;
+  };
 
   /** Open the target's group, drawing enough pages to reach it. */
   const focusTarget = (loaded: TransferGroup[]): void => {
-    if (target.focusStopId === undefined) {
+    const { connection, rowKey } = target;
+    const stopId = connection?.from_stop_id ?? target.focusStopId;
+    if (stopId === undefined) {
       return;
     }
-    const key = groupKeyFor(target.focusStopId, stops);
+    const key = groupKeyFor(stopId, stops);
     const index = loaded.findIndex((group) => group.key === key);
     if (index === -1) {
-      console.warn(`[Transfers] no transfers from ${target.focusStopId}`);
+      console.warn(`[Transfers] no transfers from ${stopId}`);
       return;
     }
     expanded.add(key);
     focusIndex = index;
-    if (target.rowKey) {
-      pendingHighlight = { group: key, rowKey: target.rowKey };
+    if (connection) {
+      highlightRows({
+        group: key,
+        isMatch: (row) => isConnectionTransfer(row, connection),
+      });
+    } else if (rowKey) {
+      highlightRows({ group: key, isMatch: (_row, k) => k === rowKey });
     }
   };
 
@@ -451,7 +326,7 @@ async function showList(
       rows,
       deps,
       hideNewRow: true,
-      ...transferStopColumns(deps.feed, STOP_WIDTH),
+      ...transferColumns(deps.feed, STOP_WIDTH),
       validateRow: validateTransferRow,
       diffRemovedFilter: (r) =>
         groupKeyFor(r.from_stop_id ?? '', stops) === group.key,
@@ -469,15 +344,22 @@ async function showList(
     installed.set(group.key, config);
     installEditableTableHandlers(config);
 
-    if (pendingHighlight?.group === group.key) {
-      const rowKey = pendingHighlight.rowKey;
-      pendingHighlight = null;
-      const row = body.querySelector(`[data-et-row="${CSS.escape(rowKey)}"]`);
-      if (row instanceof HTMLElement) {
-        row.scrollIntoView({ block: 'center' });
-        row.classList.add('bg-primary/10');
-      } else {
-        console.warn(`[Transfers] no row for ${rowKey}`);
+    if (highlight?.group === group.key) {
+      const { isMatch } = highlight;
+      const marked = rows.flatMap((row) => {
+        const key = generateCompositeKeyFromRecord(STORE, row);
+        const el = isMatch(row, key)
+          ? body.querySelector(`[data-et-row="${CSS.escape(key)}"]`)
+          : null;
+        return el ? [el] : [];
+      });
+      marked.forEach((el) => el.classList.add('bg-primary/10'));
+      if (isScrollPending) {
+        isScrollPending = false;
+        if (marked.length === 0) {
+          console.warn(`[Transfers] no row to show in group "${group.key}"`);
+        }
+        marked[0]?.scrollIntoView({ block: 'center' });
       }
     }
   };
@@ -507,14 +389,14 @@ async function showList(
 
   /** Fill the open groups of a page just appended. */
   const fillOpenGroups = async (slice: TransferGroup[]): Promise<void> => {
-    const highlighting = pendingHighlight !== null;
+    const scrolling = isScrollPending;
     await Promise.all(
       slice
         .filter((group) => expanded.has(group.key))
         .map((group) => renderGroupBody(group))
     );
     const scroller = groupsEl()?.closest('.scroll-rows');
-    if (restoreScrollTop !== null && !highlighting && scroller) {
+    if (restoreScrollTop !== null && !scrolling && scroller) {
       scroller.scrollTop = restoreScrollTop;
     }
     restoreScrollTop = null;
@@ -563,7 +445,7 @@ async function showList(
     tableName: GTFS_TABLES.TRANSFERS,
     rows: [],
     deps,
-    ...transferStopColumns(deps.feed, STOP_WIDTH),
+    ...transferColumns(deps.feed, STOP_WIDTH),
     validateRow: validateTransferRow,
     // The new row's table holds no rows, so it lists no removed ones either.
     diffRemovedFilter: () => false,
@@ -572,7 +454,7 @@ async function showList(
       const group = groupKeyFor(String(record.from_stop_id ?? ''), stops);
       console.log(`[Transfers] inserted ${key} into group "${group}"`);
       expanded.add(group);
-      pendingHighlight = { group, rowKey: key };
+      highlightRows({ group, isMatch: (_row, k) => k === key });
       void renderNew();
       onRowsWritten();
     },
