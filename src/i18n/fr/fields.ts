@@ -110,13 +110,6 @@ export const fields: Translation<typeof en> = {
   'rename.renameId': 'Renommer {id}',
   'rename.readOnly':
     'Renommage impossible : cette page ne peut pas modifier le flux',
-  'weekday.sun': 'Dim',
-  'weekday.mon': 'Lun',
-  'weekday.tue': 'Mar',
-  'weekday.wed': 'Mer',
-  'weekday.thu': 'Jeu',
-  'weekday.fri': 'Ven',
-  'weekday.sat': 'Sam',
   'table.deleteRows': 'Supprimer {count} lignes',
   'table.deleteRow': 'Supprimer la ligne',
   'table.new': '+ Nouveau',

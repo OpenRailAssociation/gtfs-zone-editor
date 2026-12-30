@@ -30,8 +30,20 @@ function isLive({ live }: CalendarModel, id: string): boolean {
 
 /** The services of the live feed, by id. */
 export function liveServices({ live }: CalendarModel): string[] {
-  return [...new Set([...live.services.keys(), ...live.trips.keys()])].sort(
-    collator.compare
+  return [...new Set([...live.services.keys(), ...live.trips.keys()])];
+}
+
+/** Trips of a service, a removed one's from the reference. */
+function tripCount(model: CalendarModel, id: string): number {
+  const calendar = isLive(model, id) ? model.live : model.diff!.reference;
+  return calendar.trips.get(id) ?? 0;
+}
+
+/** Most trips first, then by id. */
+function byTrips(model: CalendarModel, ids: Iterable<string>): string[] {
+  return [...ids].sort(
+    (a, b) =>
+      tripCount(model, b) - tripCount(model, a) || collator.compare(a, b)
   );
 }
 
@@ -57,7 +69,8 @@ function changeOn(
 
 /**
  * The ids to list: all services, or with `day` those whose dates include it.
- * What the reference had and live has not follows, as in the editable tables.
+ * Those with the most trips come first. What the reference had and live has
+ * not follows, as in the editable tables, in the same order.
  */
 export function listedServices(
   model: CalendarModel,
@@ -68,7 +81,7 @@ export function listedServices(
     const removed = [...(diff?.services.keys() ?? [])].filter(
       (id) => !isLive(model, id)
     );
-    return [...liveServices(model), ...removed.sort(collator.compare)];
+    return [...byTrips(model, liveServices(model)), ...byTrips(model, removed)];
   }
   const change = diff?.days.get(day);
   const gone = [
@@ -76,10 +89,11 @@ export function listedServices(
     ...(change?.withoutTrips ?? []),
   ].filter((id) => changeOn(model, id, day) === 'removed');
   return [
-    ...servicesOnDay(live, day)
-      .filter((id) => !gone.includes(id))
-      .sort(collator.compare),
-    ...gone.sort(collator.compare),
+    ...byTrips(
+      model,
+      servicesOnDay(live, day).filter((id) => !gone.includes(id))
+    ),
+    ...byTrips(model, gone),
   ];
 }
 
@@ -131,7 +145,7 @@ export function renderServiceRow(
   id: string,
   day: EpochDay | null
 ): string {
-  const { live, diff } = model;
+  const { diff } = model;
   const change = diff?.services.get(id);
   const onDay = day === null ? null : changeOn(model, id, day);
   const removed = !isLive(model, id);
@@ -151,7 +165,7 @@ export function renderServiceRow(
     removed && !change?.hasRemovedPage
       ? `<span class="${struck}">${escapeHtml(id)}</span>`
       : `<a class="link link-hover${struck}" href="${escapeHtml(href)}" data-cal="${removed ? 'removed-service' : 'service'}" data-value="${escapeHtml(id)}">${escapeHtml(id)}</a>`;
-  const trips = (removed ? diff!.reference : live).trips.get(id) ?? 0;
+  const trips = tripCount(model, id);
   const old = removed ? ' line-through' : '';
   const onDayText = onDay
     ? t(onDay === 'added' ? 'cal.diff.nowRuns' : 'cal.diff.noLongerRuns')
