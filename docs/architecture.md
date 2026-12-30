@@ -701,6 +701,19 @@ be an endpoint. What a click means is web-common's `map/station-click` and is
 tested there; `src/modules/map-click-chooser.ts` adds the marks of diff mode, held
 by `tests/map-click-chooser.test.ts`.
 
+## Transfer lines
+
+The open stop's transfers are drawn as one line per other stop, or a ring where
+both are at one place (`src/utils/drawn-transfers.ts`, held by
+`tests/drawn-transfers.test.ts`). Rows of both directions share the line, which
+has an arrow only where they go one way. It is dashed when every row is type 0,
+red with a sign when every row is type 3, and solid otherwise; a type 3 row
+counts for nothing beside one that allows the transfer. Types 4 and 5 link trips
+and are not drawn. The line is ink in a pale casing, the reverse of a walkway,
+with the accent under the one that is pointed at. A click opens the Transfers
+modal on the two stops and leaves the stop open: stops and pathways go first,
+as do changed lines of the diff, and routes and zones after.
+
 ## Keyboard shortcuts
 
 `src/modules/shortcut-list.ts` holds the commands, web-common's

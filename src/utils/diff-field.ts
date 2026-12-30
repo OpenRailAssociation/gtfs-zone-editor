@@ -83,13 +83,13 @@ export interface RevertTarget {
 }
 
 /**
- * The reference value, struck, for under a field's value. `prefix` is plain
+ * The reference value, text or markup, struck, for under a field's value. `prefix` is plain
  * text before it (a rename's "renamed from"); `now` is the live value after
  * it, for formatting-only changes, whose display formats would look alike.
  * `revert` ends the line with a button taking the field back to it.
  */
 export function diffOldValueHtml(
-  text: string,
+  value: string | { html: string },
   options: { prefix?: string; now?: string; revert?: RevertTarget } = {}
 ): string {
   const prefix = options.prefix ? `${escapeHtml(options.prefix)} ` : '';
@@ -103,7 +103,7 @@ export function diffOldValueHtml(
         options.revert.title
       )
     : '';
-  return `<div class="px-1 text-xs break-all" data-diff-old title="${escapeHtml(t('diff.fieldOldValue'))}">${prefix}<span class="line-through opacity-60">${valueHtml(text)}</span>${now}${revert}</div>`;
+  return `<div class="px-1 text-xs break-all" data-diff-old title="${escapeHtml(t('diff.fieldOldValue'))}">${prefix}<span class="line-through opacity-60">${valueHtml(value)}</span>${now}${revert}</div>`;
 }
 
 /** Fields that only make sense together, so revert as one. */
@@ -209,10 +209,11 @@ export function groupRevertRefs(
   return [...groups].map(([table, keys]) => ({ table, keys }));
 }
 
-function valueHtml(text: string): string {
-  return text === ''
-    ? `<span class="italic">${escapeHtml(t('diff.fieldWasEmpty'))}</span>`
-    : escapeHtml(text);
+function valueHtml(value: string | { html: string }): string {
+  const html = typeof value === 'string' ? escapeHtml(value) : value.html;
+  return (
+    html || `<span class="italic">${escapeHtml(t('diff.fieldWasEmpty'))}</span>`
+  );
 }
 
 /**

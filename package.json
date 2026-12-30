@@ -71,7 +71,7 @@
     "date-holidays": "^4.0.1",
     "fflate": "^0.8.3",
     "gtfs-zone-vocab": "github:gtfs-zone/gtfs-zone-vocab#v0.2.0",
-    "gtfs-zone-web-common": "github:gtfs-zone/gtfs-zone-web-common#bd35f5160e50c5cb3b880e9a65ca50821ded72ba",
+    "gtfs-zone-web-common": "github:gtfs-zone/gtfs-zone-web-common#375ede593b46b554a341ab399453ea020112b7ff",
     "idb": "^8.0.3",
     "maplibre-gl": "^6.11.2",
     "papaparse": "^5.7.0",

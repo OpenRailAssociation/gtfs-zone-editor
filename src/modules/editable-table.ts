@@ -134,6 +134,12 @@ export interface EditableTableColumnOverride {
   /** Picker options, replacing the ones derived from the field's foreignKey. */
   options?: () => Promise<OptionPickerItem[]>;
   /**
+   * Markup for a foreign-ID column's cells, by id, in place of the text label;
+   * an id it leaves out shows raw. Asked only for the ids on screen. Not for
+   * a `list` column.
+   */
+  labelsHtml?: (ids: string[]) => Promise<Map<string, string>>;
+  /**
    * Autocomplete values for a free-text column, for ID fields that are not
    * foreign keys but where existing values are usually what is wanted.
    */
@@ -187,6 +193,11 @@ export interface EditableTableConfig {
   tableName: string;
   /** Columns to show, in order. Defaults to every field, in spec order. */
   fields?: string[];
+  /**
+   * Columns to show first, in order; the others follow in theirs. Unlike
+   * `fields` this hides nothing, and new records keep the spec's order.
+   */
+  leadingFields?: string[];
   /** Rows as last rendered. Re-assign before each re-render. */
   rows: Record<string, unknown>[];
   /** Row key, defaulting to the table's spec primary key. */
@@ -489,7 +500,8 @@ async function foreignOptions(
 
 /**
  * Prefetch the id -> label map for every foreign-ID column, so cells can show
- * "Adult (adult)" instead of a bare id.
+ * "Adult (adult)" instead of a bare id. A column with `labelsHtml` gets markup
+ * for labels, which only `cellHtml` reads.
  *
  * Only the ids the rows hold are labelled. Columns naming the same targets
  * (`from_stop_id` and `to_stop_id`) share one map, so each id is read once.
@@ -512,6 +524,14 @@ async function foreignLabelMaps(
     }
     const override = config.columnOverrides?.[field];
     if (override?.format) {
+      continue;
+    }
+    if (override?.labelsHtml) {
+      const ids = new Set(
+        [...config.rows, ...extraRows].map((row) => String(row[field] ?? ''))
+      );
+      ids.delete('');
+      maps.set(field, await override.labelsHtml([...ids]));
       continue;
     }
     if (override?.options) {
@@ -554,6 +574,21 @@ function cellText(
   return override?.format
     ? override.format(row[field], row)
     : formatSpecValue(spec, specFieldKind(spec), row[field], foreignLabels);
+}
+
+/** A cell's display as markup, '' for an empty one. */
+function cellHtml(
+  config: EditableTableConfig,
+  field: string,
+  spec: GTFSFieldSpec,
+  row: Record<string, unknown>,
+  foreignLabels: Map<string, string> | undefined
+): string {
+  if (config.columnOverrides?.[field]?.labelsHtml) {
+    const id = String(row[field] ?? '');
+    return foreignLabels?.get(id) ?? escapeHtml(id);
+  }
+  return escapeHtml(cellText(config, field, spec, row, foreignLabels));
 }
 
 /** Labels shown in a list cell before it stops and counts the rest. */
@@ -820,15 +855,15 @@ function cellDiff(
           : String(row[field]);
       old = diffOldValueHtml(diff.old, { now: raw });
     } else {
-      old = diffOldValueHtml(
-        cellText(
+      old = diffOldValueHtml({
+        html: cellHtml(
           config,
           field,
           spec,
           { ...row, [field]: diff.old },
           foreignLabels
-        )
-      );
+        ),
+      });
     }
   }
   return dot || old ? { dot, old } : null;
@@ -854,7 +889,7 @@ function renderGhostRow(
 ): string {
   const cells = fields
     .map((field, i) => {
-      const text = cellText(
+      const content = cellHtml(
         config,
         field,
         specFor(config.tableName, field),
@@ -862,7 +897,7 @@ function renderGhostRow(
         labels.get(field)
       );
       const width = config.columnOverrides?.[field]?.widthClass ?? '';
-      const span = `<span class="inline-block min-w-8 max-w-full truncate px-1 line-through opacity-60 ${width}">${escapeHtml(text) || '-'}</span>`;
+      const span = `<span class="inline-block min-w-8 max-w-full truncate px-1 line-through opacity-60 ${width}">${content || '-'}</span>`;
       return diffTd(
         'align-middle p-1',
         span,
@@ -891,7 +926,7 @@ function renderCell(
   const kind = specFieldKind(spec);
   const raw =
     row[field] === undefined || row[field] === null ? '' : String(row[field]);
-  const text = cellText(config, field, spec, row, foreignLabels);
+  const content = cellHtml(config, field, spec, row, foreignLabels) || '-';
 
   // A natural primary key re-keys every row referencing it, so it opens the
   // impact modal instead of an inline editor. The trigger carries no
@@ -915,11 +950,7 @@ function renderCell(
   }
 
   if (override?.readonly) {
-    return diffTd(
-      `align-middle ${override.widthClass ?? ''}`,
-      escapeHtml(text) || '-',
-      diff
-    );
+    return diffTd(`align-middle ${override.widthClass ?? ''}`, content, diff);
   }
 
   const attrs = `
@@ -929,7 +960,6 @@ function renderCell(
       data-field="${escapeHtml(field)}"
       data-kind="${kind}"
       data-value="${escapeHtml(raw)}"`;
-  const content = escapeHtml(text) || '-';
 
   // A foreign ID and a standards code open the searchable modal; an enum drops
   // an inline menu and everything else swaps for an input, so only the modal
@@ -961,10 +991,12 @@ export async function renderEditableTable(
   const diff = await loadTableDiff(config);
   // A column only the reference has values in still shows, so its removed
   // values have somewhere to be; a host pinning its columns decided otherwise.
-  const fields = columnFields(config);
+  const shown = columnFields(config);
   if (diff && !config.fields) {
-    fields.push(...diff.removedColumns.filter((f) => !fields.includes(f)));
+    shown.push(...diff.removedColumns.filter((f) => !shown.includes(f)));
   }
+  const leading = (config.leadingFields ?? []).filter((f) => shown.includes(f));
+  const fields = [...leading, ...shown.filter((f) => !leading.includes(f))];
   const labels = await foreignLabelMaps(
     config,
     fields,
@@ -1798,12 +1830,19 @@ async function commitCell(
   }
 
   clearCellError(span);
-  setCellDisplay(span, spec, coerced.value);
+  const labelsHtml = state.config.columnOverrides?.[field]?.labelsHtml;
+  const show = async (value: string | number): Promise<void> => {
+    const id = String(value);
+    const labels = id && labelsHtml ? await labelsHtml([id]) : null;
+    setCellDisplay(span, spec, value, labels?.get(id));
+  };
+  const before = span.dataset.value ?? '';
+  await show(coerced.value);
 
   if (isNewRow) {
     await commitNewRow(state, span, field, coerced.value);
-  } else {
-    await commitUpdate(state, span, field, coerced.value);
+  } else if (!(await commitUpdate(state, span, field, coerced.value))) {
+    await show(before);
   }
 }
 
@@ -1835,7 +1874,8 @@ function startNewRow(button: HTMLElement): void {
 function setCellDisplay(
   span: HTMLElement,
   spec: GTFSFieldSpec,
-  value: string | number
+  value: string | number,
+  labelHtml?: string
 ): void {
   span.dataset.value = value === '' ? '' : String(value);
   const kind = (span.dataset.kind ?? 'text') as SpecFieldKind;
@@ -1843,7 +1883,9 @@ function setCellDisplay(
   const isNewRow = span.dataset.key === '';
   setPickerTriggerContent(
     span,
-    escapeHtml(label) || (isNewRow ? escapeHtml(span.dataset.field ?? '') : '-')
+    labelHtml ||
+      escapeHtml(label) ||
+      (isNewRow ? escapeHtml(span.dataset.field ?? '') : '-')
   );
   const placeholder = newRowPlaceholderClass(
     span.dataset.required === '1'
@@ -1855,12 +1897,13 @@ function setCellDisplay(
   }
 }
 
+/** Write an edit of an existing row. False when it was refused. */
 async function commitUpdate(
   state: EditableTableInstance,
   span: HTMLElement,
   field: string,
   value: string | number
-): Promise<void> {
+): Promise<boolean> {
   const { config } = state;
   const key = span.dataset.key ?? '';
   const table = specStoreName(config.tableName);
@@ -1869,7 +1912,7 @@ async function commitUpdate(
   const group = findGroup(config, key);
   if (!group) {
     console.warn(`[EditableTable] row ${key} is gone from ${table}`);
-    return;
+    return false;
   }
 
   const edits = group.rows.map((before, i) => ({
@@ -1888,7 +1931,7 @@ async function commitUpdate(
     );
     edits.forEach((edit) => replaceRow(config, edit.key, edit.after));
     config.onUpdate?.(key, edits[0].after);
-    return;
+    return true;
   }
 
   // The edit changed the rows' identity, so it is a delete plus an insert
@@ -1898,9 +1941,20 @@ async function commitUpdate(
   const taken = new Set(
     config.rows.map((r) => rowKey(config, r)).filter((k) => !groupKeys.has(k))
   );
-  if (newKeys.some((newKey) => taken.has(newKey))) {
+  // `config.rows` may hold a slice of the table, so the store is asked too. A
+  // host key is not the store's, so those only check the rows on screen.
+  const stored = config.primaryKey
+    ? []
+    : await config.deps.feed.byKeys(
+        table,
+        newKeys.filter((newKey) => !groupKeys.has(newKey))
+      );
+  if (
+    newKeys.some((newKey) => taken.has(newKey)) ||
+    stored.some((row) => row !== null)
+  ) {
     markCellError(span, t('table.keyTaken'));
-    return;
+    return false;
   }
 
   console.log(
@@ -1918,6 +1972,7 @@ async function commitUpdate(
   edits.forEach((edit) => replaceRow(config, edit.key, edit.after));
   rekeyRowElement(span, newKeys[0]);
   config.onUpdate?.(newKeys[0], edits[0].after);
+  return true;
 }
 
 /**
