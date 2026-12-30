@@ -36,6 +36,14 @@ import {
   type LazyList,
 } from 'gtfs-zone-web-common/ui/lazy-list';
 import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
+import { generateCompositeKeyFromRecord } from '../utils/gtfs-primary-keys';
+import {
+  feedStopDetail,
+  isConnectionTransfer,
+  transferStopColumns,
+  transferStopLabels,
+  type TransferConnection,
+} from '../utils/transfer-stops';
 
 export type TransfersModalDeps = EditableTableDeps;
 
@@ -43,11 +51,15 @@ export type TransfersModalDeps = EditableTableDeps;
 export interface TransfersModalTarget {
   focusStopId?: string;
   rowKey?: string;
+  /** Show only the transfers between these two stops, in both directions. */
+  connection?: TransferConnection;
 }
 
 const STORE = specStoreName(GTFS_TABLES.TRANSFERS);
 const STOPS_STORE = specStoreName(GTFS_TABLES.STOPS);
 const NEW_INSTANCE_ID = 'transfers-new';
+const STOP_WIDTH = 'min-w-68';
+const CONNECTION_INSTANCE_ID = 'transfers-connection';
 
 /** Key of the group holding rows with no from stop (types 4 and 5). */
 const TRIP_GROUP_KEY = '';
@@ -64,7 +76,7 @@ interface TransferGroup {
   /** Transfers from the group's stops only in the reference, in diff mode. */
   removed: number;
   countByType: Map<string, number>;
-  /** Lowercased station and from stop names and ids, for the search box. */
+  /** Lowercased station and from stop names, ids and details, to search. */
   searchText: string;
 }
 
@@ -155,7 +167,11 @@ async function buildGroups(
     group.fromStopIds = [...fromIdsByKey.get(group.key)!];
     const terms = [group.key, group.label];
     for (const id of group.fromStopIds) {
+      const stop = feed.byKey(STOPS_STORE, id);
       terms.push(id, stops.get(id)?.name ?? '');
+      if (stop) {
+        terms.push(feedStopDetail(feed, stop));
+      }
     }
     group.searchText = terms.join('\n').toLowerCase();
   }
@@ -216,6 +232,145 @@ function renderGroupSummary(group: TransferGroup): string {
 export async function showTransfersModal(
   deps: TransfersModalDeps,
   target: TransfersModalTarget = {}
+): Promise<void> {
+  const listTarget = target.connection
+    ? await showConnection(deps, target.connection)
+    : target;
+  if (listTarget) {
+    await showList(deps, listTarget);
+  }
+}
+
+/**
+ * The transfers between two stops alone. Resolves with where to open the full
+ * list when the user asked for it, null when the modal was closed.
+ *
+ * A row edited to join other stops stays in the table until the modal closes.
+ */
+async function showConnection(
+  deps: TransfersModalDeps,
+  connection: TransferConnection
+): Promise<TransfersModalTarget | null> {
+  const { feed } = deps;
+  const { from_stop_id, to_stop_id } = connection;
+  const ends = [...new Set([from_stop_id, to_stop_id])];
+  let listTarget: TransfersModalTarget | null = null;
+  let latest = 0;
+
+  const config: EditableTableConfig = {
+    instanceId: CONNECTION_INSTANCE_ID,
+    tableName: GTFS_TABLES.TRANSFERS,
+    rows: [],
+    deps,
+    hideNewRow: true,
+    emptyMessage: t('transfers.connectionEmpty'),
+    columnOverrides: transferStopColumns(feed, STOP_WIDTH),
+    validateRow: validateTransferRow,
+    diffRemovedFilter: (row) => isConnectionTransfer(row, connection),
+    onDelete: () => redraw(),
+    onRowsChanged: () => redraw(),
+  };
+
+  const readRows = async (): Promise<Record<string, unknown>[]> => {
+    const editedAway = config.rows
+      .filter((row) => !isConnectionTransfer(row, connection))
+      .map((row) => generateCompositeKeyFromRecord(STORE, row));
+    const [forward, back, edited] = await Promise.all([
+      feed.where(STORE, [
+        { col: 'from_stop_id', eq: from_stop_id },
+        { col: 'to_stop_id', eq: to_stop_id },
+      ]),
+      from_stop_id === to_stop_id
+        ? []
+        : feed.where(STORE, [
+            { col: 'from_stop_id', eq: to_stop_id },
+            { col: 'to_stop_id', eq: from_stop_id },
+          ]),
+      feed.byKeys(STORE, editedAway),
+    ]);
+    return [
+      ...[...forward, ...back].filter((row) =>
+        isConnectionTransfer(row, connection)
+      ),
+      ...edited.filter((row) => row !== null),
+    ];
+  };
+
+  const draw = async (): Promise<void> => {
+    const run = ++latest;
+    const rows = await readRows();
+    if (run !== latest) {
+      return;
+    }
+    config.rows = rows;
+    const [labels, table] = await Promise.all([
+      transferStopLabels(feed, ends),
+      renderEditableTable(config),
+    ]);
+    const heading = document.getElementById('transfers-connection-stops');
+    const body = document.getElementById('transfers-connection');
+    if (run !== latest || !heading || !body) {
+      return;
+    }
+    heading.innerHTML = ends
+      .map((id) => labels.get(id) ?? `<span>${escapeHtml(id)}</span>`)
+      .join('<span class="opacity-60" aria-hidden="true">&harr;</span>');
+    body.innerHTML = table;
+  };
+
+  const redraw = (): void => {
+    draw().catch((error: unknown) => {
+      console.error('[Transfers] connection failed to load:', error);
+      notify.error(error instanceof Error ? error.message : String(error));
+    });
+  };
+
+  installEditableTableHandlers(config);
+  const offDiff = onPageDiffChanged(redraw);
+  const offEdit = feed.onEdit((e) => {
+    if (e.kind !== 'change') {
+      redraw();
+    }
+  });
+
+  await showModal({
+    title: t('transfers.title'),
+    body: `
+      <div id="transfers-connection-stops" class="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4"></div>
+      <div id="transfers-connection">${renderModalLoading()}</div>`,
+    boxClassName: 'max-w-7xl',
+    enterAction: 1,
+    escapeAction: 1,
+    actions: [
+      {
+        label: t('transfers.showAll'),
+        className: 'mr-auto',
+        onClick: () => {
+          // The rows can all go one way, so the group is that of the first one.
+          const first = config.rows[0];
+          listTarget = first
+            ? {
+                focusStopId: String(first.from_stop_id ?? ''),
+                rowKey: generateCompositeKeyFromRecord(STORE, first),
+              }
+            : { focusStopId: from_stop_id };
+        },
+      },
+      { label: t('common.close'), onClick: () => {} },
+    ],
+    onMount: redraw,
+  });
+
+  latest++;
+  offEdit();
+  offDiff();
+  uninstallEditableTableHandlers(CONNECTION_INSTANCE_ID);
+  return listTarget;
+}
+
+async function showList(
+  deps: TransfersModalDeps,
+  target: TransfersModalTarget
 ): Promise<void> {
   let stops = readStops(deps.feed);
   // Null until the worker's counts land.
@@ -296,10 +451,7 @@ export async function showTransfersModal(
       rows,
       deps,
       hideNewRow: true,
-      columnOverrides: {
-        from_stop_id: { widthClass: 'min-w-48' },
-        to_stop_id: { widthClass: 'min-w-48' },
-      },
+      columnOverrides: transferStopColumns(deps.feed, STOP_WIDTH),
       validateRow: validateTransferRow,
       diffRemovedFilter: (r) =>
         groupKeyFor(r.from_stop_id ?? '', stops) === group.key,
@@ -411,10 +563,7 @@ export async function showTransfersModal(
     tableName: GTFS_TABLES.TRANSFERS,
     rows: [],
     deps,
-    columnOverrides: {
-      from_stop_id: { widthClass: 'min-w-48' },
-      to_stop_id: { widthClass: 'min-w-48' },
-    },
+    columnOverrides: transferStopColumns(deps.feed, STOP_WIDTH),
     validateRow: validateTransferRow,
     // The new row's table holds no rows, so it lists no removed ones either.
     diffRemovedFilter: () => false,
