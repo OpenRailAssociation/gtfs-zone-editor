@@ -30,11 +30,13 @@ const weekday = (page: Page, name: string) =>
   days(page).getByRole('button', { name, exact: true });
 const bound = (page: Page, name: 'Start' | 'End') =>
   days(page).getByRole('button', { name: new RegExp(`^Change ${name} Date`) });
-const widen = (page: Page) =>
+const setPanelWidth = (page: Page, px: number) =>
   page
     .locator('.app-container')
-    .evaluate((app: HTMLElement) =>
-      app.style.setProperty('--panel-width', '1100px')
+    .evaluate(
+      (app: HTMLElement, px) =>
+        app.style.setProperty('--panel-width', `${px}px`),
+      px
     );
 
 test.describe('service page', () => {
@@ -97,7 +99,7 @@ test.describe('service page', () => {
     page,
   }) => {
     await expect(days(page).locator('[data-day]')).toHaveCount(31);
-    await widen(page);
+    await setPanelWidth(page, 1100);
     await expect(days(page).locator('[data-day]')).toHaveCount(31);
     await expect(days(page).getByLabel('Year')).toHaveCount(0);
     const name = days(page).locator('[aria-live]');
@@ -190,6 +192,8 @@ test.describe('service page', () => {
   test('a service past the feed end is marked, trimmed in Check and undone', async ({
     page,
   }) => {
+    // Each edit waits for the whole feed to be checked again.
+    test.slow();
     // The feed ends on 2026-12-12.
     const dates = days(page).locator('[data-service-date-issues]');
     // Others depend on today: the worker has the real clock.
@@ -274,14 +278,18 @@ test.describe('service page', () => {
     await expect(cell(page, '2026-10-09')).toContainText('Service removed');
   });
 
-  test('on a phone the calendar fits its width', async ({ page }) => {
+  test('on a phone and in the narrowest panel the calendar fits', async ({
+    page,
+  }) => {
+    const hidden = () =>
+      days(page).evaluate((root) => root.scrollWidth - root.clientWidth);
+    await setPanelWidth(page, 300);
+    await expect(cell(page, '2026-10-09')).toBeVisible();
+    expect(await hidden()).toBe(0);
     await page.setViewportSize({ width: 360, height: 800 });
     await page.locator('#mobile-dock').getByText('Browse').click();
     await expect(cell(page, '2026-10-09')).toBeVisible();
-    const hidden = await days(page).evaluate(
-      (root) => root.scrollWidth - root.clientWidth
-    );
-    expect(hidden).toBe(0);
+    expect(await hidden()).toBe(0);
   });
 
   test('42 service-page-diff', async ({ page }) => {

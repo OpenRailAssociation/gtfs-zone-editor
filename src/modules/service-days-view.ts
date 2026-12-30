@@ -444,7 +444,7 @@ export class ServiceDaysView {
             )
           : '';
       return `<div><div class="flex items-center gap-1">
-        <button type="button" class="btn btn-sm ${on ? 'btn-primary' : `btn-outline ${fieldClass}`}" data-cal="pick" data-value="${field}" data-focus="pick-${field}" aria-pressed="${on}"><span class="font-normal">${escapeHtml(label)}</span> ${escapeHtml(value === '' ? t('svc.notSet') : formatGtfsDateWithWeekday(value))}</button>${marker}${diff ? diffDot(diff.state, diff.formatting) : ''}
+        <button type="button" class="btn btn-sm h-auto min-h-8 shrink flex-wrap justify-start gap-y-0 py-1 ${on ? 'btn-primary' : `btn-outline ${fieldClass}`}" data-cal="pick" data-value="${field}" data-focus="pick-${field}" aria-pressed="${on}"><span class="font-normal">${escapeHtml(label)}</span> ${escapeHtml(value === '' ? t('svc.notSet') : formatGtfsDateWithWeekday(value))}</button>${marker}${diff ? diffDot(diff.state, diff.formatting) : ''}
       </div>${old}</div>`;
     };
     const markers = WEEKDAY_COLUMNS.map(
@@ -553,7 +553,7 @@ export class ServiceDaysView {
       say(
         t('svc.cell.added'),
         renderTriangleIcon(
-          'size-2.5 shrink-0 -rotate-90 text-success hidden @min-[440px]/month:block'
+          'size-2.5 shrink-0 -rotate-90 text-success hidden @min-[760px]/month:block'
         ),
         t('svc.say.added')
       );
@@ -565,7 +565,7 @@ export class ServiceDaysView {
       say(
         t('svc.cell.removed'),
         renderTriangleIcon(
-          'size-2.5 shrink-0 rotate-90 text-error hidden @min-[440px]/month:block'
+          'size-2.5 shrink-0 rotate-90 text-error hidden @min-[760px]/month:block'
         ),
         t('svc.say.removed')
       );

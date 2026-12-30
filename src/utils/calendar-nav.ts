@@ -79,10 +79,10 @@ export function renderMonthNav(
   const step = (by: -1 | 1, label: string, off: boolean) =>
     `<button type="button" class="btn btn-sm btn-square btn-ghost" data-cal="step" data-value="${by}" data-focus="step${by}" aria-label="${escapeHtml(label)}"${off ? ' disabled' : ''}>${by === -1 ? '&#8249;' : '&#8250;'}</button>`;
   const centered = extra === 'centered';
-  return `<div class="${centered ? 'grid grid-cols-[1fr_auto_auto_auto_1fr]' : 'flex flex-wrap'} items-center gap-1">
+  return `<div class="${centered ? 'grid grid-cols-[1fr_auto_minmax(0,9rem)_auto_1fr]' : 'flex flex-wrap'} items-center gap-1">
     ${centered ? '<span></span>' : ''}
     ${step(-1, t('cal.previousMonth'), month <= first)}
-    <span class="w-36 text-center text-sm font-semibold" aria-live="polite"><span class="${NAME_CLASS}">${escapeHtml(monthWords(month))}</span></span>
+    <span class="${centered ? '' : 'w-36 '}text-center text-sm font-semibold" aria-live="polite"><span class="${NAME_CLASS}">${escapeHtml(monthWords(month))}</span></span>
     ${step(1, t('cal.nextMonth'), monthEnd(month) >= last)}
     <button type="button" class="btn btn-xs btn-ghost justify-self-start" data-cal="today" data-focus="today"${month === today ? ' disabled' : ''}>${escapeHtml(t('cal.today'))}</button>
     ${extra === 'years' ? renderYearSelect(yearOf(first), yearOf(last), yearOf(month)) : ''}
