@@ -69,7 +69,7 @@ export async function showNewServiceModal(
     extraBody: `
       <div class="new-service-days">
         <h4 class="text-sm font-semibold mb-2 text-base-content/80">${t('svc.weeklyPattern')}</h4>
-        ${renderWeekdayToggles(new Set(), () => '')}
+        ${renderWeekdayToggles()}
       </div>
     `,
     onMount: (_close, draftId) => {

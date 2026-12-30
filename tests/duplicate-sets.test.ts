@@ -15,7 +15,7 @@ import {
   nearStopSets,
   sameShape,
   sameStop,
-  serviceSignature,
+  serviceDaysKey,
   splitEqual,
 } from '../src/utils/duplicate-sets';
 
@@ -75,25 +75,38 @@ describe('shapes', () => {
   });
 });
 
-describe('serviceSignature', () => {
-  it('ignores calendar_dates order', () => {
+describe('serviceDaysKey', () => {
+  const base = serviceDaysKey(weekdays, []);
+
+  it('is the same for the same days, however the rows put them', () => {
     const d1 = { date: '20260704', exception_type: '2' };
     const d2 = { date: '20261225', exception_type: '2' };
-    expect(serviceSignature(weekdays, [d1, d2])).toBe(
-      serviceSignature(weekdays, [d2, d1])
+    expect(serviceDaysKey(weekdays, [d1, d2])).toBe(
+      serviceDaysKey(weekdays, [d2, d1])
+    );
+    // 2026-07-04 is a Saturday, which the pattern leaves out anyway.
+    expect(serviceDaysKey(weekdays, [d1])).toBe(base);
+    const monday = { ...weekdays, end_date: '20260105', monday: '1' };
+    expect(serviceDaysKey({ ...monday, start_date: '20260105' }, [])).toBe(
+      serviceDaysKey(null, [{ date: '20260105', exception_type: '1' }])
     );
   });
 
-  it('tells apart other days, ranges, exceptions and a missing calendar', () => {
-    const base = serviceSignature(weekdays, []);
-    expect(serviceSignature({ ...weekdays, saturday: '1' }, [])).not.toBe(base);
+  it('tells apart other days, ranges and exceptions', () => {
+    expect(serviceDaysKey({ ...weekdays, saturday: '1' }, [])).not.toBe(base);
+    expect(serviceDaysKey({ ...weekdays, end_date: '20261130' }, [])).not.toBe(
+      base
+    );
     expect(
-      serviceSignature({ ...weekdays, end_date: '20261130' }, [])
+      serviceDaysKey(weekdays, [{ date: '20260703', exception_type: '2' }])
     ).not.toBe(base);
+  });
+
+  it('is null for a service that never runs', () => {
+    expect(serviceDaysKey(null, [])).toBeNull();
     expect(
-      serviceSignature(weekdays, [{ date: '20260704', exception_type: '2' }])
-    ).not.toBe(base);
-    expect(serviceSignature(null, [])).not.toBe(base);
+      serviceDaysKey({ ...weekdays, end_date: '20251231' }, [])
+    ).toBeNull();
   });
 });
 

@@ -37,8 +37,7 @@ describe('page renders', () => {
     const feed = { isOpen };
     const browse = new BrowseNavigation(
       feed as unknown as EditorFeed,
-      {} as ConstructorParameters<typeof BrowseNavigation>[1],
-      {} as ConstructorParameters<typeof BrowseNavigation>[2]
+      {} as ConstructorParameters<typeof BrowseNavigation>[1]
     );
     const renderPage = vi.fn(
       async (_state: PageState, _moveCamera: boolean) => ''

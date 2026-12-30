@@ -16,7 +16,6 @@ import type { FeedRow } from '../feed/editor-feed';
 import { deleteOp, insertOp, updateOp } from '../feed/patch-build';
 import type { SingleGTFSPatch } from '../types/patch';
 import { gtfsDateOfDay } from './gtfs-date';
-import type { Holiday } from './holidays';
 
 /** Whether `service` has a week that repeats: a usable range and a weekday. */
 export function hasPattern(service: ServiceDates | undefined): boolean {
@@ -78,50 +77,4 @@ export function setDayOps(
     );
   }
   return ops;
-}
-
-/** Holidays between a service's start and end, by what it does on them. */
-export interface ServiceHolidays {
-  /** It runs, from the pattern or an added date: these can be excluded. */
-  running: EpochDay[];
-  /** In the pattern, but removed. */
-  excluded: EpochDay[];
-  /** Not in the pattern, so there is nothing to exclude. */
-  idle: EpochDay[];
-}
-
-/** Sort `holidays`, observed dates too, by what `service` does on them. */
-export function serviceHolidays(
-  service: ServiceDates | undefined,
-  holidays: readonly EpochDay[]
-): ServiceHolidays {
-  const out: ServiceHolidays = { running: [], excluded: [], idle: [] };
-  for (const day of holidays) {
-    if (!service || day < service.first || day > service.last) {
-      continue;
-    }
-    (runsOn(service, day)
-      ? out.running
-      : patternRunsOn(service, day)
-        ? out.excluded
-        : out.idle
-    ).push(day);
-  }
-  return out;
-}
-
-/**
- * Whether to offer the exclusion of a day with these holidays. One that only
- * some states keep is left to the user, and a holiday on a weekend counts
- * once: on its observed date only when the weekly pattern skips the day itself.
- */
-export function suggestsExclusion(
-  service: ServiceDates,
-  holidays: readonly Pick<Holiday, 'states' | 'substituteFor'>[]
-): boolean {
-  return holidays.some(
-    ({ states, substituteFor }) =>
-      states === null &&
-      (substituteFor === null || !patternRunsOn(service, substituteFor))
-  );
 }

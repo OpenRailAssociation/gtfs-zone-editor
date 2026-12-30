@@ -3,51 +3,11 @@ import type { calendar as en } from '../en/calendar';
 
 /** Service calendar, in German. */
 export const calendar: Translation<typeof en> = {
-  'svc.loadFailed': 'Der Service-Editor konnte nicht geladen werden',
-  'svc.dayFailed': '{day} konnte nicht aktualisiert werden',
   'svc.weeklyPattern': 'Wochentage',
-  'svc.dateRange': 'Zeitraum',
   'svc.renameNeedsRow':
-    'Nur ein Service mit einer Zeile in `calendar.txt` kann umbenannt werden. Aktivieren Sie einen Wochentag, um eine anzulegen.',
+    'Nur ein Service mit einer Zeile in `calendar.txt` kann umbenannt werden. Wählen Sie einen Wochentag im Kalender, um eine anzulegen.',
   'svc.noCalendarRow':
-    'Dieser Service hat keine Zeile in `calendar.txt` und damit keinen Zeitraum. Seine Daten sind unten aufgeführt. Aktivieren Sie einen Wochentag, um eine anzulegen.',
-  'svc.setRangeBeforeHolidays':
-    'Legen Sie ein Start- und Enddatum fest, bevor Sie Feiertage ausschließen.',
-  'svc.holidays.title': 'Feiertage ausschließen',
-  'svc.holidays.running':
-    'Der Service verkehrt an diesen Feiertagen. Wählen Sie, welche ausgeschlossen werden.',
-  'svc.holidays.willExclude': 'Ausschließen',
-  'svc.holidays.willKeep': 'Unverändert lassen',
-  'svc.holidays.addedDate': 'hinzugefügtes Datum',
-  'svc.holidays.pickOne': 'Wählen Sie mindestens einen Feiertag',
-  'svc.holidays.exclude_one': '{count} Feiertag ausschließen',
-  'svc.holidays.exclude_other': '{count} Feiertage ausschließen',
-  'svc.holidays.excluded': 'Bereits ausgeschlossen:',
-  'svc.holidays.include_one': 'An {count} Feiertag wieder verkehren',
-  'svc.holidays.include_other': 'An {count} Feiertagen wieder verkehren',
-  'svc.holidays.idle': 'Nach den Wochentagen kein Betrieb an: {dates}.',
-  'svc.holidays.idleCount':
-    'Nach den Wochentagen kein Betrieb an {count} weiteren Feiertagen.',
-  'svc.holidays.none': 'Kein gesetzlicher Feiertag in {range}.',
-  'svc.holidays.excludeLabel_one': '{count} Feiertag von {id} ausschließen',
-  'svc.holidays.excludeLabel_other': '{count} Feiertage von {id} ausschließen',
-  'svc.holidays.includeLabel_one':
-    '{id} an {count} Feiertag wieder verkehren lassen',
-  'svc.holidays.includeLabel_other':
-    '{id} an {count} Feiertagen wieder verkehren lassen',
-  'svc.dates.change': 'Änderung',
-  'svc.dates.none': 'Keine hinzugefügten oder entfernten Daten',
-  'svc.dates.added_one': '{count} hinzugefügtes Datum',
-  'svc.dates.added_other': '{count} hinzugefügte Daten',
-  'svc.dates.removed_one': '{count} entferntes Datum',
-  'svc.dates.removed_other': '{count} entfernte Daten',
-  'svc.dates.listed_one': '{count} aufgeführtes Datum',
-  'svc.dates.listed_other': '{count} aufgeführte Daten',
-  'svc.dates.date': 'Datum festlegen',
-  'svc.dates.run': 'Verkehrt',
-  'svc.dates.doNotRun': 'Verkehrt nicht',
-  'svc.dates.runsAlready': 'Der Service verkehrt bereits: {date}.',
-  'svc.dates.idleAlready': 'Der Service verkehrt ohnehin nicht: {date}.',
+    'Dieser Service hat keine Zeile in `calendar.txt`, also weder Start- noch Enddatum. Wählen Sie einen Wochentag über den Tagen, um eine anzulegen.',
   'svc.days': 'Verkehrstage',
   'svc.runs': 'Verkehrt: {days}.',
   'svc.runsOn': 'Verkehrt: {days}.',
@@ -60,12 +20,25 @@ export const calendar: Translation<typeof en> = {
   'svc.addedOutside_other':
     '{count} hinzugefügte Daten liegen vor dem Startdatum oder nach dem Enddatum.',
   'svc.selectDay':
-    'Wählen Sie einen Tag, um ihn hinzuzufügen oder zu entfernen.',
-  'svc.patternStays': 'Die Wochentage ändern sich nicht.',
+    'Wählen Sie einen Tag, um ihn hinzuzufügen oder zu entfernen, oder einen Wochentag über den Tagen, um das Wochenmuster zu ändern.',
   'svc.sameAsReference': 'Dieselben Tage wie in der Referenz.',
-  'svc.oneMonth': 'Ein Monat',
-  'svc.allMonths': 'Alle Monate',
-  'svc.wholeYear': 'Ganzes Jahr',
+  'svc.sameDaysOtherRows':
+    'Dieselben Tage wie in der Referenz, aber andere Zeilen in `calendar_dates.txt`.',
+  'svc.changedDates':
+    'Hinzugefügte und entfernte Tage, die von der Referenz abweichen:',
+  'svc.weekdaysWere': 'Wochentage vorher:',
+  'svc.weekdays': 'Wochentage',
+  'svc.weekdayOn': 'Jeden {day} fahren',
+  'svc.weekdayOff': 'Nicht mehr jeden {day} fahren',
+  'svc.notSet': 'nicht gesetzt',
+  'svc.pickStart': 'Wählen Sie den Tag, an dem der Service beginnt.',
+  'svc.pickEnd': 'Wählen Sie den Tag, an dem der Service endet.',
+  'svc.startAfterEnd':
+    'Der Service kann nicht nach seinem Ende beginnen, {date}.',
+  'svc.endBeforeStart':
+    'Der Service kann nicht vor seinem Beginn enden, {date}.',
+  'svc.startLabel': '{id} am {date} beginnen',
+  'svc.endLabel': '{id} am {date} beenden',
   'svc.cell.runs': 'Verkehrt',
   'svc.cell.added': 'Zusatz',
   'svc.cell.removed': 'Entfernt',
@@ -88,13 +61,9 @@ export const calendar: Translation<typeof en> = {
     'Entferntes Datum: in den Wochentagen enthalten, verkehrt aber nicht',
   'svc.key.beyond': 'Vor dem Startdatum oder nach dem Enddatum',
   'svc.key.diff': 'Verkehrt gegenüber der Referenz jetzt oder nicht mehr',
-  'svc.sameDays_one': '{count} anderer Service hat dieselben Tage',
-  'svc.sameDays_other': '{count} andere Services haben dieselben Tage',
   'svc.addDayLabel': '{id} verkehren lassen: {date}',
   'svc.removeDayLabel': '{id} nicht verkehren lassen: {date}',
   'svc.daysFailed': 'Die Tage des Service konnten nicht geändert werden',
-  'svc.alreadyInPattern': 'bereits in den Wochentagen',
-  'svc.notInPattern': 'nicht in den Wochentagen',
   'svc.noWeekdays': 'keine Wochentage',
   'svc.revertWeekdays': 'Wochentage auf die Referenz zurücksetzen',
   'timeline.noData': 'Keine Servicedaten verfügbar',

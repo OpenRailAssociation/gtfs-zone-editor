@@ -43,7 +43,7 @@ export const views = {
   'view.extendTitle':
     'Move `end_date` up to {date}, and remove every exception after it',
   'view.extendTitleNoRow': 'Remove every exception after it',
-  'view.serviceSchedule': 'Service Schedule',
+  'view.serviceProperties': 'Service Properties',
   'view.trimToStart': 'Trim to feed start',
   'view.extendToEnd': 'Extend to feed end',
   'view.addTimetable': '+ Timetable',

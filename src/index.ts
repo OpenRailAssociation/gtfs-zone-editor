@@ -25,7 +25,6 @@ import {
   type ShortcutCommand,
 } from 'gtfs-zone-web-common/ui/keyboard-shortcuts';
 import { ScheduleController } from './modules/schedule-controller';
-import { ServiceDaysController } from './modules/service-days-controller';
 import { ThemeController } from 'gtfs-zone-web-common/ui/theme-controller';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import {
@@ -176,7 +175,6 @@ export class GTFSEditor {
   public keyboardShortcuts: KeyboardShortcuts;
   private shortcutCommands: ShortcutCommand[];
   public scheduleController: ScheduleController;
-  public serviceDaysController: ServiceDaysController;
   public themeController: ThemeController;
   public pageStateManager: PageStateManager;
   public historyController: HistoryController;
@@ -198,12 +196,7 @@ export class GTFSEditor {
     this.editor = new Editor();
     this.uiController = new UIController();
     this.scheduleController = new ScheduleController(this.feed);
-    this.serviceDaysController = new ServiceDaysController(this.feed);
-    this.browseNavigation = new BrowseNavigation(
-      this.feed,
-      this.mapController,
-      this.serviceDaysController
-    );
+    this.browseNavigation = new BrowseNavigation(this.feed, this.mapController);
     this.searchController = new SearchController<SearchPayload>({
       getGroups: () => buildSearchGroups(this.feed),
       getRemoteEntries: (query, signal) =>

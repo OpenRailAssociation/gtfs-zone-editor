@@ -17,7 +17,6 @@ import {
   dayChanges,
   groupBySameDays,
   serviceDays,
-  servicesWithSameDays,
 } from '../src/utils/service-day-changes';
 
 const day = (date: string) => epochDay(date);
@@ -135,28 +134,5 @@ describe('groupBySameDays', () => {
     expect(
       groupBySameDays({ services, trips }, ['MORE', 'WEEK', 'DATES'])
     ).toEqual([['MORE'], ['WEEK', 'DATES']]);
-  });
-});
-
-describe('servicesWithSameDays', () => {
-  const live = calendar(
-    {
-      A: service(['20260105', '20260112']),
-      B: service([], { first: '20260105', last: '20260112', weekdays: [0] }),
-      C: service(['20260105']),
-      NEVER: service([]),
-      NEVER_EITHER: service([]),
-    },
-    {}
-  );
-
-  it('finds the same dates however they are written, not a part of them', () => {
-    expect(servicesWithSameDays(live, 'A')).toEqual(['B']);
-    expect(servicesWithSameDays(live, 'C')).toEqual([]);
-  });
-
-  it('finds none for a service without dates or without rows', () => {
-    expect(servicesWithSameDays(live, 'NEVER')).toEqual([]);
-    expect(servicesWithSameDays(live, 'UNKNOWN')).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 /**
  * The month grid: weeks start on Sunday (`CONFIG.WEEK_START`), a month is
- * drawn in whole weeks, and Tab lands on one day of it, which the arrow keys
- * move from.
+ * drawn without the days around it, and Tab lands on one day of it, which the
+ * arrow keys move from.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#service-calendar
  */
 
@@ -50,9 +50,9 @@ describe('dayAfterKey', () => {
 });
 
 describe('renderMonth', () => {
-  const render = (size: 'normal' | 'small') =>
+  const render = (weekday?: (weekday: number, name: string) => string) =>
     renderMonth(monthStart(day), {
-      size,
+      weekday,
       today: day,
       tabStop: day,
       cell: (d) => ({ tone: 'none', body: '', label: isoDate(d) }),
@@ -61,21 +61,25 @@ describe('renderMonth', () => {
   const labels = (html: string) =>
     [...html.matchAll(/aria-label="(\d{4}-\d\d-\d\d)"/g)].map((m) => m[1]);
 
-  it('draws whole weeks from Sunday, with neighbouring days', () => {
-    const drawn = labels(render('normal'));
-    expect(drawn[0]).toBe('2026-11-29');
-    expect(drawn.at(-1)).toBe('2027-01-02');
-    expect(drawn).toHaveLength(35);
+  it('draws the days of the month and no others, with their full text', () => {
+    const html = render();
+    const drawn = labels(html);
+    expect(drawn[0]).toBe('2026-12-01');
+    expect(drawn.at(-1)).toBe('2026-12-31');
+    expect(drawn).toHaveLength(31);
+    expect(html.match(/title="2026-12-30"/g)).toHaveLength(1);
   });
 
-  it('leaves neighbouring days out of a small month', () => {
-    expect(labels(render('small'))).toHaveLength(31);
+  it('gives the weekday names to the caller from Sunday on', () => {
+    const html = render((weekday) => `<i>${weekday}</i>`);
+    expect([...html.matchAll(/<i>(\d)<\/i>/g)].map((m) => m[1]).join('')).toBe(
+      '0123456'
+    );
+    expect(html).not.toContain('aria-hidden="true"');
   });
 
   it('says of a day that is a switch whether it is on', () => {
     const html = renderMonth(monthStart(day), {
-      size: 'normal',
-      neighbours: false,
       today: day,
       tabStop: day,
       cell: (d) => ({
@@ -90,11 +94,11 @@ describe('renderMonth', () => {
   });
 
   it('has one tab stop, and puts the detail after its week', () => {
-    const html = render('normal');
+    const html = render();
     expect(html.match(/tabindex="0"/g)).toHaveLength(1);
     expect(html).toContain(
       `data-day="${day}" data-focus="day-${day}" tabindex="0"`
     );
-    expect(html.indexOf('detail')).toBeGreaterThan(html.indexOf('2027-01-02'));
+    expect(html.indexOf('detail')).toBeGreaterThan(html.indexOf('2026-12-31'));
   });
 });

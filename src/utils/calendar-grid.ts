@@ -101,10 +101,12 @@ export interface DayCell {
 }
 
 export interface MonthOptions {
-  /** `small` is one of many months on screen, without neighbouring days. */
-  size: 'normal' | 'small';
-  /** False leaves the neighbouring months' days out of a normal month too. */
-  neighbours?: boolean;
+  /**
+   * Draws a weekday's name over its column, 0 for Sunday, as trusted HTML.
+   * Without it the names are plain and hidden from screen readers, since
+   * every cell says its own.
+   */
+  weekday?(weekday: number, name: string): string;
   today: EpochDay;
   /** The one day Tab lands on; the arrow keys reach the others. */
   tabStop: EpochDay | null;
@@ -115,42 +117,60 @@ export interface MonthOptions {
 
 const CELL_CLASS =
   'flex min-w-0 cursor-pointer flex-col items-stretch justify-start gap-px rounded border text-left break-words hyphens-auto @min-[440px]/month:hyphens-manual focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary';
-const SIZE_CLASS = {
-  normal:
-    'min-h-16 px-px py-0.5 text-[10px] leading-3 tracking-tight @min-[380px]/month:p-1 @min-[440px]/month:tracking-normal @min-[380px]/month:text-[11px] @min-[380px]/month:leading-3.5 @min-[760px]/month:min-h-20 @min-[760px]/month:p-1.5 @min-[760px]/month:text-xs @min-[760px]/month:leading-4',
-  small:
-    'min-h-12 px-px py-0.5 text-[10px] leading-3 tracking-tight @min-[440px]/month:px-1 @min-[440px]/month:text-[10.5px] @min-[440px]/month:tracking-normal',
-} as const;
+const SIZE_CLASS =
+  'min-h-14 px-px py-0.5 text-[10px] leading-3 tracking-tight @min-[440px]/month:min-h-16 @min-[440px]/month:p-1 @min-[440px]/month:tracking-normal @min-[440px]/month:text-[11px] @min-[440px]/month:leading-3.5 @min-[760px]/month:min-h-20 @min-[760px]/month:p-1.5 @min-[760px]/month:text-xs @min-[760px]/month:leading-4';
 
-function renderCell(
-  day: EpochDay,
-  month: EpochDay,
-  options: MonthOptions
-): string {
-  const { size, today, tabStop, cell } = options;
+/** Narrowest month of a year, for its columns and for `yearFits`. */
+const MONTH_REM = 24;
+const GAP_REM = 1.25;
+export const YEAR_CLASS =
+  'grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-5';
+
+/**
+ * Whether `width` pixels hold two months side by side. A calendar with less
+ * room shows one month at a time, so what is under it stays near.
+ */
+export function yearFits(width: number): boolean {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return width >= (2 * MONTH_REM + GAP_REM) * rem;
+}
+
+/** Run `onResize` with the width of `root` now, and when it changes. */
+export function watchWidth(
+  root: HTMLElement,
+  onResize: (width: number) => void
+): void {
+  let last = -1;
+  const read = () => {
+    const width = root.isConnected ? root.clientWidth : 0;
+    if (width > 0 && width !== last) {
+      last = width;
+      onResize(width);
+    }
+  };
+  read();
+  new ResizeObserver(read).observe(root);
+}
+
+function renderCell(day: EpochDay, options: MonthOptions): string {
+  const { today, tabStop, cell } = options;
   const { tone, color, body, label, selected, pressed, highlight } = cell(day);
-  const inMonth = monthStart(day) === month;
   const isToday = day === today;
   const classes = [
     CELL_CLASS,
-    SIZE_CLASS[size],
+    SIZE_CLASS,
     TONE_CLASS[tone],
-    highlight === false ? 'opacity-30' : inMonth ? '' : 'opacity-45',
+    highlight === false ? 'opacity-30' : '',
     selected
       ? 'z-1 ring-3 ring-primary'
       : highlight
         ? 'ring-2 ring-base-content'
         : '',
   ].filter(Boolean);
-  // A neighbouring month's day can be on screen twice, so only the month's
-  // own cell answers to the keyboard and to `data-day`.
-  const own = inMonth
-    ? `data-day="${day}" data-focus="day-${day}" tabindex="${day === tabStop ? 0 : -1}"`
-    : `data-other-day="${day}" tabindex="-1"`;
   const number = Number(gtfsDateOfDay(day).slice(6));
-  return `<button type="button" ${own} class="${classes.join(' ')}"${
+  return `<button type="button" data-day="${day}" data-focus="day-${day}" tabindex="${day === tabStop ? 0 : -1}" class="${classes.join(' ')}"${
     color ? ` style="--k:${color}"` : ''
-  } aria-pressed="${pressed ?? selected === true}"${isToday ? ' aria-current="date"' : ''} aria-label="${escapeHtml(label)}"><span class="${
+  } aria-pressed="${pressed ?? selected === true}"${isToday ? ' aria-current="date"' : ''} aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><span class="${
     isToday
       ? 'w-fit rounded-full bg-primary px-1.5 text-primary-content'
       : 'opacity-80'
@@ -159,21 +179,19 @@ function renderCell(
 
 /** The month starting on `month`, in whole weeks, with its weekday names. */
 export function renderMonth(month: EpochDay, options: MonthOptions): string {
-  const small = options.size === 'small';
-  const gap = small ? 'gap-0.5' : 'gap-0.5 @min-[380px]/month:gap-1';
-  const names = Array.from(
-    { length: 7 },
-    (_, i) =>
-      `<span class="text-center text-[11px] leading-4 font-medium opacity-70">${escapeHtml(weekdayName((CONFIG.WEEK_START + i) % 7))}</span>`
-  ).join('');
+  const names = Array.from({ length: 7 }, (_, i) => {
+    const weekday = (CONFIG.WEEK_START + i) % 7;
+    const name = weekdayName(weekday);
+    return options.weekday
+      ? options.weekday(weekday, name)
+      : `<span class="text-center text-[11px] leading-4 font-medium opacity-70">${escapeHtml(name)}</span>`;
+  }).join('');
   const last = monthEnd(month);
   let weeks = '';
   for (let start = weekStart(month); start <= last; start += 7) {
     for (let day = start; day < start + 7; day++) {
       weeks +=
-        (small || options.neighbours === false) && (day < month || day > last)
-          ? '<span></span>'
-          : renderCell(day, month, options);
+        day < month || day > last ? '<span></span>' : renderCell(day, options);
     }
     const { under } = options;
     if (
@@ -185,8 +203,8 @@ export function renderMonth(month: EpochDay, options: MonthOptions): string {
     }
   }
   return `<div class="@container/month" role="group" aria-label="${escapeHtml(monthWords(month))}">
-    <div class="grid grid-cols-7 ${gap} mb-1" aria-hidden="true">${names}</div>
-    <div class="grid grid-cols-[repeat(7,minmax(0,1fr))] ${gap}">${weeks}</div>
+    <div class="grid grid-cols-[repeat(7,minmax(0,1fr))] gap-0.5 mb-1"${options.weekday ? '' : ' aria-hidden="true"'}>${names}</div>
+    <div class="grid grid-cols-[repeat(7,minmax(0,1fr))] gap-0.5">${weeks}</div>
   </div>`;
 }
 
