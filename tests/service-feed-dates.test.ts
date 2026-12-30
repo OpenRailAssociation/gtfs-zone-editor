@@ -21,6 +21,7 @@ import {
   feedIssueInstances,
   getFeedIssueGroups,
   getFieldIssues,
+  getIssueActions,
   getServiceDateIssues,
   refreshFeedIssuesIfStale,
   rowIssueSignature,
@@ -111,6 +112,17 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+async function publish(store: FeedStore, key: string) {
+  const results = sweep(store);
+  setFeedIssueRevalidator({
+    validate: () => Promise.resolve(results),
+    source: { isMirrored: () => false } as unknown as EditorFeed,
+    getStalenessKey: () => key,
+    getFeedGeneration: () => null,
+  });
+  await refreshFeedIssuesIfStale();
+}
+
 describe('service_outside_feed_dates', () => {
   it.each([
     ['20251201,20260301', ['start_date']],
@@ -177,6 +189,29 @@ describe('service_outside_feed_dates', () => {
         concerns: { dates: ['20270106'] },
       },
     ]);
+  });
+});
+
+describe('the trim confirm', () => {
+  const confirmOf = async (calendar: string[], dates: string[]) => {
+    const store = await open({ calendar, dates });
+    await publish(store, `confirm ${dates.length} ${dates[0]}`);
+    const group = getFeedIssueGroups().find(({ code }) => code === CODE)!;
+    return getIssueActions(group)[0].confirm(group.entities);
+  };
+
+  it('says how many exceptions go, and nothing of them when none do', async () => {
+    const late = `S,${DAILY},20260101,20270131`;
+    const none = await confirmOf([late], ['S,20260601,2']);
+    expect(none).toContain('1 service ');
+    expect(none).not.toContain('exception');
+    expect(none).not.toContain('delete');
+    expect(await confirmOf([late], ['S,20270115,2'])).toContain(
+      'deletes 1 exception beyond'
+    );
+    expect(await confirmOf([late], ['S,20270115,2', 'S,20270116,2'])).toContain(
+      'deletes 2 exceptions beyond'
+    );
   });
 });
 
@@ -253,17 +288,6 @@ describe('trimServices', () => {
 });
 
 describe('service page', () => {
-  async function publish(store: FeedStore, key: string) {
-    const results = sweep(store);
-    setFeedIssueRevalidator({
-      validate: () => Promise.resolve(results),
-      source: { isMirrored: () => false } as unknown as EditorFeed,
-      getStalenessKey: () => key,
-      getFeedGeneration: () => null,
-    });
-    await refreshFeedIssuesIfStale();
-  }
-
   it('selects only what the fix can trim, and links to the service', async () => {
     await publish(
       await open({

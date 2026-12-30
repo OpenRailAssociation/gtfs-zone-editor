@@ -286,6 +286,26 @@ test.describe('service page', () => {
     await setPanelWidth(page, 300);
     await expect(cell(page, '2026-10-09')).toBeVisible();
     expect(await hidden()).toBe(0);
+    await expect(cell(page, '2026-10-12')).toContainText('Columbus Day');
+    // Words on two lines, but for one with a dash to break at.
+    const broken = await days(page).evaluate((root) =>
+      [...root.querySelectorAll('[data-day] span')].flatMap((span) =>
+        [...span.childNodes].flatMap((node) =>
+          node.nodeType !== Node.TEXT_NODE
+            ? []
+            : [...node.textContent!.matchAll(/[^\s–-]+/g)].flatMap((word) => {
+                const range = document.createRange();
+                range.setStart(node, word.index);
+                range.setEnd(node, word.index + word[0].length);
+                const lines = new Set(
+                  [...range.getClientRects()].map(({ top }) => Math.round(top))
+                );
+                return lines.size > 1 ? [word[0]] : [];
+              })
+        )
+      )
+    );
+    expect(broken).toEqual([]);
     await page.setViewportSize({ width: 360, height: 800 });
     await page.locator('#mobile-dock').getByText('Browse').click();
     await expect(cell(page, '2026-10-09')).toBeVisible();

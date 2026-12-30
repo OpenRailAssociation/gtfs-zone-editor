@@ -190,7 +190,7 @@ export class ServiceCalendarView {
 
     if (this.surface === 'page') {
       const card = (body: string, classes = '') =>
-        `<div class="card bg-base-100 shadow-lg min-w-0 ${classes}"><div class="card-body block space-y-4 p-4 max-sm:px-1 max-sm:py-2">${body}</div></div>`;
+        `<div class="@container/card card bg-base-100 shadow-lg min-w-0 ${classes}"><div class="card-body block space-y-4 p-4 max-sm:px-1 max-sm:py-2 @max-[20rem]/card:px-1">${body}</div></div>`;
       return `<div class="${wide ? `${COLUMNS} items-start` : 'space-y-4'}" data-diff-slot data-service-calendar>
         ${card(calendar)}
         ${card(

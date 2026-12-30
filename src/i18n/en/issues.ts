@@ -157,6 +157,8 @@ export const issues = {
   'issues.trimServiceApply_one': 'Trim {count} service',
   'issues.trimServiceApply_other': 'Trim {count} services',
   'issues.trimServiceConfirm':
+    'Trim {services} to the feed dates? This moves `start_date` and `end_date`. This is one undo step.',
+  'issues.trimServiceDeleteConfirm':
     'Trim {services} to the feed dates? This moves `start_date` and `end_date` and deletes {exceptions} beyond them. This is one undo step.',
   'issues.trimTo': 'Trim to {range}',
   'issues.trimToDelete': 'Trim to {range}, delete {exceptions}',

@@ -717,12 +717,21 @@ pathways go first, as do changed lines of the diff, and routes and zones after.
 Ids in a transfers table link to their stop, route or trip
 (`src/utils/transfer-stops.ts`).
 
+## Timetable modal
+
+An open timetable follows every edit (`src/modules/timetable-modal.ts`). A
+rename re-points it. When an undo, a redo or a revert leaves nothing that names
+its service, no calendar row, exception or trip of its route, it closes
+(`timetableServiceGone`), back to the page below.
+`tests/timetable-service-gone.test.ts` holds this.
+
 ## Keyboard shortcuts
 
 `src/modules/shortcut-list.ts` holds the commands, web-common's
 `ui/keyboard-shortcuts.ts` runs them. While a modal is open only undo and redo
 run, so other keys keep their browser defaults there (type-ahead in a select,
-find in page). In a text field undo is the browser's own.
+find in page). In a text field undo is the browser's own; a select has none, so
+both run there too.
 `tests/shortcut-list.test.ts` holds this.
 
 ## Localization

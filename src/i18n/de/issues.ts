@@ -175,6 +175,8 @@ export const issues: Translation<typeof en> = {
   'issues.trimServiceApply_one': '{count} Service kürzen',
   'issues.trimServiceApply_other': '{count} Services kürzen',
   'issues.trimServiceConfirm':
+    '{services} auf die Feed-Daten kürzen? `start_date` und `end_date` werden verschoben. Ein einziges Rückgängigmachen stellt alles wieder her.',
+  'issues.trimServiceDeleteConfirm':
     '{services} auf die Feed-Daten kürzen? `start_date` und `end_date` werden verschoben, darüber hinaus gelöscht: {exceptions}. Ein einziges Rückgängigmachen stellt alles wieder her.',
   'issues.trimTo': 'Kürzen auf {range}',
   'issues.trimToDelete': 'Kürzen auf {range}, {exceptions} löschen',
