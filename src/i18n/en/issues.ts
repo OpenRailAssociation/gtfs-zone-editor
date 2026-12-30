@@ -140,7 +140,7 @@ export const issues = {
   'issues.transferAbove2Km': 'between stops {min} to {max} apart',
   'issues.transferWalkingSpeed':
     'whose `min_transfer_time` needs a walk faster than {speed}',
-  'issues.noActiveDay': 'whose service runs on no day of the week',
+  'issues.noActiveDay': 'whose service is active on no day of the week',
   'issues.expiredCalendar': 'whose service has ended',
   'issues.feedExpiration7': 'whose `feed_end_date` is within 7 days',
   'issues.feedExpiration30': 'whose `feed_end_date` is within 30 days',
@@ -148,7 +148,18 @@ export const issues = {
   'issues.futureCalendar':
     'of the first service, when every service starts after today',
   'issues.bigGapInService': 'whose service pauses for more than 13 days',
-  'issues.serviceExtendsFar': 'whose service runs more than two years ahead',
+  'issues.serviceExtendsFar':
+    'whose service is active more than two years ahead',
+  'issues.serviceOutsideFeed': 'whose service is active outside the feed dates',
+  'issues.serviceOutsideFeedNote':
+    'These services are active before `feed_start_date` or after `feed_end_date` in `feed_info`, so validators and trip planners may ignore those days. Trimming moves `start_date` and `end_date` to the feed dates and deletes the exceptions beyond them. If the days are right, change the feed dates instead.',
+  'issues.trimService': 'Trim to feed dates',
+  'issues.trimServiceApply_one': 'Trim {count} service',
+  'issues.trimServiceApply_other': 'Trim {count} services',
+  'issues.trimServiceConfirm':
+    'Trim {services} to the feed dates? This moves `start_date` and `end_date` and deletes {exceptions} beyond them. This is one undo step.',
+  'issues.trimTo': 'Trim to {range}',
+  'issues.trimToDelete': 'Trim to {range}, delete {exceptions}',
   'issues.feedBeyondWindow':
     'whose feed dates reach more than 14 days past the services',
   'issues.unusableTrip': 'with only one stop_time',
@@ -290,16 +301,16 @@ export const issues = {
   'issues.redundantExceptions':
     '`calendar_dates` rows that repeat the calendar',
   'issues.redundantExceptionsNote':
-    "These exceptions add a date the service's calendar already runs, or remove one it does not run, so they change nothing. Deleting them leaves every service's running dates as they are.",
+    "These exceptions add service on a date the calendar already has active, or remove it on one it has inactive, so they change nothing. Deleting them leaves every service's active dates as they are.",
   'issues.deleteRedundant': 'Delete exceptions',
   'issues.deleteRedundantApply_one': 'Clean {count} service',
   'issues.deleteRedundantApply_other': 'Clean {count} services',
   'issues.deleteRedundantConfirm':
-    'Delete {exceptions} from {services}? The dates they run stay the same. This is one undo step.',
+    'Delete {exceptions} from {services}? Their active dates stay the same. This is one undo step.',
   'issues.feedStartsLate': '`feed_start_date` after the first service date',
   'issues.feedEndsEarly': '`feed_end_date` before the last service date',
   'issues.feedInfoWindowNote':
-    'Services in calendar or `calendar_dates` run outside the dates `feed_info` says the feed covers, so validators and trip planners may ignore those days. Widening moves the date to the edge of the service window; the services stay as they are.',
+    'Services in calendar or `calendar_dates` are active outside the dates `feed_info` says the feed covers, so validators and trip planners may ignore those days. Widening moves the date to the edge of the service window; the services stay as they are.',
   'issues.widenFeedDates': 'Widen to services',
   'issues.widenFeedDatesApply_one': 'Widen {count} date',
   'issues.widenFeedDatesApply_other': 'Widen {count} dates',
@@ -308,9 +319,9 @@ export const issues = {
   'issues.duplicateShapes': 'Identical shapes',
   'issues.duplicateShapesNote':
     'These shapes have the same points and `shape_dist_traveled` in the same order. Merging points their trips at the first shape of each set and deletes the others, so every trip draws the same line.',
-  'issues.duplicateServices': 'Services that run on the same dates',
+  'issues.duplicateServices': 'Services active on the same dates',
   'issues.duplicateServicesNote':
-    'These services run on the same days, even if their `calendar` and `calendar_dates` rows say it differently. Merging points their trips and timeframes at the first service of each set and deletes the others, so every trip runs on the same dates.',
+    'These services are active on the same days, even if their `calendar` and `calendar_dates` rows say it differently. Merging points their trips and timeframes at the first service of each set and deletes the others, so every trip keeps its dates.',
   'issues.duplicateStops': 'Stops with the same name close together',
   'issues.duplicateStopsNote':
     'These stops share `stop_name`, `location_type`, `parent_station`, `platform_code`, `stop_code` and `level_id` and lie within {distance} of each other. Merging points their `stop_times`, transfers and child stops at the first stop of each set and deletes the others. Check each set: stops for opposite directions can share a name.',

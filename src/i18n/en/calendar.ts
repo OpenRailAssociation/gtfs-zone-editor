@@ -21,6 +21,9 @@ export const calendar = {
   'svc.sameDaysOtherRows':
     'The same days as in the reference, but other rows in `calendar_dates.txt`.',
   'svc.changedDates': 'Added and removed dates that differ from the reference:',
+  'svc.issueDates': 'Dates with issues:',
+  'svc.issueDatesMore': '{count} more',
+  'svc.say.issue': 'Has an issue in Check',
   'svc.weekdaysWere': 'Weekdays were',
   'svc.weekdays': 'Weekdays',
   'svc.weekdayOn': 'Make every {day} active',
@@ -194,5 +197,4 @@ export const calendar = {
   'newSvc.title': 'New service',
   'newSvc.idHasExceptions':
     '`calendar_dates` already has exceptions for service "{id}"',
-  'newSvc.created': 'Created service {id}',
 } as const;

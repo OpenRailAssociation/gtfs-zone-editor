@@ -20,6 +20,7 @@ test('a new service asks for its ID and opens its page', async ({
 
   await expect(page).toHaveURL(/service=service_1/);
   await expect(page.locator('[data-service-days]')).toBeVisible();
+  await expect(page.locator('.notification-item')).toHaveCount(1);
   const row = await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const feed = (window as any).gtfsEditor.feed;

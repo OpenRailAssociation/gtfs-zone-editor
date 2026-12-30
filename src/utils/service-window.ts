@@ -5,6 +5,7 @@
  * GTFS dates are skipped. GTFS dates compare as strings.
  */
 
+import type { EditorFeed } from '../feed/editor-feed';
 import { parseGtfsDate } from './gtfs-date';
 
 type Row = Record<string, string | undefined>;
@@ -71,4 +72,14 @@ export function serviceWindow(
     widenServiceWindow(window, 'calendar_dates', row);
   }
   return window;
+}
+
+/** The window over the live feed. */
+export async function feedServiceWindow(
+  feed: EditorFeed
+): Promise<ServiceWindow> {
+  return serviceWindow(
+    feed.table('calendar'),
+    await feed.where('calendar_dates', [{ col: 'exception_type', eq: '1' }])
+  );
 }

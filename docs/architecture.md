@@ -622,6 +622,16 @@ or raised on no field) is marked on the row's key field (`service_id`,
 field (shapes.txt, feed_info.txt). `tests/whole-row-markers.test.ts` holds
 this.
 
+A service page shows every issue on its `calendar` row and on its
+`calendar_dates` rows: on the field, or for a date in the list of dates with
+issues over the calendar and on the day. An issue that names the service but is
+about some of its dates says which in `ValidationEntity.concerns`.
+`service_outside_feed_dates` does: a service active outside the `feed_info`
+dates, once per service. Its fix (`src/utils/service-trim.ts`) moves the
+service's dates to the feed's and deletes the exceptions beyond them, and is
+only offered where the service keeps an active day and a start before its end.
+`tests/service-feed-dates.test.ts` holds this.
+
 ## Map stops
 
 Stops and stations are drawn by web-common's `StopMarkerLayers`, which owns

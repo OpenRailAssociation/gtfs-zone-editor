@@ -2,8 +2,6 @@
 export const pages = {
   'page.readOnly': 'This feed is open read-only, so it cannot be fixed',
   'page.loadFailed': 'Failed to load content. Please try again.',
-  'page.noFeedStart': '`feed_info` has no `feed_start_date`',
-  'page.noFeedEnd': '`feed_info` has no `feed_end_date`',
   'page.agencies': 'Agencies',
   'page.newAgency': '+ New agency',
   'page.noAgencies': 'No agencies found in GTFS data.',
@@ -35,7 +33,6 @@ export const pages = {
     'Naming a network makes the feed export `networks.txt` and `route_networks.txt` rather than a `network_id` column on `routes.txt`.',
   'page.newAgencyTitle': 'New agency',
   'page.newRouteTitle': 'New route',
-  'page.serviceAtBound': 'This service already reaches that bound',
   'page.deleteRouteTitle': 'Delete route?',
   'page.deleteRouteEmpty':
     'This route has no trips. Are you sure you want to delete it?',

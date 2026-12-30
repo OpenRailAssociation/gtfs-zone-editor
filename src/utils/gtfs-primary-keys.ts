@@ -61,3 +61,15 @@ export function generateCompositeKeyFromRecord(
     `Unsupported primary key type '${config.type}' for table '${tableName}'`
   );
 }
+
+/**
+ * The service_id a calendar_dates entry key names: keys are
+ * `service_id:date`, with `#n` on a duplicate. A renamed service with no
+ * calendar row has one entry keyed by its bare service_id, which this cannot
+ * tell apart, so callers check the loaded rows.
+ */
+export function calendarDateKeyService(key: string): string {
+  const base = key.replace(/#\d+$/, '');
+  const at = base.lastIndexOf(':');
+  return at < 0 ? base : base.slice(0, at);
+}

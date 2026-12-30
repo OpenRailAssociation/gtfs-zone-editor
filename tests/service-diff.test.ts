@@ -12,6 +12,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiffCounts, DiffEntity } from '../src/feed/feed-diff';
 import type { DiffView } from '../src/modules/diff-controller';
+import { calendarDateKeyService } from '../src/utils/gtfs-primary-keys';
 import type { ServiceDataMap } from '../src/modules/service-timeline';
 
 type Timeline = typeof import('../src/modules/service-timeline');
@@ -165,8 +166,8 @@ describe('service run days', () => {
   });
 
   it('reads the service of a calendar_dates key', () => {
-    expect(tl.calendarDateKeyService('A:B:20260101#2')).toBe('A:B');
-    expect(tl.calendarDateKeyService('BARE')).toBe('BARE');
+    expect(calendarDateKeyService('A:B:20260101#2')).toBe('A:B');
+    expect(calendarDateKeyService('BARE')).toBe('BARE');
   });
 });
 

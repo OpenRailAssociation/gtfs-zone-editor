@@ -31,21 +31,7 @@ export const views = {
   'view.childStops': 'Child Stops',
   'view.noChildStops': 'No child stops defined.',
   'view.serviceFailed': 'Failed to load service information.',
-  'view.alreadyAtStart': 'Already starts on or after feed start',
-  'view.noEarlyExceptions':
-    'This service has no `calendar.txt` row and no early exceptions',
-  'view.trimTitle':
-    'Move `start_date` up to {date}, and remove every exception before it',
-  'view.trimTitleNoRow': 'Remove every exception before it',
-  'view.alreadyAtEnd': 'Already ends on or after feed end',
-  'view.noLateExceptions':
-    'This service has no `calendar.txt` row and no late exceptions',
-  'view.extendTitle':
-    'Move `end_date` up to {date}, and remove every exception after it',
-  'view.extendTitleNoRow': 'Remove every exception after it',
   'view.serviceProperties': 'Service Properties',
-  'view.trimToStart': 'Trim to feed start',
-  'view.extendToEnd': 'Extend to feed end',
   'view.addTimetable': '+ Timetable',
   'view.noRoutesUsingService': 'No routes are using this service.',
   'view.createTimetable': 'Create a timetable',

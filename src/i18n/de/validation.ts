@@ -267,19 +267,22 @@ export const validation: Translation<typeof en> = {
   'transferRule.walkingSpeed':
     '`min_transfer_time`={time} s ist zu kurz, um {distance} mit {speed} zu gehen',
   'calendarRule.noActiveDay': 'monday bis sunday sind alle 0',
-  'calendarRule.expired': 'der Dienst fährt zuletzt am {date}, vor heute',
+  'calendarRule.expired': 'der Service ist zuletzt am {date} aktiv, vor heute',
   'calendarRule.feedExpiration':
     '`feed_end_date` {date} liegt innerhalb von {days} Tagen; veröffentlichen Sie einen Feed, der mindestens bis {suggested} gilt',
   'calendarRule.futureFeed':
     '`feed_start_date` {date} liegt nach heute ({today})',
   'calendarRule.futureCalendar':
-    'vor {date} fährt kein Dienst, das ist nach heute ({today})',
+    'vor {date} ist kein Service aktiv, das ist nach heute ({today})',
   'calendarRule.gap': 'keiner zwischen {from} und {to} ({days} Tage)',
-  'calendarRule.bigGap': 'der Dienst pausiert: {gaps}',
+  'calendarRule.bigGap': 'der Service pausiert: {gaps}',
   'calendarRule.extendsFar':
-    'der Dienst fährt bis {date}, mehr als {days} Tage ab heute',
+    'der Service ist bis {date} aktiv, mehr als {days} Tage ab heute',
+  'calendarRule.beforeFeed': 'aktiv ab {date}, vor `feed_start_date` ({bound})',
+  'calendarRule.afterFeed': 'aktiv bis {date}, nach `feed_end_date` ({bound})',
+  'calendarRule.cannotTrim': 'lässt sich nicht auf die Feed-Daten kürzen',
   'calendarRule.feedBeyondWindow':
-    '`feed_info` gilt von {feedStart} bis {feedEnd}, die Dienste fahren aber von {start} bis {end}, mehr als {days} Tage Abstand',
+    '`feed_info` gilt von {feedStart} bis {feedEnd}, die Services sind aber von {start} bis {end} aktiv, mehr als {days} Tage Abstand',
   'fareRule.transferCountRequired':
     '`transfer_count` ist erforderlich, wenn `from_leg_group_id` gleich `to_leg_group_id` ist',
   'fareRule.transferCountInvalid':

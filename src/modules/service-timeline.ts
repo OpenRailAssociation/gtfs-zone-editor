@@ -24,6 +24,7 @@ import { t } from '../i18n/messages';
 import { formatDate, weekdayName } from 'gtfs-zone-web-common/i18n/fmt';
 import type { DiffEntity, DiffKind } from '../feed/feed-diff';
 import { diffRowKey, matchDiffKeys } from '../utils/diff-table';
+import { calendarDateKeyService } from '../utils/gtfs-primary-keys';
 import { diffDot } from '../utils/diff-field';
 import { diffEntries, entityDiff, loadDiff, pageDiffOn } from './page-diff';
 
@@ -175,18 +176,6 @@ function serviceDayChanges(
     runs: [...now].filter((d) => !before.has(d)).sort(),
     stopped: [...before].filter((d) => !now.has(d)).sort(),
   };
-}
-
-/**
- * The service_id a calendar_dates entry key names: keys are
- * `service_id:date`, with `#n` on a duplicate. A renamed service with no
- * calendar row has one entry keyed by its bare service_id, which this cannot
- * tell apart, so callers check the loaded rows.
- */
-export function calendarDateKeyService(key: string): string {
-  const base = key.replace(/#\d+$/, '');
-  const at = base.lastIndexOf(':');
-  return at < 0 ? base : base.slice(0, at);
 }
 
 function rowEntity(table: string, key: string): DiffEntity | null {

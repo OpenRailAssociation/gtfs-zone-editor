@@ -462,6 +462,7 @@ export const ISSUE_CODES = {
   missing_suggested_field: { provenance: 'editor' },
   unused_row: { provenance: 'editor' },
   redundant_exception: { provenance: 'editor' },
+  service_outside_feed_dates: { provenance: 'editor' },
   duplicate_shape: { provenance: 'editor' },
   duplicate_service: { provenance: 'editor' },
   duplicate_stop: { provenance: 'editor' },
