@@ -192,12 +192,15 @@ test.describe('service page', () => {
   }) => {
     // The feed ends on 2026-12-12.
     const dates = days(page).locator('[data-service-date-issues]');
-    const marker = days(page).locator('[data-field-issue-marker]');
+    // Others depend on today: the worker has the real clock.
+    const marker = days(page).locator(
+      '[data-field-issue-marker][aria-label*="active outside the feed dates"]'
+    );
     await expect(marker).toHaveCount(0);
     await bound(page, 'End').click();
-    for (const _ of [1, 2, 3]) {
-      await days(page).getByRole('button', { name: 'Next month' }).click();
-    }
+    // It goes to the month of the end date.
+    await expect(cell(page, '2026-12-11')).toBeVisible();
+    await days(page).getByRole('button', { name: 'Next month' }).click();
     await cell(page, '2027-01-28').click();
     await expect(bound(page, 'End')).toContainText('Thu, Jan 28, 2027');
     await cell(page, '2027-01-30').click();
@@ -209,7 +212,7 @@ test.describe('service page', () => {
       'aria-label',
       /Has an issue in Check/
     );
-    await marker.first().click();
+    await marker.last().click();
     const check = page.locator('.modal-open, dialog[open]');
     await expect(check).toContainText(
       'whose service is active outside the feed dates'
@@ -217,9 +220,7 @@ test.describe('service page', () => {
     await expect(check).toContainText(
       'Trim to Sep 22 - Dec 12, 2026, delete 1 exception'
     );
-    await check
-      .getByRole('checkbox', { name: /Spring\/SummerWeekday/ })
-      .click();
+    // The marker opened Check with the service selected.
     await check.getByRole('button', { name: 'Trim 1 service' }).click();
     await page
       .locator('.modal-open, dialog[open]')
@@ -227,6 +228,12 @@ test.describe('service page', () => {
       .getByRole('button', { name: 'Trim 1 service' })
       .click();
     await expect(page.getByText('Trimmed 1 service')).toBeVisible();
+    const issue = check.getByText('Trim to Sep 22 - Dec 12, 2026');
+    await expect(issue).toHaveCount(0, { timeout: 30_000 });
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(issue).toHaveCount(1, { timeout: 30_000 });
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(issue).toHaveCount(0, { timeout: 30_000 });
     await go(page, WEEKDAY);
     await expect(bound(page, 'End')).toContainText('Sat, Dec 12, 2026');
     await expect(marker).toHaveCount(0, { timeout: 30_000 });
