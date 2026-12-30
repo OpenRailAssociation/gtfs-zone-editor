@@ -684,6 +684,14 @@ be an endpoint. What a click means is web-common's `map/station-click` and is
 tested there; `src/modules/map-click-chooser.ts` adds the marks of diff mode, held
 by `tests/map-click-chooser.test.ts`.
 
+## Keyboard shortcuts
+
+`src/modules/shortcut-list.ts` holds the commands, web-common's
+`ui/keyboard-shortcuts.ts` runs them. None runs while a modal is open, so keys
+keep their browser defaults there (type-ahead in a select, find in page). The
+exception is undo and redo in the timetable, a modal that edits the feed, and
+only while no other modal covers it. `tests/shortcut-list.test.ts` holds this.
+
 ## Localization
 
 The Localization modal (`src/modules/localization-modal.ts`, `modal=localization`)
