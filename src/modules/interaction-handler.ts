@@ -31,8 +31,10 @@ import {
 import {
   chooseFeedTarget,
   clickTargetsAt,
+  stationTargetsAt,
   type ClickTarget,
 } from './map-click-chooser';
+import { TRANSFER_CLICK_LAYERS, TRANSFER_STUB_RADIUS } from './layer-manager';
 import {
   PATHWAY_SPOTS_LAYER,
   STATION_STACKS_LAYER,
@@ -44,10 +46,17 @@ const PENDING_STOP_RING_LAYER = 'pending-stop-ring';
 const PENDING_STOP_LAYER = 'pending-stop';
 const PENDING_STOP_PX = 20;
 
+/** A transfer line or ring, as the direction that it is opened by. */
+export interface TransferEdge {
+  from_stop_id: string;
+  to_stop_id: string;
+}
+
 export interface InteractionCallbacks {
   onRouteClick?: (route_id: string) => void;
   onStopClick?: (stop_id: string) => void;
   onPathwayClick?: (pathway_id: string) => void;
+  onTransferClick?: (edge: TransferEdge) => void;
   onZoneClick?: (location_id: string) => void;
   onPathwayCreated?: (pathway_id: string) => void;
   onModeChange?: (mode: MapMode) => void;
@@ -55,6 +64,8 @@ export interface InteractionCallbacks {
   onEmptyClick?: () => void;
   /** What a click in the open station would mean, as the pointer moves. */
   onHover?: (targets: readonly ClickTarget[]) => void;
+  /** The transfer a click would open, as the pointer moves; null for none. */
+  onTransferHover?: (edge: TransferEdge | null) => void;
   /** A diff mode feature; drawn above everything, so it wins every click. */
   onDiffFeatureClick?: (props: DiffFeatureProps) => void;
 }
@@ -69,6 +80,8 @@ export class InteractionHandler {
   private hoverFrame = 0;
   /** What `onHover` was last told. */
   private hoveredKey = '';
+  /** What `onTransferHover` was last told. */
+  private hoveredTransferKey = '';
 
   // Whether an inline editor was open when the current press started
   private hadLiveEditorOnPress = false;
@@ -159,6 +172,7 @@ export class InteractionHandler {
       'zones-fill',
       PATHWAY_SPOTS_LAYER,
       STATION_STACKS_LAYER,
+      ...TRANSFER_CLICK_LAYERS,
       ...DIFF_CLICK_LAYERS,
     ]) {
       this.map.on('mouseenter', layer, () => {
@@ -172,7 +186,10 @@ export class InteractionHandler {
     }
   }
 
-  /** Once per frame, and only while a station is open: it asks many layers. */
+  /**
+   * Once per frame, and only while a station is open or transfers are drawn: it
+   * asks many layers.
+   */
   private followPointer(point: Point | null): void {
     const isIdle = this.hoverFrame === 0;
     this.pointer = point;
@@ -181,19 +198,80 @@ export class InteractionHandler {
     }
     this.hoverFrame = requestAnimationFrame(() => {
       this.hoverFrame = 0;
-      const canHover =
-        this.pointer !== null &&
-        this.currentMode === MapMode.NAVIGATE &&
-        !this.map.isMoving() &&
-        !!this.getExpandedStationId?.();
+      const at =
+        this.currentMode === MapMode.NAVIGATE && !this.map.isMoving()
+          ? this.pointer
+          : null;
+      this.hoverTransfer(at && this.transferAt(at));
       const targets =
-        canHover && this.pointer ? clickTargetsAt(this.map, this.pointer) : [];
+        at && this.getExpandedStationId?.() ? clickTargetsAt(this.map, at) : [];
       const key = targets.map((x) => `${x.table}|${x.key}`).join();
       if (key !== this.hoveredKey) {
         this.hoveredKey = key;
         this.callbacks.onHover?.(targets);
       }
     });
+  }
+
+  private hoverTransfer(edge: TransferEdge | null): void {
+    if (edge) {
+      // Coming off a stop's click area, which just took the cursor away.
+      this.map.getCanvas().style.cursor = 'pointer';
+    }
+    const key = edge ? `${edge.from_stop_id}|${edge.to_stop_id}` : '';
+    if (key !== this.hoveredTransferKey) {
+      this.hoveredTransferKey = key;
+      this.callbacks.onTransferHover?.(edge);
+    }
+  }
+
+  /**
+   * The nearest transfer that a click at `point` means. A stop goes first only
+   * where its marker is hit, as with pathways.
+   */
+  private transferAt(point: Point): TransferEdge | null {
+    const hits = this.queryFeaturesOnLayers(point, TRANSFER_CLICK_LAYERS);
+    if (
+      hits.length === 0 ||
+      this.queryFeaturesOnLayers(point, [DIFF_LINES_CLICK_LAYER]).length > 0
+    ) {
+      return null;
+    }
+    const { targets, isNear } = stationTargetsAt(this.map, point);
+    if (targets.length > 0 && !isNear) {
+      return null;
+    }
+    const [{ properties }] = hits
+      .map(({ geometry, properties }) => ({
+        properties,
+        away: this.pxTo(geometry, point),
+      }))
+      .sort((a, b) => a.away - b.away);
+    return {
+      from_stop_id: String(properties.from_stop_id),
+      to_stop_id: String(properties.to_stop_id),
+    };
+  }
+
+  /** From a point to a transfer's straight line, or to its ring. */
+  private pxTo(geometry: GeoJSON.Geometry, point: Point): number {
+    const px = (at: GeoJSON.Position) =>
+      this.map.project(at as [number, number]);
+    if (geometry.type === 'Point') {
+      return Math.abs(
+        px(geometry.coordinates).dist(point) - TRANSFER_STUB_RADIUS
+      );
+    }
+    if (geometry.type !== 'LineString') {
+      return Infinity;
+    }
+    const start = px(geometry.coordinates[0]);
+    const along = px(geometry.coordinates.at(-1)!).sub(start);
+    const from = point.sub(start);
+    const share =
+      (from.x * along.x + from.y * along.y) /
+      (along.x ** 2 + along.y ** 2 || 1);
+    return from.dist(along.mult(Math.max(0, Math.min(1, share))));
   }
 
   /**
@@ -249,6 +327,11 @@ export class InteractionHandler {
    * Handle navigation mode clicks (stops, pathways, and routes)
    */
   private handleNavigationClick(e: MapMouseEvent): void {
+    const transfer = this.transferAt(e.point);
+    if (transfer) {
+      this.callbacks.onTransferClick?.(transfer);
+      return;
+    }
     // Stops come first and then pathways, but a changed line drawn over both
     // is on top of them.
     const targets = clickTargetsAt(this.map, e.point);

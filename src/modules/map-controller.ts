@@ -17,8 +17,10 @@ import type { DiffController } from './diff-controller';
 import {
   InteractionHandler,
   InteractionCallbacks,
+  type TransferEdge,
 } from './interaction-handler';
 import type { StopMarker } from 'gtfs-zone-web-common/gtfs/stop-markers';
+import { drawnTransfers } from '../utils/drawn-transfers';
 import { stationMarker } from '../utils/stop-lines';
 import type { ClickTarget } from './map-click-chooser';
 import { StopMove } from './stop-move';
@@ -76,6 +78,8 @@ interface MapControllerCallbacks {
   onStopSelect?: (stop_id: string) => void;
   onPathwaySelect?: (pathway_id: string) => void;
   onZoneSelect?: (location_id: string) => void;
+  /** A transfer line of the focused stop; the stop stays focused. */
+  onTransferClick?: (edge: TransferEdge) => void;
   onModeChange?: (mode: MapMode) => void;
   onEmptyClick?: () => void;
   onStationExpandChange?: () => void;
@@ -128,6 +132,8 @@ export class MapController {
     rows: [],
   };
   private transferSeq = 0;
+  /** An edit or a history move may have changed `focusedTransfers`. */
+  private transfersStale = false;
   private pageStateManager: PageStateManager | null = null;
 
   // Callbacks
@@ -315,6 +321,10 @@ export class MapController {
    */
   private subscribeToEdits(feed: EditorFeed): void {
     feed.onEdit((e) => {
+      if (e.tables.includes('transfers')) {
+        this.transfersStale = true;
+        this.transferSeq++;
+      }
       if (e.kind !== 'change') {
         this.redrawMap().catch((err: unknown) =>
           console.error('[MapController] hard reset failed:', err)
@@ -367,7 +377,7 @@ export class MapController {
         );
     }
     if (touched.has('transfers') && this.focusedObject.type === 'stop') {
-      this.highlightStop(this.focusedObject.id, false);
+      this.refreshTransfers(this.focusedObject.id);
     }
     if (e.files.includes('locations.geojson')) {
       this.layerManager.updateZonesLayer();
@@ -440,6 +450,12 @@ export class MapController {
       onStopClick: this.handleStopClick.bind(this),
       onPathwayClick: this.handlePathwayClick.bind(this),
       onZoneClick: this.handleZoneClick.bind(this),
+      onTransferClick: (edge) => {
+        console.log(
+          `[MapController] transfer clicked: ${edge.from_stop_id} -> ${edge.to_stop_id}`
+        );
+        this.callbacks.onTransferClick?.(edge);
+      },
       onPathwayCreated: this.handlePathwayCreated.bind(this),
       onModeChange: this.handleModeChange.bind(this),
       onStopCreated: this.handleStopCreated.bind(this),
@@ -447,6 +463,7 @@ export class MapController {
         void this.handleEmptyClick();
       },
       onHover: (targets) => this.handleMapHover(targets),
+      onTransferHover: (edge) => this.hoverTransfer(edge),
       onDiffFeatureClick: (props) => {
         void this.diffLayers?.open(props);
       },
@@ -685,6 +702,9 @@ export class MapController {
     this.drawFocusedShape();
     if (obj.type === 'stop') {
       this.layerManager?.showTransferEdges(obj.id, this.transfersOf(obj.id));
+    }
+    if (obj.type === 'stop' && this.transfersStale) {
+      this.refreshTransfers(obj.id);
     }
     // Back on top of the feed layers just added.
     this.placeMarker?.redraw();
@@ -1045,27 +1065,11 @@ export class MapController {
       : [];
   }
 
-  /**
-   * The other endpoint of every transfer naming this stop.
-   *
-   * Types 4 and 5 link two trips rather than two places and are not drawn, so
-   * they are skipped here too, matching `LayerManager.showTransferEdges`.
-   */
+  /** The other end of every transfer drawn for this stop. */
   private transferCounterparts(stop_id: string): string[] {
-    const counterparts = new Set<string>();
-    for (const transfer of this.transfersOf(stop_id)) {
-      const from = transfer.from_stop_id ?? '';
-      const to = transfer.to_stop_id ?? '';
-      const type = Number(transfer.transfer_type ?? 0) || 0;
-      if (type === 4 || type === 5) {
-        continue;
-      }
-      const other = from === stop_id ? to : from;
-      if (other !== '' && other !== stop_id) {
-        counterparts.add(other);
-      }
-    }
-    return [...counterparts];
+    return drawnTransfers(stop_id, this.transfersOf(stop_id))
+      .map(({ other_stop_id }) => other_stop_id)
+      .filter((other) => other !== '' && other !== stop_id);
   }
 
   /**
@@ -1257,11 +1261,21 @@ export class MapController {
    */
   public highlightStop(stop_id: string, moveCamera = true): void {
     this.drawStop(stop_id, moveCamera);
-    if (this.focusedTransfers.stop_id === stop_id || !this.feed?.isOpen) {
+    this.refreshTransfers(stop_id);
+  }
+
+  /**
+   * Fetch the stop's transfers unless they are the ones held. They live in the
+   * worker: the stop is drawn with what is held, then again once they land if
+   * it is still the focused one.
+   */
+  private refreshTransfers(stop_id: string): void {
+    if (
+      (this.focusedTransfers.stop_id === stop_id && !this.transfersStale) ||
+      !this.feed?.isOpen
+    ) {
       return;
     }
-    // Transfers live in the worker: draw without them, then again once
-    // they land if the stop is still the focused one.
     const seq = ++this.transferSeq;
     const feed = this.feed;
     Promise.all([
@@ -1272,6 +1286,7 @@ export class MapController {
         if (seq !== this.transferSeq) {
           return;
         }
+        this.transfersStale = false;
         this.focusedTransfers = {
           stop_id,
           rows: [...from, ...to.filter((r) => r.from_stop_id !== stop_id)],

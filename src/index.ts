@@ -376,6 +376,9 @@ export class GTFSEditor {
         onEmptyClick: () => {
           this.pageStateManager.setPageState({ type: 'home' });
         },
+        onTransferClick: (connection) => {
+          void openModal({ type: 'transfers' }, { connection });
+        },
       });
       this.stationView.attachDiff(this.diffController);
       this.stationView.initialize();
