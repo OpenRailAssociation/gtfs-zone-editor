@@ -129,17 +129,6 @@ export class HolidayRegionPicker {
     });
   }
 
-  /** The dates with holidays from `first` to `last`, both included. */
-  between(first: EpochDay, last: EpochDay): EpochDay[] {
-    const out: EpochDay[] = [];
-    for (let day = first; day <= last; day++) {
-      if (this.on(day).length > 0) {
-        out.push(day);
-      }
-    }
-    return out;
-  }
-
   /** Whether holidays can be listed, or why not. */
   get status(): 'loading' | 'failed' | 'noRegion' | 'ready' {
     if (!this.calendar) {

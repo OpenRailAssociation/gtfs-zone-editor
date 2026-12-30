@@ -30,9 +30,6 @@ export const CONFIG = {
   // fading, and how long the fade takes.
   TRIP_HIGHLIGHT_MS: 1_200,
   TRIP_HIGHLIGHT_FADE_MS: 1_000,
-  // Service calendar: groups of services with the same dates its service list
-  // shows, and adds per "Show more".
-  CALENDAR_SERVICE_GROUPS: 20,
 
   // Enum menus: option count above which the searchable modal opens instead.
   ENUM_MODAL_THRESHOLD: 15,

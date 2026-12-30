@@ -1,8 +1,7 @@
 /**
  * Service calendar against the reference, day by day: a day is marked for
  * every service that gained or lost it, whether its dates or its trips
- * changed, and services without trips are told apart. Services count as
- * having the same days only when every date is the same.
+ * changed, and services without trips are told apart.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#service-calendar
  */
 
@@ -13,11 +12,7 @@ import {
   type ServiceDates,
 } from 'gtfs-zone-web-common/gtfs/service-rule';
 import type { ServiceCalendar } from '../src/utils/service-calendar';
-import {
-  dayChanges,
-  groupBySameDays,
-  serviceDays,
-} from '../src/utils/service-day-changes';
+import { dayChanges, serviceDays } from '../src/utils/service-day-changes';
 
 const day = (date: string) => epochDay(date);
 
@@ -117,22 +112,5 @@ describe('dayChanges', () => {
       { runs: [], stopped: [], withoutTrips: ['FARE'] },
       { runs: [], stopped: [], withoutTrips: ['FARE'] },
     ]);
-  });
-});
-
-describe('groupBySameDays', () => {
-  it('puts services together only when every date is the same', () => {
-    const week = { first: '20260105', last: '20260111', weekdays: [0, 1] };
-    const { services, trips } = calendar(
-      {
-        WEEK: service([], week),
-        DATES: service(['20260105', '20260106']),
-        MORE: service(['20260105', '20260106', '20260107']),
-      },
-      {}
-    );
-    expect(
-      groupBySameDays({ services, trips }, ['MORE', 'WEEK', 'DATES'])
-    ).toEqual([['MORE'], ['WEEK', 'DATES']]);
   });
 });

@@ -44,10 +44,11 @@ countries and their states offline.
 
 - A type is the exact set of services with trips running on a date. Services
   without trips (fare validity, reference trips) would split types for no
-  visible reason, so they are left out and listed apart.
+  visible reason, so they are left out; the list of services says which have
+  none.
 - A type is regular when, somewhere, it runs on at least half of the dates of
   its weekdays over 4 weeks or 5 dates; otherwise its dates are special days.
-  This only decides how a type is named and listed, never what is in it.
+  This only decides how a type is named and coloured, never what is in it.
 - Names are parts (weekdays, then a date range, else a service only that type
   runs or lacks, else the number of dates and the range), unique in a feed.
   The caller words them through `t()`.
@@ -85,7 +86,9 @@ countries and their states offline.
 - Good, because holidays work for any country, in the app's language when the
   package has the name.
 - Bad, because a feed with many irregular dates has many types (31 for Levis),
-  so the UI has to keep special days apart from the regular types.
+  so the UI has to keep special days apart from the regular types. The types
+  are not listed: a day's cell names its type, and selecting the day lists its
+  services and how a special day differs from the usual one.
 - Bad, because the holidays are only as right as the package: it lists
   Evacuation Day for all of Massachusetts, though one county observes it.
 - Bad, because version 4 of the package declares Node 26 while this repo runs

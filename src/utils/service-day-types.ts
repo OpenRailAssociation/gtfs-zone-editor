@@ -2,7 +2,7 @@
  * Service day types: the dates of a feed grouped by the exact set of services
  * running on them. Two dates share a type only when every service with trips
  * runs on both or on neither; nothing similar is merged. Services without
- * trips are left out of the sets and listed apart.
+ * trips are left out of the sets.
  *
  * String-free: names come back as parts (`DayTypeName`) for the caller to
  * word. Dates are epoch days and weekdays count from 0 for Monday, as in
@@ -113,10 +113,6 @@ export interface ServiceDayTypes {
   periods: ServicePeriod[];
   /** Dates nothing runs on, though `usual` runs a week before or after. */
   noService: { date: EpochDay; usual: DayType }[];
-  /** Defined services no trip uses, sorted. */
-  withoutTrips: string[];
-  /** Services with trips that run on no date or are defined nowhere, sorted. */
-  neverRun: string[];
 }
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -389,7 +385,6 @@ export function serviceDayTypes(calendar: ServiceCalendar): ServiceDayTypes {
   const regular: DayType[] = [];
   const special: DayType[] = [];
   const byDate = new Map<EpochDay, DayType>();
-  const running = new Set<string>();
   for (const { active, dates } of datesPerSet(
     ids.map((id) => services.get(id)!)
   )) {
@@ -408,7 +403,6 @@ export function serviceDayTypes(calendar: ServiceCalendar): ServiceDayTypes {
       name: specialName(dates),
       comparisons: [],
     };
-    type.services.forEach((id) => running.add(id));
     dates.forEach((day) => byDate.set(day, type));
     if (isRegular) {
       regular.push(type);
@@ -466,12 +460,6 @@ export function serviceDayTypes(calendar: ServiceCalendar): ServiceDayTypes {
     range,
     periods: periodsOf(regular, stretches),
     noService,
-    withoutTrips: [...services.keys()]
-      .filter((id) => !hasTrips(id))
-      .sort(byText),
-    neverRun: [...trips.keys()]
-      .filter((id) => hasTrips(id) && !running.has(id))
-      .sort(byText),
   };
 }
 

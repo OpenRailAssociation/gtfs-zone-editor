@@ -137,30 +137,40 @@ describe('loadCalendarModel', () => {
         kind: 'removed',
         formatting: false,
         renamedFrom: undefined,
+        runs: 0,
+        stopped: 1,
         hasRemovedPage: false,
       },
       GONE: {
         kind: 'removed',
         formatting: false,
         renamedFrom: undefined,
+        runs: 0,
+        stopped: 3,
         hasRemovedPage: true,
       },
       LIVE: {
         kind: 'changed',
         formatting: false,
         renamedFrom: undefined,
+        runs: 0,
+        stopped: 1,
         hasRemovedPage: false,
       },
       NEW: {
         kind: 'changed',
         formatting: false,
         renamedFrom: 'OLD',
+        runs: 0,
+        stopped: 1,
         hasRemovedPage: false,
       },
       PADDED: {
         kind: 'changed',
         formatting: true,
         renamedFrom: undefined,
+        runs: 0,
+        stopped: 0,
         hasRemovedPage: false,
       },
     });
@@ -196,30 +206,77 @@ describe('loadCalendarModel', () => {
 
   it('names routes in reading order, one missing from routes by its id', async () => {
     const { routes } = await model.loadCalendarModel(feed);
-    expect(routes.names.get('LIVE')).toEqual(['2', 'R10']);
-    expect(routes.types.get('LIVE')).toEqual(new Set(['3', '']));
+    expect(routes.get('LIVE')).toEqual(['2', 'R10']);
   });
 });
 
 describe('services and days that differ, drawn', () => {
   it('strikes a removed service, linked only when it has a page', async () => {
-    const { ServiceLists } =
+    const { listedServices, renderServiceRow } =
       await import('../src/modules/service-calendar-services');
-    const html = new ServiceLists(await model.loadCalendarModel(feed), {
-      highlighted: null,
-      dayOpen: false,
-    }).renderChanged();
-    const item = (id: string) =>
-      html.split('<li ').find((li) => li.includes(`data-cal-changed="${id}"`))!;
-    expect(item('GONE')).toMatch(/<a class="[^"]*line-through[^"]*"/);
-    expect(item('GONE')).toContain('data-cal="removed-service"');
-    expect(item('GONE')).toContain('data-diff-dot="removed"');
-    expect(item('GONE')).toContain('3 days');
-    expect(item('DATES')).toContain('<s ');
-    expect(item('DATES')).not.toContain('<a ');
-    expect(item('NEW')).toContain('data-cal="service"');
-    expect(item('NEW')).toContain('OLD');
-    expect(html).not.toContain('data-cal-changed="OLD"');
+    const at = await model.loadCalendarModel(feed);
+    expect(listedServices(at, null)).toEqual([
+      'LIVE',
+      'NEW',
+      'PADDED',
+      'DATES',
+      'GONE',
+    ]);
+    const row = (id: string) => renderServiceRow(at, id, null);
+    expect(row('GONE')).toMatch(/<a class="[^"]*line-through[^"]*"/);
+    expect(row('GONE')).toContain('data-cal="removed-service"');
+    expect(row('GONE')).toContain('data-diff-dot="removed"');
+    expect(row('GONE')).toContain('Removed, 3 days no longer run');
+    // The days it had, from the reference.
+    expect(row('GONE')).toContain('Jan 5, 2026');
+    expect(row('DATES')).not.toContain('<a ');
+    expect(row('NEW')).toContain('data-cal="service"');
+    expect(row('NEW')).toContain('Renamed from OLD');
+    expect(row('PADDED')).toContain('Formatting only');
+  });
+
+  it('lists what no longer runs on a day after what does', async () => {
+    const { listedServices, renderServiceRow } =
+      await import('../src/modules/service-calendar-services');
+    const at = await model.loadCalendarModel(feed);
+    const monday = epochDay('20260112');
+    expect(listedServices(at, monday)).toEqual([
+      'LIVE',
+      'NEW',
+      'PADDED',
+      'GONE',
+    ]);
+    expect(renderServiceRow(at, 'GONE', monday)).toContain(
+      'No longer runs on this day'
+    );
+    // Live, but not on this day any more: struck, and still its live page.
+    const tuesday = epochDay('20260106');
+    expect(listedServices(at, tuesday)).toEqual(['LIVE']);
+    expect(renderServiceRow(at, 'LIVE', tuesday)).toMatch(
+      /line-through[^>]*data-cal="service"/
+    );
+    expect(renderServiceRow(at, 'LIVE', monday)).not.toContain('line-through');
+  });
+
+  it('says why a service never runs, and lists one no file defines', async () => {
+    const { listedServices, renderServiceRow } =
+      await import('../src/modules/service-calendar-services');
+    const { services, trips } = calendar(
+      [['EMPTY', '20260126', '20260105']],
+      []
+    );
+    const at = await model.loadCalendarModel({
+      ...feed,
+      referenceOpen: false,
+      serviceCalendar: async () => ({
+        services,
+        trips: new Map([...trips, ['EMPTY', 0], ['UNDEFINED', 2]]),
+      }),
+    } as unknown as EditorFeed);
+    expect(listedServices(at, null)).toEqual(['EMPTY', 'UNDEFINED']);
+    expect(renderServiceRow(at, 'EMPTY', null)).toContain('No trips use it');
+    expect(renderServiceRow(at, 'EMPTY', null)).toContain('it has no dates');
+    expect(renderServiceRow(at, 'UNDEFINED', null)).toContain('not defined in');
   });
 
   it('marks the cell of a day a service no longer runs on', async () => {
@@ -230,7 +287,6 @@ describe('services and days that differ, drawn', () => {
       calendarCell(at, epochDay(date), {
         holidays: [],
         selected: false,
-        highlighted: null,
       });
     expect(cell('20260201').body).toContain('data-diff-dot="removed"');
     expect(cell('20260201').label).toContain('1 service no longer runs');

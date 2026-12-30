@@ -12,7 +12,6 @@ import {
   comparisonOn,
   dateWords,
   dayTypeName,
-  differenceSentence,
   differenceWords,
   distinctionWords,
   patternWords,
@@ -26,10 +25,8 @@ import type { CalendarModel } from './service-calendar-model';
 
 export interface CellState {
   holidays: readonly Holiday[];
-  /** The day is open. */
+  /** The list shows this day's services. */
   selected: boolean;
-  /** Part of what is highlighted; null with no highlight. */
-  highlighted: boolean | null;
 }
 
 /**
@@ -39,7 +36,7 @@ export interface CellState {
 export function calendarCell(
   model: CalendarModel,
   day: EpochDay,
-  { holidays: listed, selected, highlighted }: CellState
+  { holidays: listed, selected }: CellState
 ): DayCell {
   const { types, colors, diff, bounds } = model;
   const type = types.byDate.get(day);
@@ -109,7 +106,7 @@ export function calendarCell(
       spoken.push(
         t('cal.specialDay'),
         t('cal.comparedWith', { name: dayTypeName(comparison.usual.name) }) +
-          `: ${differenceSentence(comparison)}`,
+          `: ${differenceWords(comparison, 'long').join(' ')}`,
         count
       );
     } else {
@@ -150,11 +147,11 @@ export function calendarCell(
     body: lines.join(''),
     label: `${dateWords(day)}: ${spoken.join('. ')}`,
     selected,
-    highlight: highlighted,
   };
 }
 
-function changeMarks({
+/** What changed on a day, for its cell and in words. */
+export function changeMarks({
   runs,
   stopped,
   withoutTrips,
@@ -163,10 +160,7 @@ function changeMarks({
   const mark = (state: 'added' | 'removed', text: string, short: string) =>
     marks.push({
       text,
-      html: diffMark(
-        state,
-        bySize(escapeHtml(text), escapeHtml(short), 'medium')
-      ),
+      html: diffMark(state, bySize(escapeHtml(text), escapeHtml(short))),
     });
   if (runs.length > 0) {
     const count = runs.length;

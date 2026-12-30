@@ -11,7 +11,6 @@ import { epochDay } from 'gtfs-zone-web-common/gtfs/service-rule';
 import type { DayType, DayTypeName } from '../src/utils/service-day-types';
 import {
   dayTypeName,
-  differenceSentence,
   differenceWords,
   weekdaysWords,
 } from '../src/utils/calendar-words';
@@ -81,15 +80,11 @@ describe('special days', () => {
     expect(differenceWords(difference, 'short').join(' ')).toBe(
       '2 off, 16 added'
     );
-    expect(differenceSentence(difference)).toBe(
-      '2 services do not run, 16 others run instead'
-    );
   });
 
   it('names the services when only some are added', () => {
     const difference = { usual, off: [], added: ids(1) };
     expect(differenceWords(difference, 'long')).toEqual(['1 service added']);
-    expect(differenceSentence(difference)).toBe('1 more service runs');
   });
 
   it('says nothing without a usual day to compare with', () => {

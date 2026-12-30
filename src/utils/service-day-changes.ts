@@ -1,6 +1,6 @@
 /**
- * Which services run on other days than in the diff reference, per date, and
- * the services that have the same dates. Pure and string-free.
+ * Which services run on other days than in the diff reference, per date.
+ * Pure and string-free.
  * docs/architecture.md#service-calendar
  */
 
@@ -79,23 +79,4 @@ export function dayChanges(
     }
   }
   return new Map([...out].sort(([a], [b]) => a - b));
-}
-
-/** `ids` in groups with exactly the same dates, in the order they first come. */
-export function groupBySameDays(
-  { services }: ServiceCalendar,
-  ids: readonly string[]
-): string[][] {
-  const groups = new Map<string, string[]>();
-  for (const id of ids) {
-    const service = services.get(id);
-    const key = service ? serviceDays(service).join() : '';
-    const group = groups.get(key);
-    if (group) {
-      group.push(id);
-    } else {
-      groups.set(key, [id]);
-    }
-  }
-  return [...groups.values()];
 }

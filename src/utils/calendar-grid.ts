@@ -96,8 +96,6 @@ export interface DayCell {
   selected?: boolean;
   /** Of a day that is a switch: on or off. Left out, `selected` is said. */
   pressed?: boolean;
-  /** Part of what is highlighted, or dimmed next to it; null for neither. */
-  highlight?: boolean | null;
 }
 
 export interface MonthOptions {
@@ -111,8 +109,6 @@ export interface MonthOptions {
   /** The one day Tab lands on; the arrow keys reach the others. */
   tabStop: EpochDay | null;
   cell(day: EpochDay): DayCell;
-  /** Full-width HTML under the week holding `day`. */
-  under?: { day: EpochDay; html: string } | null;
 }
 
 const CELL_CLASS =
@@ -127,12 +123,13 @@ export const YEAR_CLASS =
   'grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-5';
 
 /**
- * Whether `width` pixels hold two months side by side. A calendar with less
- * room shows one month at a time, so what is under it stays near.
+ * Whether `width` pixels hold two months side by side, next to `beside` rem
+ * of something else. A calendar with less room shows one month at a time, so
+ * what is under it stays near.
  */
-export function yearFits(width: number): boolean {
+export function yearFits(width: number, beside = 0): boolean {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return width >= (2 * MONTH_REM + GAP_REM) * rem;
+  return width >= (2 * MONTH_REM + GAP_REM + beside) * rem;
 }
 
 /** Run `onResize` with the width of `root` now, and when it changes. */
@@ -154,18 +151,13 @@ export function watchWidth(
 
 function renderCell(day: EpochDay, options: MonthOptions): string {
   const { today, tabStop, cell } = options;
-  const { tone, color, body, label, selected, pressed, highlight } = cell(day);
+  const { tone, color, body, label, selected, pressed } = cell(day);
   const isToday = day === today;
   const classes = [
     CELL_CLASS,
     SIZE_CLASS,
     TONE_CLASS[tone],
-    highlight === false ? 'opacity-30' : '',
-    selected
-      ? 'z-1 ring-3 ring-primary'
-      : highlight
-        ? 'ring-2 ring-base-content'
-        : '',
+    selected ? 'z-1 ring-3 ring-primary' : '',
   ].filter(Boolean);
   const number = Number(gtfsDateOfDay(day).slice(6));
   return `<button type="button" data-day="${day}" data-focus="day-${day}" tabindex="${day === tabStop ? 0 : -1}" class="${classes.join(' ')}"${
@@ -192,14 +184,6 @@ export function renderMonth(month: EpochDay, options: MonthOptions): string {
     for (let day = start; day < start + 7; day++) {
       weeks +=
         day < month || day > last ? '<span></span>' : renderCell(day, options);
-    }
-    const { under } = options;
-    if (
-      under &&
-      under.day >= Math.max(start, month) &&
-      under.day <= Math.min(start + 6, last)
-    ) {
-      weeks += `<div class="col-span-7">${under.html}</div>`;
     }
   }
   return `<div class="@container/month" role="group" aria-label="${escapeHtml(monthWords(month))}">

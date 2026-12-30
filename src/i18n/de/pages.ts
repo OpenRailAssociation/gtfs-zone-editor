@@ -16,7 +16,6 @@ export const pages: Translation<typeof en> = {
   'page.services': 'Services',
   'page.newService': '+ Neuer Service',
   'page.servicesActiveToday': '{count} heute in Betrieb',
-  'page.filterServices': 'Nach `service_id` filtern',
   'page.noServiceMatch': 'Keine `service_id` enthält „{filter}“.',
   'page.noFeedOpen': 'Kein Feed geöffnet.',
   'page.rowNotFound': '{id} ist nicht in `{file}`.',

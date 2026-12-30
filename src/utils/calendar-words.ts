@@ -228,17 +228,3 @@ export function differenceWords(
   }
   return parts.map((part, i) => (i < parts.length - 1 ? `${part},` : part));
 }
-
-/** The same as a clause: "2 services do not run, 16 others run instead". */
-export function differenceSentence({ off, added }: Difference): string {
-  return [
-    off.length > 0 ? t('cal.doNotRun', { count: off.length }) : '',
-    added.length > 0
-      ? t(off.length > 0 ? 'cal.runInstead' : 'cal.runInAddition', {
-          count: added.length,
-        })
-      : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
-}
