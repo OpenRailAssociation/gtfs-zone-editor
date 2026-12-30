@@ -160,7 +160,8 @@ export const calendar: Translation<typeof en> = {
   'cal.holiday.noZone':
     "L'agence n'a pas de fuseau horaire : le pays n'a pas pu être déterminé. Choisissez-le pour voir ses jours fériés.",
   'cal.holiday.country': 'Pays',
-  'cal.holiday.chooseCountry': 'Choisir un pays',
+  'cal.holiday.automatic': 'Automatique ({country})',
+  'cal.holiday.automaticNone': 'Automatique (aucun pays trouvé)',
   'cal.holiday.state': 'État ou province',
   'cal.holiday.wholeCountry': 'Tout le pays',
   'cal.holiday.allStates':
@@ -171,7 +172,6 @@ export const calendar: Translation<typeof en> = {
   'cal.holiday.countryFirst': "Choisissez d'abord un pays",
   'cal.holiday.noStates':
     'Aucun jour férié propre à un État ou une province connu pour ce pays',
-  'cal.holiday.followZone': 'Utiliser le fuseau horaire',
   'cal.holiday.for': '{name} (pour {date})',
   'cal.holiday.isHoliday': 'Jour férié : {name}.',
   'cal.diff.nowRun_one': '{count} service circule désormais',

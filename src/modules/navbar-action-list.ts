@@ -21,9 +21,9 @@ function renderDiffIcon(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3.5v11M6.5 9h11M6.5 20h11" /></svg>`;
 }
 
-/** Globe outline icon for Localization, styled like `renderNavIcon`. */
-function renderGlobeIcon(): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3 7.5 7.03 7.5 12s2.015 9 4.5 9ZM3.6 9h16.8M3.6 15h16.8" /></svg>`;
+/** Sliders outline icon for Localization, styled like `renderNavIcon`. */
+function renderSlidersIcon(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" /></svg>`;
 }
 
 /**
@@ -162,11 +162,16 @@ export const NAVBAR_ACTIONS: NavbarAction[] = [
     value: 'light',
   },
   {
+    kind: 'locale',
+    id: 'locale-toggle',
+    shortLabel: t('nav.short.language'),
+  },
+  {
     kind: 'icon',
     id: 'localization-btn',
     label: t('nav.localization'),
     shortLabel: t('nav.short.localization'),
-    icon: renderGlobeIcon(),
+    icon: renderSlidersIcon(),
   },
   {
     kind: 'icon',

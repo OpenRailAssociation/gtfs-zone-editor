@@ -1,8 +1,8 @@
 /**
- * The Localization modal, on the MBTA demo feed with the clock at 2026-10-07:
- * units and language reload the page with the feed, its edits and the modal
- * still there, and the holiday region is saved with the feed and redraws the
- * calendar behind the modal.
+ * The language menu and the Localization modal, on the MBTA demo feed with the
+ * clock at 2026-10-07: language and units reload the page with the feed and its
+ * edits still there, or ask first when the session has no storage, and the
+ * holiday region is saved with the feed and redraws the calendar behind.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#localization
  */
 
@@ -26,6 +26,11 @@ const close = (page: Page) =>
   modal(page).getByRole('button', { name: 'Close', exact: true }).last();
 const country = (page: Page) =>
   modal(page).getByLabel('Country', { exact: true });
+
+async function pickLanguage(page: Page, name: string): Promise<void> {
+  await page.locator('#locale-toggle').click();
+  await page.getByRole('button', { name, exact: true }).click();
+}
 
 async function openLocalization(page: Page): Promise<void> {
   await page.locator('#localization-btn').click();
@@ -62,16 +67,59 @@ test.describe('localization', () => {
     await expect(page.locator('#panel-content')).toContainText(/\d mi \(/);
   });
 
-  test('the language changes the whole app', async ({ page }) => {
-    await openLocalization(page);
+  test('the language changes the whole app, with the edits kept', async ({
+    page,
+  }) => {
+    await go(page, WEEKDAY);
+    await cell(page, '2026-10-17').click();
     await Promise.all([
       page.waitForEvent('load'),
-      modal(page).getByLabel('Language').selectOption('fr'),
+      pickLanguage(page, 'Français'),
     ]);
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-    await expect(modal(page).getByLabel('Langue')).toHaveValue('fr', {
-      timeout: 60_000,
+    await expect(page.locator('#locale-toggle')).toContainText('FR');
+    await expect(page.locator('#undo-btn')).toBeEnabled({ timeout: 60_000 });
+    await expect(cell(page, '2026-10-17')).toBeVisible();
+  });
+
+  test('changing the language on the home page keeps the feed open', async ({
+    page,
+  }) => {
+    await Promise.all([
+      page.waitForEvent('load'),
+      pickLanguage(page, 'Deutsch'),
+    ]);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+    await expect(page.locator('#export-btn')).toBeEnabled({ timeout: 60_000 });
+    await expect(modal(page)).toHaveCount(0);
+  });
+
+  test('without storage the language menu asks before losing edits', async ({
+    page,
+  }) => {
+    await go(page, WEEKDAY);
+    await cell(page, '2026-10-17').click();
+    await expect(page.locator('#undo-btn')).toBeEnabled();
+    await page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).gtfsEditor.feed.feedPersistence = 'session';
     });
+    await pickLanguage(page, 'Deutsch');
+    await expect(modal(page)).toContainText('Reload and lose your edits?');
+    await modal(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(modal(page)).toHaveCount(0);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('#undo-btn')).toBeEnabled();
+    expect(await page.evaluate(() => localStorage.getItem('locale'))).not.toBe(
+      'de'
+    );
+
+    await pickLanguage(page, 'Deutsch');
+    await Promise.all([
+      page.waitForEvent('load'),
+      modal(page).getByRole('button', { name: 'Reload' }).click(),
+    ]);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   });
 
   test('the holiday region is saved and redraws the calendar behind', async ({
@@ -81,6 +129,9 @@ test.describe('localization', () => {
     await expect(cell(page, '2026-10-12')).toContainText('Columbus Day');
     await openLocalization(page);
     await expect(modal(page)).toContainText('America/New_York');
+    await expect(country(page).locator('option:checked')).toHaveText(
+      'Automatic (United States)'
+    );
     await country(page).focus();
     await country(page).selectOption('CA');
     await expect(country(page)).toBeFocused();
@@ -91,12 +142,14 @@ test.describe('localization', () => {
     await page.reload();
     await expect(country(page)).toHaveValue('CA', { timeout: 60_000 });
     await expect(modal(page).getByLabel('State or province')).toHaveValue('QC');
-    await modal(page)
-      .getByRole('button', { name: 'Use the time zone' })
-      .click();
-    await expect(country(page)).toHaveValue('US');
+    await country(page).focus();
+    await country(page).selectOption('Automatic (United States)');
+    await expect(country(page)).toHaveValue('');
     await expect(country(page)).toBeFocused();
     await expect(cell(page, '2026-10-12')).toContainText('Columbus Day');
+
+    await page.reload();
+    await expect(country(page)).toHaveValue('', { timeout: 60_000 });
   });
 
   test('43 localization', async ({ page }) => {

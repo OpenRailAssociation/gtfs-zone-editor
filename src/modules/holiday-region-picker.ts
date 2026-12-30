@@ -244,20 +244,27 @@ export class HolidayRegionPicker {
       : states.length === 0
         ? t('cal.holiday.noStates')
         : '';
-    const followZone = this.feed.holidayRegion
-      ? `<button type="button" class="btn btn-sm btn-outline" data-holiday-follow data-focus="holiday-follow">${escapeHtml(t('cal.holiday.followZone'))}</button>`
-      : '';
+    const chosen = this.feed.holidayRegion?.country ?? null;
+    const automatic =
+      match.status === 'found'
+        ? t('cal.holiday.automatic', {
+            country: this.regionName(calendar, {
+              country: match.country,
+              state: null,
+            }),
+          })
+        : t('cal.holiday.automaticNone');
     return `
       <div class="space-y-2" data-holiday-picker>
         <p class="text-sm${region ? ' opacity-70' : ''}">${escapeHtml(this.explanation(calendar))}${region?.state === null && states.length > 0 ? ` ${escapeHtml(t('cal.holiday.allStates'))}` : ''}</p>
         <div class="flex flex-wrap items-end gap-2">
           <fieldset class="fieldset min-w-0 flex-1 basis-44"><label class="label" for="${this.id}-country">${escapeHtml(t('cal.holiday.country'))}</label>
             <select id="${this.id}-country" class="select select-bordered w-full" data-holiday-country data-focus="holiday-country">
-              ${region ? '' : `<option value="" selected disabled>${escapeHtml(t('cal.holiday.chooseCountry'))}</option>`}
-              ${shared.length > 0 ? `${options(shared, region?.country ?? null)}<option disabled>${'\u2500'.repeat(8)}</option>` : ''}
+              <option value=""${chosen === null ? ' selected' : ''}>${escapeHtml(automatic)}</option>
+              ${shared.length > 0 ? `${options(shared, chosen)}<option disabled>${'\u2500'.repeat(8)}</option>` : ''}
               ${options(
                 countries.filter((c) => !shared.includes(c)),
-                region?.country ?? null
+                chosen
               )}
             </select>
           </fieldset>
@@ -268,7 +275,6 @@ export class HolidayRegionPicker {
             </select>
           </fieldset>
         </div>
-        ${followZone}
       </div>`;
   }
 
@@ -277,7 +283,9 @@ export class HolidayRegionPicker {
     root.addEventListener('change', (event) => {
       const select = event.target as HTMLSelectElement;
       if (select.matches('[data-holiday-country]')) {
-        void this.choose({ country: select.value, state: null });
+        void this.choose(
+          select.value === '' ? null : { country: select.value, state: null }
+        );
       } else if (select.matches('[data-holiday-state]')) {
         const country = this.region()?.country;
         if (country) {
@@ -287,9 +295,7 @@ export class HolidayRegionPicker {
     });
     root.addEventListener('click', (event) => {
       const target = event.target as Element;
-      if (target.closest('[data-holiday-follow]')) {
-        void this.choose(null);
-      } else if (target.closest('[data-holiday-retry]')) {
+      if (target.closest('[data-holiday-retry]')) {
         void this.load();
       }
     });
