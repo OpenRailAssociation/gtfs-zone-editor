@@ -1,22 +1,15 @@
 /**
- * The Service Calendar modal: `ServiceCalendarView` as Month and Year. It
- * fills web-common's plain modal rather than its calendar modal, whose tabs
- * share one header and whose grid has no day selection.
+ * The Service Calendar modal: `ServiceCalendarView` in web-common's plain
+ * modal rather than its calendar modal, whose grid has no day selection.
  */
 
 import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
-import type { EpochDay } from 'gtfs-zone-web-common/gtfs/service-rule';
 import type { EditorFeed } from '../feed/editor-feed';
 import { t } from '../i18n/messages';
 import { renderModalLoading } from '../utils/modal-loading';
-import {
-  READING_MODAL_BOX,
-  RESIZING_MODAL_BOX,
-  setModalWidth,
-} from '../utils/modal-box';
-import { openModal } from './navigation-actions';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
 import { onPageDiffChanged } from './page-diff';
 import { ServiceCalendarView } from './service-calendar-view';
 
@@ -26,28 +19,10 @@ export interface CalendarModalDeps {
   onRemovedServiceClick: (service_id: string) => void;
 }
 
-interface CalendarStart {
-  tab: 'month' | 'year';
-  month: EpochDay;
-}
-
-/** Where the next modal opens; the URL only says that it is open. */
-let nextStart: CalendarStart | null = null;
-
-/** Open the modal on a tab and month instead of on today's month. */
-export function openCalendar(tab: 'month' | 'year', month: EpochDay): void {
-  nextStart = { tab, month };
-  void openModal({ type: 'calendar' });
-}
-
-const BOX_CLASS = `${READING_MODAL_BOX} ${RESIZING_MODAL_BOX}`;
-
 export async function showCalendarModal(
   deps: CalendarModalDeps
 ): Promise<void> {
   const t0 = performance.now();
-  const start = nextStart;
-  nextStart = null;
   let unsubscribe = (): void => {};
   try {
     await showModal({
@@ -56,37 +31,27 @@ export async function showCalendarModal(
       actions: [{ label: t('common.close'), onClick: () => {} }],
       enterAction: 0,
       escapeAction: 0,
-      boxClassName: BOX_CLASS,
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       bodyScroll: false,
       onMount: (close) => {
         const root = document.querySelector<HTMLElement>(
           '[data-calendar-root]'
         );
-        const box = root?.closest<HTMLElement>('.modal-box');
-        if (!root || !box) {
+        if (!root) {
           throw new Error('[CalendarModal] no modal to fill');
         }
         const leave = (go: (id: string) => void) => (id: string) => {
           close();
           go(id);
         };
-        // A wider box shows more months of the year at once.
-        const fit = (tab: 'month' | 'year') =>
-          setModalWidth(box, tab === 'year' ? 'full' : 'reading');
         const view = new ServiceCalendarView(
           {
             feed: deps.feed,
             onServiceClick: leave(deps.onServiceClick),
             onRemovedServiceClick: leave(deps.onRemovedServiceClick),
-            onTab: (tab) => {
-              fit(tab);
-              view.setTab(tab);
-            },
           },
-          start?.tab ?? 'month',
-          start?.month
+          'window'
         );
-        fit(start?.tab ?? 'month');
 
         const load = async (): Promise<boolean> => {
           try {

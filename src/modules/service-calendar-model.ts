@@ -25,10 +25,13 @@ import { diffEntries, guardDiffRead, pageDiffOn } from './page-diff';
 import { calendarDateKeyService, getServiceColor } from './service-timeline';
 
 /** A service whose calendar or dates differ from the reference. */
-interface ServiceChange {
+export interface ServiceChange {
   kind: DiffKind;
   formatting: boolean;
   renamedFrom?: string;
+  /** How many days it gained and lost. */
+  runs: number;
+  stopped: number;
   /** Removed, with a `calendar.txt` row its removed page can show. */
   hasRemovedPage: boolean;
 }
@@ -36,7 +39,6 @@ interface ServiceChange {
 export interface CalendarModel {
   live: ServiceCalendar;
   types: ServiceDayTypes;
-  byId: Map<string, DayType>;
   colors: Map<string, string>;
   /** Colours stand for weekdays: there are more regular types than colours. */
   colorsShared: boolean;
@@ -44,20 +46,17 @@ export interface CalendarModel {
   bounds: FeedBounds;
   /** Every date worth a month: the types' and those that changed. */
   span: DateRange | null;
+  /** Route names per service, in reading order. */
   routes: ServiceRoutes;
   /** Null while diff mode is off. */
   diff: {
     days: Map<EpochDay, DayChange>;
     services: Map<string, ServiceChange>;
+    reference: ServiceCalendar;
   } | null;
 }
 
-interface ServiceRoutes {
-  /** Route names per service, in reading order. */
-  names: Map<string, string[]>;
-  /** `route_type` values per service. */
-  types: Map<string, Set<string>>;
-}
+type ServiceRoutes = Map<string, string[]>;
 
 /** The service palette, reordered so that neighbouring types stay apart. */
 const TYPE_COLORS = [0, 1, 3, 6, 8, 7, 5, 4, 2].map(getServiceColor);
@@ -135,7 +134,6 @@ async function readRoutes(
     const t0 = performance.now();
     read = feed.countBy2('trips', 'route_id', 'service_id').then((counts) => {
       const names = new Map<string, string[]>();
-      const types = new Map<string, Set<string>>();
       const routes = new Map(
         feed.table('routes').map((route) => [route.route_id, route])
       );
@@ -144,17 +142,13 @@ async function readRoutes(
         const name = route ? getRouteDisplay(route).primary : route_id;
         for (const id of Object.keys(perService)) {
           names.set(id, [...(names.get(id) ?? []), name]);
-          types.set(
-            id,
-            (types.get(id) ?? new Set()).add(route?.route_type ?? '')
-          );
         }
       }
       console.log(
         `[ServiceCalendarModel] routes in ${Math.round(performance.now() - t0)}ms`
       );
       names.forEach((list) => list.sort(collator.compare));
-      return { names, types };
+      return names;
     });
     routesPerCalendar.set(live, read);
     read.catch(() => routesPerCalendar.delete(live));
@@ -194,7 +188,13 @@ async function serviceChanges(
       );
     }
   }
+  const gained = new Map<string, number>();
+  const lost = new Map<string, number>();
+  const countUp = (map: Map<string, number>, ids: string[]) =>
+    ids.forEach((id) => map.set(id, (map.get(id) ?? 0) + 1));
   for (const change of days.values()) {
+    countUp(gained, change.runs);
+    countUp(lost, change.stopped);
     for (const ids of Object.values(change) as string[][]) {
       ids.forEach((id) => real.add(id));
     }
@@ -215,6 +215,8 @@ async function serviceChanges(
           : 'changed',
       formatting: !real.has(id),
       renamedFrom: renamed.get(id),
+      runs: gained.get(id) ?? 0,
+      stopped: lost.get(id) ?? 0,
       hasRemovedPage: calendar?.get(id)?.kind === 'removed',
     });
   }
@@ -253,7 +255,6 @@ export async function loadCalendarModel(
   return {
     live,
     types,
-    byId: new Map(types.types.map((type) => [type.id, type])),
     colors,
     colorsShared: shared,
     bounds: feedBounds(feed),
@@ -265,6 +266,6 @@ export async function loadCalendarModel(
             last: ends.reduce((a, b) => Math.max(a, b)),
           },
     routes,
-    diff: days && services ? { days, services } : null,
+    diff: days && services && reference ? { days, services, reference } : null,
   };
 }

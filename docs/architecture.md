@@ -546,10 +546,16 @@ the feed, is no edit and is never exported. Null follows
 lists the holidays of its states too, each saying whose it is.
 `tests/holidays.test.ts` holds what is listed.
 
-`ServiceCalendarView` (`src/modules/service-calendar-view.ts`) draws it, as
-Month and Year in the Service Calendar modal and as one month on the feed page,
-with its day cells in `service-calendar-cell.ts` and its lists of services in
-`service-calendar-services.ts`.
+`ServiceCalendarView` (`src/modules/service-calendar-view.ts`) draws it in the
+Service Calendar window and on the feed page, with its day cells in
+`service-calendar-cell.ts`. Where two months fit beside the list of services
+(`yearFits`) it is a year next to that list; with less room it is one month
+over it. The list (`service-calendar-services.ts`) has every service of the
+feed, those without trips and those that never run too, and says so of them. A
+selected day narrows it to the services whose dates include that day. In diff
+mode the services only the reference has, or that no longer run on that day,
+follow struck. Redraws replace the parts around the list and leave its rows to
+`mountLazyList`.
 `loadCalendarModel` gathers what it draws: the day types, each service's routes
 and, in diff mode, `dayChanges` (`src/utils/service-day-changes.ts`), the
 services that gained or lost each date against the reference. A changed day is

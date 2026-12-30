@@ -59,7 +59,6 @@ import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import { renderNavIcon } from 'gtfs-zone-web-common/ui/nav-icons';
 import { promptNewEntity } from './entity-form-modal';
 import { showNewServiceModal } from './new-service-modal';
-import { openCalendar } from './calendar-modal';
 import { ServiceCalendarView } from './service-calendar-view';
 import { installRenameAction } from '../utils/rename-action';
 import { showOptionPickerModal } from 'gtfs-zone-web-common/ui/option-picker';
@@ -676,8 +675,8 @@ export class PageContentRenderer {
   }
 
   /**
-   * The calendar of the feed's services. It keeps its month, open day and
-   * filter through an edit's re-render; `mountHomeCalendar` wires it.
+   * The calendar of the feed's services. It keeps its month, day and
+   * search through an edit's re-render; `mountHomeCalendar` wires it.
    */
   private async loadHomeCalendar(): Promise<ServiceCalendarView> {
     this.homeCalendar ??= new ServiceCalendarView(
@@ -691,7 +690,6 @@ export class PageContentRenderer {
             table: 'calendar',
             key: service_id,
           }),
-        onTab: openCalendar,
       },
       'page'
     );

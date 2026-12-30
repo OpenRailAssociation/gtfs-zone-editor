@@ -56,7 +56,6 @@ describe('renderMonth', () => {
       today: day,
       tabStop: day,
       cell: (d) => ({ tone: 'none', body: '', label: isoDate(d) }),
-      under: { day, html: '<p>detail</p>' },
     });
   const labels = (html: string) =>
     [...html.matchAll(/aria-label="(\d{4}-\d\d-\d\d)"/g)].map((m) => m[1]);
@@ -93,12 +92,11 @@ describe('renderMonth', () => {
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
   });
 
-  it('has one tab stop, and puts the detail after its week', () => {
+  it('has one tab stop', () => {
     const html = render();
     expect(html.match(/tabindex="0"/g)).toHaveLength(1);
     expect(html).toContain(
       `data-day="${day}" data-focus="day-${day}" tabindex="0"`
     );
-    expect(html.indexOf('detail')).toBeGreaterThan(html.indexOf('2026-12-31'));
   });
 });

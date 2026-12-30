@@ -137,8 +137,6 @@ describe('serviceDayTypes', () => {
     };
     const result = typesOf(fares);
     expect(result.types).toHaveLength(3);
-    expect(result.withoutTrips).toEqual(['FARES']);
-    expect(result.neverRun).toEqual(['GONE']);
     expect(servicesOnDay(calendarOf(fares), day('20261225'))).toEqual([
       'FARES',
       'SU',
@@ -186,7 +184,7 @@ describe('serviceDayTypes', () => {
   });
 
   it('runs an all-zero week on its added dates alone', () => {
-    const { types, neverRun } = typesOf({
+    const { types } = typesOf({
       calendar: [
         ['NYE', '0000000', '20261130', '20270221'],
         ['REF', '0000000', '20261130', '20270221'],
@@ -198,7 +196,6 @@ describe('serviceDayTypes', () => {
     expect(types[0].comparisons).toEqual([
       { usual: null, dates: [day('20261231')], off: [], added: [] },
     ]);
-    expect(neverRun).toEqual(['REF']);
   });
 
   it('tells seasons apart by range and lists them as periods', () => {
@@ -311,7 +308,6 @@ describe('serviceDayTypes', () => {
     });
     expect(result.types).toEqual([]);
     expect(result.range).toBeNull();
-    expect(result.neverRun).toEqual(['A', 'B', 'C']);
   });
 
   it('lets the first exception of a date win', () => {

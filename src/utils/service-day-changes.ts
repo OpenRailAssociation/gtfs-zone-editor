@@ -103,22 +103,3 @@ export function servicesWithSameDays(
     })
     .map(([other]) => other);
 }
-
-/** `ids` in groups with exactly the same dates, in the order they first come. */
-export function groupBySameDays(
-  { services }: ServiceCalendar,
-  ids: readonly string[]
-): string[][] {
-  const groups = new Map<string, string[]>();
-  for (const id of ids) {
-    const service = services.get(id);
-    const key = service ? serviceDays(service).join() : '';
-    const group = groups.get(key);
-    if (group) {
-      group.push(id);
-    } else {
-      groups.set(key, [id]);
-    }
-  }
-  return [...groups.values()];
-}
