@@ -40,3 +40,31 @@ test('a new service asks for its ID and opens its page', async ({
     row.sunday,
   ]).toEqual(Array(7).fill('0'));
 });
+
+test('a delete confirm whose service is undone says so and can be closed', async ({
+  page,
+}, testInfo) => {
+  await openFeed(page, testInfo, fixturePath(FEEDS.mbtaDemo));
+  await page.locator('[data-entity-create="service"]').click();
+  await expect(page.locator('[data-entity-form]')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-service-days]')).toBeVisible();
+
+  await page.locator('.delete-service-btn').click();
+  const modal = page.locator('.modal-open');
+  await expect(modal).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(
+    () =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      !(window as any).gtfsEditor.feed.byKey('calendar', 'service_1')
+  );
+  await modal.locator('[data-modal-primary]').click();
+
+  await expect(
+    page.locator('.notification-item', { hasText: 'calendar has no row' })
+  ).toBeVisible();
+  await expect(modal.locator('button:disabled')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(modal).toHaveCount(0);
+});
