@@ -10,7 +10,6 @@ import {
   type NavbarAction,
 } from 'gtfs-zone-web-common/ui/navbar-actions';
 import { t } from '../i18n/messages';
-import { getUnits } from '../utils/units';
 
 /** Stacked-disks outline icon for Storage, styled like `renderNavIcon`. */
 function renderStorageIcon(): string {
@@ -22,7 +21,10 @@ function renderDiffIcon(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3.5v11M6.5 9h11M6.5 20h11" /></svg>`;
 }
 
-const isMetric = getUnits() === 'metric';
+/** Globe outline icon for Localization, styled like `renderNavIcon`. */
+function renderGlobeIcon(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3 7.5 7.03 7.5 12s2.015 9 4.5 9ZM3.6 9h16.8M3.6 15h16.8" /></svg>`;
+}
 
 /**
  * This app's navbar action row and dock artwork.
@@ -161,16 +163,10 @@ export const NAVBAR_ACTIONS: NavbarAction[] = [
   },
   {
     kind: 'icon',
-    id: 'units-toggle',
-    // Shows the current units; clicking switches to the other ones.
-    label: t(isMetric ? 'nav.unitsMetric' : 'nav.unitsImperial'),
-    shortLabel: t('nav.short.units'),
-    icon: `<span class="text-xs font-semibold">${t(isMetric ? 'nav.unitsMetricShort' : 'nav.unitsImperialShort')}</span>`,
-  },
-  {
-    kind: 'locale',
-    id: 'locale-toggle',
-    shortLabel: t('nav.short.language'),
+    id: 'localization-btn',
+    label: t('nav.localization'),
+    shortLabel: t('nav.short.localization'),
+    icon: renderGlobeIcon(),
   },
   {
     kind: 'icon',

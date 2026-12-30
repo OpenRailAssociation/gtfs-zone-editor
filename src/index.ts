@@ -90,10 +90,10 @@ import {
   showCheckModal,
 } from './modules/check-modal';
 import { openStorage, showStorageModal } from './modules/storage-modal';
+import { showLocalizationModal } from './modules/localization-modal';
 import { deepRunCount } from './modules/check-deep';
 import { ShapesManager } from './modules/shapes-manager';
 import { DOCK_ICONS, NAVBAR_ACTIONS } from './modules/navbar-action-list';
-import { getUnits, setUnits } from './utils/units';
 import {
   renderDockIcons,
   renderNavbarActions,
@@ -529,11 +529,11 @@ export class GTFSEditor {
       document
         .getElementById('storage-btn')
         ?.addEventListener('click', () => openStorage());
-      // Switch units and reload, like the locale menu.
-      document.getElementById('units-toggle')?.addEventListener('click', () => {
-        setUnits(getUnits() === 'metric' ? 'imperial' : 'metric');
-        window.location.reload();
-      });
+      document
+        .getElementById('localization-btn')
+        ?.addEventListener('click', () => {
+          void openModal({ type: 'localization' });
+        });
       initCheckBadge();
       initCheckLinks();
       // An entity page's issue markers come from the last pass, which lands
@@ -988,6 +988,8 @@ export class GTFSEditor {
     router.register('storage', (modal) =>
       showStorageModal({ feed: this.feed }, modal.table)
     );
+
+    router.register('localization', () => showLocalizationModal(this.feed));
 
     this.pageStateManager.addNavigationHandler((event) => {
       router.sync(event.to);
