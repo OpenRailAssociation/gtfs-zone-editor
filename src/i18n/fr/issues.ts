@@ -329,7 +329,7 @@ export const issues: Translation<typeof en> = {
     'Ces tracés ont les mêmes points et le même `shape_dist_traveled` dans le même ordre. Fusionner fait pointer leurs trajets vers le premier tracé de chaque groupe et supprime les autres : chaque trajet dessine la même ligne.',
   'issues.duplicateServices': 'Services qui circulent aux mêmes dates',
   'issues.duplicateServicesNote':
-    'Ces services ont la même ligne calendar (jours et période, ou aucune) et les mêmes lignes `calendar_dates`. Fusionner fait pointer leurs trajets et timeframes vers le premier service de chaque groupe et supprime les autres : chaque trajet circule aux mêmes dates.',
+    "Ces services circulent aux mêmes jours, même si leurs lignes `calendar` et `calendar_dates` l'expriment autrement. La fusion rattache leurs courses et plages horaires au premier service de chaque groupe et supprime les autres ; chaque course circule donc aux mêmes dates.",
   'issues.duplicateStops': 'Arrêts de même nom très proches',
   'issues.duplicateStopsNote':
     "Ces arrêts ont les mêmes `stop_name`, `location_type`, `parent_station`, `platform_code`, `stop_code` et `level_id` et sont à moins de {distance} l'un de l'autre. Fusionner fait pointer leurs `stop_times`, transfers et arrêts enfants vers le premier arrêt de chaque groupe et supprime les autres. Vérifiez chaque groupe : des arrêts de sens opposés peuvent porter le même nom.",

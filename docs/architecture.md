@@ -575,16 +575,12 @@ last one left, and are kept when the user leaves the page meanwhile.
 the page, which asks the worker for all it needs at once: a read that waits for
 the one before also waits for whatever the worker or the map does in between.
 
-Under the calendar, `calendar_dates` is one folded list of added and removed
-dates, open while one of them differs from the reference. A field there sets
-any date through `setDayOps` too, for dates the calendar is far from. The list
-says which rows only repeat the weekly pattern, and deletes or reverts single
-rows.
-
-Excluding holidays takes the picked dates off in one patch through the same
-function. It lists every holiday the service runs on between start and end, and ticks
-those `suggestsExclusion` names: the ones the whole region keeps, each once
-([ADR 0003](adr/0003-service-day-types-and-holidays.md#holidays)).
+The calendar is also where the `calendar` row is edited: the weekday names over
+the days are switches of the weekly pattern, and Starts and Ends take the next
+day selected. A service without the row gets one with its first weekday. The
+form above has only the fields the calendar does not show. In diff mode the
+old pattern, the old start and end and each `calendar_dates` row that differs
+can be reverted there, also when the rows differ and the days do not.
 `e2e/service-page.spec.ts` covers the page.
 
 ## Check issues

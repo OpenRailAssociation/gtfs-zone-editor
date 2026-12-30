@@ -10,8 +10,8 @@ date: 2026-12-28
 One row per service does not answer "what runs on this date", and it does not
 scale: MBTA has 128 services, and up to 42 run on one day. The service
 calendar is redesigned around day types, groups of dates that run alike. When
-do two dates run alike? And where do the holidays shown next to them, and
-excluded from a service in one step, come from for any country?
+do two dates run alike? And where do the holidays shown next to them come from
+for any country?
 
 ## Decision Drivers
 
@@ -71,13 +71,10 @@ countries and their states offline.
   has, so we pass our own adapter over `Intl`.
 - The chosen region is in the feed state in this browser, not in the GTFS,
   which has no field for it, and not in the patch log, since it is no edit.
-- Excluding holidays from a service replaces the button for US federal
-  holidays, whose hand-written list is gone. It shows the dates first and any
-  can be ticked or not. Ticked at first are the holidays of the whole region,
-  each once: on its substitute only when the service does not run on the day
-  itself. Only days the service runs are listed, and only those get a row: the
-  old button also wrote rows for days outside the weekly pattern, which changed
-  nothing.
+- Holidays are shown on the calendars and nothing more. Excluding them from a
+  service in one step was built and taken out again (2026-12-30): with the
+  names on the days, selecting the days is easy, and which holidays a service
+  skips is the operator's choice.
 - Licence: the package's code is ISC and its data CC BY-SA 4.0. Nothing of it
   is copied into this repo, so `LICENSES/` and `REUSE.toml` do not change. The
   About page credits it, with its licence and its list of sources.

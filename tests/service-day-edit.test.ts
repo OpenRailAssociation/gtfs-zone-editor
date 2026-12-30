@@ -1,5 +1,5 @@
 /**
- * Selecting a day on the service page, and excluding holidays: the service
+ * Selecting a day on the service page: the service
  * then runs on that day or does not, no other day changes, the calendar row
  * is never written, and the date is left with the one calendar_dates row it
  * needs, never one that repeats the weekly pattern or two that contradict
@@ -18,15 +18,9 @@ import { readServiceCalendar } from '../src/feed/service-calendar';
 import { batch } from '../src/feed/patch-build';
 import { applyPatch } from '../src/feed/patch-apply';
 import { gtfsDateOfDay } from '../src/utils/gtfs-date';
-import { loadHolidays } from '../src/utils/holidays';
 import { isRedundantException } from '../src/utils/redundant-exceptions';
 import { serviceDays } from '../src/utils/service-day-changes';
-import {
-  serviceHolidays,
-  suggestsExclusion,
-  serviceRunsOn,
-  setDayOps,
-} from '../src/utils/service-day-edit';
+import { serviceRunsOn, setDayOps } from '../src/utils/service-day-edit';
 import { importZip, zipCsvs } from './feed-io';
 
 const CALENDAR_HEADER =
@@ -242,110 +236,7 @@ describe('selecting a day', () => {
   });
 });
 
-describe('excluding holidays', () => {
-  const service = (weekdays: number[], first: string, last: string) => ({
-    first: epochDay(first),
-    last: epochDay(last),
-    weekdays: [0, 1, 2, 3, 4, 5, 6].map((w) => weekdays.includes(w)),
-    added: new Set<number>(),
-    removed: new Set<number>(),
-  });
-  /** The dates of `own` that are ticked for exclusion, in the US. */
-  const suggested = async (own: ReturnType<typeof service>) => {
-    const holidays = (await loadHolidays()).between(
-      { country: 'US', state: null },
-      own.first,
-      own.last,
-      { locale: 'en' }
-    );
-    const { running } = serviceHolidays(own, [
-      ...new Set(holidays.map(({ date }) => date)),
-    ]);
-    return running
-      .filter((day) =>
-        suggestsExclusion(
-          own,
-          holidays.filter(({ date }) => date === day)
-        )
-      )
-      .map(gtfsDateOfDay);
-  };
-
-  it('suggests the observed US federal holidays to a weekday service', async () => {
-    expect(
-      await suggested(service([0, 1, 2, 3, 4], '20260101', '20271231'))
-    ).toEqual([
-      '20260101',
-      '20260119',
-      '20260216',
-      '20260525',
-      '20260619',
-      // Independence Day 2026 is a Saturday.
-      '20260703',
-      '20260907',
-      '20261012',
-      '20261111',
-      '20261126',
-      '20261225',
-      '20270101',
-      '20270118',
-      '20270215',
-      '20270531',
-      // Juneteenth 2027 is a Saturday, Independence Day a Sunday.
-      '20270618',
-      '20270705',
-      '20270906',
-      '20271011',
-      '20271111',
-      '20271125',
-      // Christmas 2027 is a Saturday, and so is New Year's Day 2028.
-      '20271224',
-      '20271231',
-    ]);
-  });
-
-  it('suggests only the holiday itself to a service that runs on both', async () => {
-    const daily = service([0, 1, 2, 3, 4, 5, 6], '20271201', '20271230');
-    expect(await suggested(daily)).toEqual(['20271225']);
-    // Also once the holiday is excluded.
-    daily.removed.add(epochDay('20271225'));
-    expect(await suggested(daily)).toEqual([]);
-  });
-
-  it('does not suggest a holiday only some states keep', () => {
-    const own = service([0], '20260101', '20261231');
-    const some = { states: ['PA'], substituteFor: null };
-    expect(suggestsExclusion(own, [some])).toBe(false);
-    expect(suggestsExclusion(own, [some, { ...some, states: null }])).toBe(
-      true
-    );
-  });
-
-  it('looks at the dates from start to end, and tells what is done', () => {
-    const own = service([0], '20260105', '20260126');
-    own.added.add(epochDay('20260106'));
-    own.added.add(epochDay('20260202'));
-    own.removed.add(epochDay('20260112'));
-    const days = (dates: string[]) => dates.map((date) => epochDay(date));
-    expect(
-      serviceHolidays(
-        own,
-        days([
-          '20260101',
-          '20260106',
-          '20260112',
-          '20260114',
-          '20260119',
-          '20260202',
-        ])
-      )
-    ).toEqual({
-      running: days(['20260106', '20260119']),
-      excluded: days(['20260112']),
-      idle: days(['20260114']),
-    });
-  });
-
+describe('several days', () => {
   it('writes no row for an added date it takes off, and undoes its own', async () => {
     const { read } = await open(WEEKDAYS, ['S,20260110,1,']);
     const { service: own, rows } = read();

@@ -13,7 +13,7 @@ import { deleteOp, insertOp, updateOp } from '../feed/patch-build';
 import type { SingleGTFSPatch } from '../types/patch';
 import { t } from '../i18n/messages';
 import { CONFIG } from '../config';
-import { sameShape, sameStop, serviceSignature } from './duplicate-sets';
+import { sameShape, sameStop, serviceDaysKey } from './duplicate-sets';
 import { generateCompositeKeyFromRecord } from './gtfs-primary-keys';
 import { fieldIsPartOfKey } from './rename-entity';
 import { unusedTarget, usageRefs } from './unused-rows';
@@ -67,12 +67,13 @@ function sameRows(table: string, a: OwnRows, b: OwnRows): boolean {
   if (table === 'stops') {
     return sameStop(a[0].row, b[0].row, CONFIG.DUPLICATE_STOP_RADIUS_M);
   }
-  const signature = (rows: OwnRows) =>
-    serviceSignature(
+  const days = (rows: OwnRows) =>
+    serviceDaysKey(
       rows.find((r) => r.table === 'calendar')?.row,
       rows.filter((r) => r.table === 'calendar_dates').map((r) => r.row)
     );
-  return signature(a) === signature(b);
+  const kept = days(a);
+  return kept !== null && kept === days(b);
 }
 
 export async function mergeDuplicates(

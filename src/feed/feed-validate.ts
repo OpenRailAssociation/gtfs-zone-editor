@@ -98,7 +98,7 @@ import {
   duplicateSets,
   hashNumbers,
   nearStopSets,
-  serviceSignature,
+  serviceDaysKey,
   splitEqual,
 } from '../utils/duplicate-sets';
 import {
@@ -3480,10 +3480,8 @@ function* duplicateShapes(c: Sweep): Pass {
 }
 
 /**
- * duplicate_service: services with the same calendar row (days and range, or
- * none) and the same calendar_dates rows (`serviceSignature`), so they run on
- * the same dates. `cleanup.removes` counts the merged services' calendar_dates
- * rows.
+ * duplicate_service: services that run on the same days (`serviceDaysKey`).
+ * `cleanup.removes` counts the merged services' calendar_dates rows.
  */
 function* duplicateServices(c: Sweep): Pass {
   const calendars = new Map<string, Row>();
@@ -3500,20 +3498,23 @@ function* duplicateServices(c: Sweep): Pass {
       dates.set(sid, [row]);
     }
   });
-  const bySignature = new Map<string, string[]>();
+  const byDays = new Map<string, string[]>();
   for (const sid of new Set([...calendars.keys(), ...dates.keys()])) {
     if (sid === '') {
       continue;
     }
-    const key = serviceSignature(calendars.get(sid), dates.get(sid) ?? []);
-    const ids = bySignature.get(key);
+    const key = serviceDaysKey(calendars.get(sid), dates.get(sid) ?? []);
+    if (key === null) {
+      continue;
+    }
+    const ids = byDays.get(key);
     if (ids) {
       ids.push(sid);
     } else {
-      bySignature.set(key, [sid]);
+      byDays.set(key, [sid]);
     }
   }
-  for (const set of duplicateSets(bySignature.values())) {
+  for (const set of duplicateSets(byDays.values())) {
     const removes = set.members.reduce(
       (sum, id) => sum + (dates.get(id)?.length ?? 0),
       0

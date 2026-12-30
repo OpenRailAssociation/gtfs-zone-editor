@@ -81,29 +81,6 @@ export function dayChanges(
   return new Map([...out].sort(([a], [b]) => a - b));
 }
 
-/** The other services with exactly the dates of `id`; none if it has none. */
-export function servicesWithSameDays(
-  { services }: ServiceCalendar,
-  id: string
-): string[] {
-  const own = services.get(id);
-  const days = own ? serviceDays(own) : [];
-  if (days.length === 0) {
-    return [];
-  }
-  return [...services]
-    .filter(([other, service]) => {
-      if (other === id) {
-        return false;
-      }
-      const theirs = serviceDays(service);
-      return (
-        theirs.length === days.length && theirs.every((d, i) => d === days[i])
-      );
-    })
-    .map(([other]) => other);
-}
-
 /** `ids` in groups with exactly the same dates, in the order they first come. */
 export function groupBySameDays(
   { services }: ServiceCalendar,

@@ -1,26 +1,27 @@
 /**
  * The days one service runs, on its page: a year of months, or one month where
- * the page is narrow, where a day is a switch that adds the service or takes it away
- * (`setDayOps`), and under it the holidays it can be taken off in one step, its
- * added and removed dates and a field to set any date. In diff mode the days
- * it gained or lost are marked.
+ * the page is narrow. A day is a switch that adds the service or takes it away
+ * (`setDayOps`), a weekday over the days one for the weekly pattern, and the
+ * start and end date are set by picking a day. In diff mode the days it gained
+ * or lost are marked, and what changed in the feed can be reverted.
  *
- * `load` reads the feed; the `render` methods draw, `mountDays` and
- * `mountExceptions` wire what was drawn. An edit redraws the whole page, so
- * the month and what is folded open live here and survive it.
+ * `load` reads the feed, `render` draws and `mount` wires what was drawn. An
+ * edit redraws the whole page, so the month lives here and survives it.
  * docs/architecture.md#editing-a-services-days
  */
 
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { renderTriangleIcon } from 'gtfs-zone-web-common/ui/modal-utils';
+import { weekdayName } from 'gtfs-zone-web-common/i18n/fmt';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
-import { SELECTED_ROW_CLASS } from 'gtfs-zone-web-common/ui/selectable-row';
 import {
   epochDay,
   type EpochDay,
   type ServiceDates,
 } from 'gtfs-zone-web-common/gtfs/service-rule';
 import type { EditorFeed, FeedRow } from '../feed/editor-feed';
+import { insertOp, updateOp } from '../feed/patch-build';
+import type { SingleGTFSPatch } from '../types/patch';
 import { t, tHtml } from '../i18n/messages';
 import {
   bySize,
@@ -42,7 +43,6 @@ import {
   type DayCell,
 } from '../utils/calendar-grid';
 import {
-  rememberOpen,
   renderChangeSteps,
   renderMonthNav,
   renderYears,
@@ -53,28 +53,46 @@ import {
   monthWords,
   NAME_CLASS,
   ownDaysWords,
-  rangeWords,
+  weekdaysWords,
 } from '../utils/calendar-words';
-import { diffDot } from '../utils/diff-field';
-import { gtfsDateOfDay } from '../utils/gtfs-date';
-import type { ServiceCalendar } from '../utils/service-calendar';
+import { defaultServiceRange } from '../utils/default-values';
 import {
-  serviceDays,
-  servicesWithSameDays,
-} from '../utils/service-day-changes';
+  diffDot,
+  diffOldValueHtml,
+  diffRowRevertButton,
+} from '../utils/diff-field';
+import type { DiffEntry } from '../feed/feed-diff';
+import {
+  formatGtfsDateWithWeekday,
+  gtfsDateOfDay,
+  parseGtfsDate,
+} from '../utils/gtfs-date';
+import {
+  WEEKDAY_COLUMNS,
+  type ServiceCalendar,
+} from '../utils/service-calendar';
+import { serviceDays } from '../utils/service-day-changes';
 import {
   hasPattern,
   patternRunsOn,
-  serviceHolidays,
-  suggestsExclusion,
   serviceRunsOn,
   setDayOps,
 } from '../utils/service-day-edit';
 import type { DateRange, DayType } from '../utils/service-day-types';
 import { HolidayRegionPicker } from './holiday-region-picker';
-import { guardDiffRead, pageDiffOn } from './page-diff';
-import { pageStateHref } from './page-state-manager';
-import { collator, ownTypeOf } from './service-calendar-model';
+import { fieldIssueMarker } from './feed-issues';
+import {
+  diffEntries,
+  fieldDiff,
+  guardDiffRead,
+  loadDiff,
+  pageDiffOn,
+} from './page-diff';
+import { ownTypeOf } from './service-calendar-model';
+import { calendarDateKeyService } from './service-timeline';
+
+type Bound = 'start_date' | 'end_date';
+type Weekday = (typeof WEEKDAY_COLUMNS)[number];
 
 interface DaysModel {
   live: ServiceCalendar;
@@ -83,6 +101,8 @@ interface DaysModel {
   days: readonly EpochDay[];
   /** Days that differ from the reference, ascending; null out of diff mode. */
   changes: Map<EpochDay, 'added' | 'removed'> | null;
+  /** The service's `calendar_dates` rows that differ, by date. */
+  datesDiff: [key: string, entry: DiffEntry][];
   /** The service's dates, start, end and changed days; null without any. */
   span: DateRange | null;
 }
@@ -95,6 +115,7 @@ const NAMED_DATES = 12;
 function daysModel(
   live: ServiceCalendar,
   reference: ServiceCalendar | null,
+  datesDiff: [key: string, entry: DiffEntry][],
   id: string
 ): DaysModel {
   const service = live.services.get(id);
@@ -128,11 +149,16 @@ function daysModel(
     service,
     days,
     changes,
+    datesDiff,
     span:
       ends.length === 0
         ? null
         : { first: Math.min(...ends), last: Math.max(...ends) },
   };
+}
+
+function parseDay(date: string | undefined): EpochDay | null {
+  return date && parseGtfsDate(date) ? epochDay(date) : null;
 }
 
 /** Today's month, or outside the service's dates the nearest it runs in. */
@@ -156,7 +182,6 @@ export class ServiceDaysView {
   private id = '';
   private generation = -1;
   private daysRoot: HTMLElement | null = null;
-  private exceptionsRoot: HTMLElement | null = null;
   private readonly holidays: HolidayRegionPicker;
 
   private month: EpochDay = monthStart(todayDay());
@@ -164,48 +189,50 @@ export class ServiceDaysView {
   private all = false;
   /** The day last selected or moved to, which Tab lands on again. */
   private cursor: EpochDay | null = null;
-  /** Holidays the user ticked or unticked, against what is suggested. */
-  private readonly toggled = new Set<EpochDay>();
-  /** `<details>` the user opened, by their `data-open` key. */
-  private readonly open = new Set<string>();
+  /** The date the next selected day sets. */
+  private picking: Bound | null = null;
   /** Edits in the order of the clicks: each reads what the last one wrote. */
   private edits: Promise<void> = Promise.resolve();
 
-  /** `onHolidays` runs when the holidays may differ, to redraw their names. */
-  constructor(
-    private readonly feed: EditorFeed,
-    onHolidays: (service_id: string) => void
-  ) {
-    this.holidays = new HolidayRegionPicker(feed, () => {
-      this.redrawDays();
-      onHolidays(this.id);
-    });
+  constructor(private readonly feed: EditorFeed) {
+    this.holidays = new HolidayRegionPicker(feed, () => this.redrawDays());
   }
 
   /** Read the service's dates and, in diff mode, the reference's. */
   async load(service_id: string): Promise<void> {
     const { feed } = this;
     const at = ++this.loads;
-    const [live, reference] = await Promise.all([
+    const [live, reference, dates] = await Promise.all([
       feed.serviceCalendar(),
       pageDiffOn() && feed.referenceOpen
         ? guardDiffRead(feed.serviceCalendar('reference'))
         : null,
+      diffEntries('calendar_dates'),
+      loadDiff('calendar', [service_id]),
     ]);
     // A slower, older read must not replace a newer one.
     if (at < this.loaded) {
       return;
     }
     this.loaded = at;
-    this.model = daysModel(live, reference, service_id);
+    this.model = daysModel(
+      live,
+      reference,
+      [...(dates ?? [])]
+        .filter(
+          ([key]) =>
+            key !== service_id && calendarDateKeyService(key) === service_id
+        )
+        .sort(([a], [b]) => (a < b ? -1 : 1)),
+      service_id
+    );
     if (this.id !== service_id || this.generation !== feed.feedGeneration) {
       this.id = service_id;
       this.generation = feed.feedGeneration;
       const { days, span } = this.model;
       this.month = openingMonth(days, span, todayDay());
       this.cursor = null;
-      this.toggled.clear();
-      this.open.clear();
+      this.picking = null;
     }
   }
 
@@ -218,12 +245,12 @@ export class ServiceDaysView {
 
   // ===== The days =====
 
-  renderDays(): string {
+  render(): string {
     return `<div class="space-y-3" data-service-days>${this.daysHtml()}</div>`;
   }
 
-  /** Wire the `renderDays` under `container`, and load the holidays. */
-  mountDays(container: HTMLElement): void {
+  /** Wire the `render` under `container`, and load the holidays. */
+  mount(container: HTMLElement): void {
     const root = container.querySelector<HTMLElement>('[data-service-days]');
     if (!root) {
       return;
@@ -242,7 +269,6 @@ export class ServiceDaysView {
         this.goToYear(Number(target.value));
       }
     });
-    rememberOpen(root, this.open);
     watchWidth(root, () => this.fit());
     void this.holidays.load();
   }
@@ -289,6 +315,8 @@ export class ServiceDaysView {
     return `
       <h2 class="text-lg font-semibold">${escapeHtml(t(changes ? 'diff.serviceDates.title' : 'svc.days'))}</h2>
       ${changes ? this.renderChanges(changes) : ''}
+      ${this.renderOldPattern()}
+      ${this.renderChangedDates()}
       ${say(
         `${this.runsSentence(type)}${
           outside > 0
@@ -297,17 +325,10 @@ export class ServiceDaysView {
         }`,
         'data-service-runs'
       )}
-      ${say(
-        escapeHtml(
-          hasPattern(service)
-            ? `${t('svc.selectDay')} ${t('svc.patternStays')}`
-            : t('svc.selectDay')
-        ),
-        '',
-        'text-xs opacity-70'
-      )}
+      ${say(escapeHtml(t('svc.selectDay')), '', 'text-xs opacity-70')}
       <div class="card bg-base-100 shadow-lg"><div class="card-body block space-y-4 p-4 max-sm:px-1 max-sm:py-2">
         ${this.renderControls()}
+        ${this.renderBounds()}
         <div data-cal-months>${this.all ? this.renderMonths() : this.renderGrid(this.month)}</div>
         ${this.renderLegend()}
       </div></div>`;
@@ -349,7 +370,11 @@ export class ServiceDaysView {
     const lost = days.length - gained;
     const text =
       days.length === 0
-        ? t('svc.sameAsReference')
+        ? t(
+            this.need().datesDiff.length > 0
+              ? 'svc.sameDaysOtherRows'
+              : 'svc.sameAsReference'
+          )
         : [
             gained > 0 ? t('diff.serviceDates.runs', { count: gained }) : '',
             lost > 0 ? t('diff.serviceDates.stopped', { count: lost }) : '',
@@ -364,6 +389,107 @@ export class ServiceDaysView {
     return `<div class="flex flex-wrap items-center gap-2 rounded border border-warning/60 bg-warning/10 px-3 py-2 text-sm" data-service-day-changes>
       <span class="flex-1 basis-48">${escapeHtml(text)}</span>
       ${renderChangeSteps(days, first, from)}
+    </div>`;
+  }
+
+  /** Every added or removed date that differs, each with its revert. */
+  private renderChangedDates(): string {
+    const { datesDiff } = this.need();
+    if (datesDiff.length === 0) {
+      return '';
+    }
+    const actions = {
+      added: 'remove',
+      changed: 'revert',
+      removed: 'restore',
+    } as const;
+    const items = datesDiff.map(([key, { kind, formatting }]) => {
+      const date = key.slice(this.id.length + 1).replace(/#\d+$/, '');
+      return `<li class="flex items-center gap-1">${diffDot(kind, formatting)}<span${kind === 'removed' ? ' class="line-through opacity-60"' : ''}>${escapeHtml(formatGtfsDateWithWeekday(date))}</span>${diffRowRevertButton('calendar_dates', key, actions[kind])}</li>`;
+    });
+    return `<div class="space-y-1 px-1 text-xs" data-service-changed-dates>
+      <p>${escapeHtml(t('svc.changedDates'))}</p>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1">${items.join('')}</ul>
+    </div>`;
+  }
+
+  private calendarRow(): FeedRow | null {
+    return this.feed.byKey('calendar', this.id);
+  }
+
+  /** The reference's weekdays, struck, when they are others than now. */
+  private renderOldPattern(): string {
+    const calendar = this.calendarRow();
+    const diffs = WEEKDAY_COLUMNS.map((day) =>
+      fieldDiff('calendar', this.id, day)
+    );
+    if (!calendar || !diffs.some((diff) => diff && !diff.formatting)) {
+      return '';
+    }
+    const old = WEEKDAY_COLUMNS.flatMap((day, i) =>
+      Number(diffs[i] ? diffs[i].old : calendar[day]) === 1 ? [i] : []
+    );
+    return diffOldValueHtml(
+      old.length === 0 ? t('svc.noWeekdays') : weekdaysWords(old, 'short'),
+      {
+        prefix: t('svc.weekdaysWere'),
+        revert: {
+          table: 'calendar',
+          key: this.id,
+          field: WEEKDAY_COLUMNS.filter((_, i) => diffs[i]),
+          title: t('svc.revertWeekdays'),
+        },
+      }
+    );
+  }
+
+  /**
+   * The start and end date, each a button after which a day is picked. A
+   * service of `calendar_dates` alone has neither.
+   */
+  private renderBounds(): string {
+    const calendar = this.calendarRow();
+    if (!calendar) {
+      return `<p class="text-xs opacity-70">${tHtml('svc.noCalendarRow')}</p>`;
+    }
+    const bound = (field: Bound, label: string) => {
+      const value = String(calendar[field] ?? '');
+      const diff = fieldDiff('calendar', this.id, field);
+      const { marker, fieldClass } = fieldIssueMarker(
+        'calendar',
+        this.id,
+        field
+      );
+      const on = this.picking === field;
+      const old =
+        diff && diff.old !== null
+          ? diffOldValueHtml(
+              diff.formatting ? diff.old : formatGtfsDateWithWeekday(diff.old),
+              {
+                now: diff.formatting ? value : undefined,
+                revert: { table: 'calendar', key: this.id, field },
+              }
+            )
+          : '';
+      return `<div><div class="flex items-center gap-1">
+        <button type="button" class="btn btn-sm ${on ? 'btn-primary' : `btn-outline ${fieldClass}`}" data-cal="pick" data-value="${field}" data-focus="pick-${field}" aria-pressed="${on}"><span class="font-normal">${escapeHtml(label)}</span> ${escapeHtml(value === '' ? t('svc.notSet') : formatGtfsDateWithWeekday(value))}</button>${marker}${diff ? diffDot(diff.state, diff.formatting) : ''}
+      </div>${old}</div>`;
+    };
+    const markers = WEEKDAY_COLUMNS.map(
+      (day) => fieldIssueMarker('calendar', this.id, day).marker
+    ).join('');
+    return `<div class="space-y-2">
+      <div class="flex flex-wrap items-start gap-2">
+        ${bound('start_date', t('svc.cell.starts'))}
+        ${bound('end_date', t('svc.cell.ends'))}
+        ${markers === '' ? '' : `<span class="flex items-center gap-1 text-sm">${escapeHtml(t('svc.weekdays'))}${markers}</span>`}
+      </div>
+      ${
+        this.picking
+          ? `<p class="flex flex-wrap items-center gap-2 text-sm" role="status">${escapeHtml(t(this.picking === 'start_date' ? 'svc.pickStart' : 'svc.pickEnd'))}
+        <button type="button" class="btn btn-xs" data-cal="cancel" data-focus="cancel">${escapeHtml(t('common.cancel'))}</button></p>`
+          : ''
+      }
     </div>`;
   }
 
@@ -420,8 +546,20 @@ export class ServiceDaysView {
     return renderMonth(month, {
       today,
       tabStop,
+      weekday: (weekday, name) => this.weekday(month, weekday, name),
       cell: (day) => this.cell(day),
     });
+  }
+
+  /** A weekday over its days: a switch of the weekly pattern. */
+  private weekday(month: EpochDay, weekday: number, name: string): string {
+    const day = WEEKDAY_COLUMNS[(weekday + 6) % 7];
+    const on = Number(this.calendarRow()?.[day]) === 1;
+    const diff = fieldDiff('calendar', this.id, day);
+    const title = t(on ? 'svc.weekdayOff' : 'svc.weekdayOn', {
+      day: weekdayName(weekday, 'long'),
+    });
+    return `<button type="button" class="btn btn-xs min-w-0 gap-0.5 px-0 ${on ? 'btn-primary' : 'btn-outline border-base-content/25'}" data-cal="weekday" data-value="${day}" data-focus="weekday-${month}-${day}" aria-pressed="${on}" aria-label="${escapeHtml(weekdayName(weekday, 'long'))}" title="${escapeHtml(title)}">${diff ? diffDot(diff.state, diff.formatting) : ''}${escapeHtml(name)}</button>`;
   }
 
   private cell(day: EpochDay): DayCell {
@@ -449,7 +587,7 @@ export class ServiceDaysView {
       );
     } else if (runs) {
       tone = 'runs';
-      say(t('svc.cell.runs'), '', t('svc.cell.runs'));
+      spoken.push(t('svc.cell.runs'));
     } else if (inPattern) {
       tone = 'removed';
       say(
@@ -469,12 +607,14 @@ export class ServiceDaysView {
       }
     }
     if (pattern) {
-      for (const [at, word] of [
-        [service!.first, t('svc.cell.starts')],
-        [service!.last, t('svc.cell.ends')],
+      for (const [at, field, word] of [
+        [service!.first, 'start_date', t('svc.cell.starts')],
+        [service!.last, 'end_date', t('svc.cell.ends')],
       ] as const) {
         if (day === at) {
-          lines.push(`<span class="block">${escapeHtml(word)}</span>`);
+          lines.push(
+            `<span class="block w-fit font-semibold underline decoration-dotted" data-bound="${field}">${escapeHtml(word)}</span>`
+          );
           spoken.push(word);
         }
       }
@@ -531,34 +671,21 @@ export class ServiceDaysView {
     ]);
   }
 
-  /** The services that run on exactly the same dates, each a link. */
-  renderSameDays(): string {
-    const { live, days } = this.need();
-    if (days.length === 0) {
-      return '';
-    }
-    const ids = servicesWithSameDays(live, this.id).sort(collator.compare);
-    if (ids.length === 0) {
-      return '';
-    }
-    const items = ids.map((id) => {
-      const href = pageStateHref({ type: 'service', service_id: id });
-      const trips = t('count.trips', { count: live.trips.get(id) ?? 0 });
-      return `<li><a class="link link-hover font-semibold underline break-words" href="${escapeHtml(href)}">${escapeHtml(id)}</a>, ${escapeHtml(trips)}</li>`;
-    });
-    return `<details data-open="same"${this.open.has('same') ? ' open' : ''} data-service-same-days>
-      <summary class="w-fit cursor-pointer text-sm font-medium" data-focus="same">${escapeHtml(t('svc.sameDays', { count: ids.length }))}</summary>
-      <ul class="mt-2 space-y-1 pl-4 text-sm">${items.join('')}</ul>
-    </details>`;
-  }
-
   // ===== Events on the days =====
 
   private onDaysClick(event: MouseEvent, id: string): void {
     const target = event.target as Element;
     const cell = target.closest<HTMLElement>('[data-day]');
     if (cell) {
-      this.toggleDay(id, Number(cell.dataset.day));
+      const day = Number(cell.dataset.day);
+      const bound = target.closest<HTMLElement>('[data-bound]')?.dataset.bound;
+      if (this.picking) {
+        this.setBound(id, this.picking, day);
+      } else if (bound) {
+        this.pick(bound as Bound);
+      } else {
+        this.toggleDay(id, day);
+      }
       return;
     }
     const button = target.closest<HTMLButtonElement>('button[data-cal]');
@@ -567,6 +694,17 @@ export class ServiceDaysView {
     }
     const value = Number(button.dataset.value);
     switch (button.dataset.cal) {
+      case 'weekday':
+        this.toggleWeekday(id, button.dataset.value as Weekday);
+        return;
+      case 'pick': {
+        const bound = button.dataset.value as Bound;
+        this.pick(this.picking === bound ? null : bound);
+        return;
+      }
+      case 'cancel':
+        this.pick(null);
+        return;
       case 'step':
         this.goTo(monthStart(this.month, value));
         return;
@@ -589,6 +727,12 @@ export class ServiceDaysView {
   }
 
   private onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && this.picking) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.pick(null);
+      return;
+    }
     const { day } = (event.target as HTMLElement).dataset;
     if (day === undefined || event.altKey || event.ctrlKey || event.metaKey) {
       return;
@@ -620,48 +764,114 @@ export class ServiceDaysView {
     this.goTo(epochDay(`${year}${gtfsDateOfDay(this.month).slice(4, 6)}01`));
   }
 
-  private toggleDay(id: string, day: EpochDay): void {
-    this.cursor = day;
-    this.setDay(id, day, (service) => !serviceRunsOn(service, day));
+  /** Let the next selected day be the start or end, from the one it has. */
+  private pick(bound: Bound | null): void {
+    const was = this.picking;
+    this.picking = bound;
+    const at = bound && parseDay(this.calendarRow()?.[bound]);
+    if (at) {
+      this.goTo(at);
+    } else {
+      this.redrawDays();
+    }
+    this.daysRoot
+      ?.querySelector<HTMLElement>(`[data-focus="pick-${bound ?? was}"]`)
+      ?.focus({ preventScroll: true });
+    if (at) {
+      this.daysRoot
+        ?.querySelector(`[data-day="${at}"]`)
+        ?.scrollIntoView({ block: 'nearest' });
+    }
   }
 
-  /** Make service `id` run on `day` or not, as `wanted` says of it then. */
-  private setDay(
-    id: string,
-    day: EpochDay,
-    wanted: (service: ServiceDates | undefined) => boolean
-  ): void {
-    this.write(id, async (service, rows) => {
-      const runs = wanted(service);
-      const date = dateWords(day);
-      const ops = setDayOps(id, service, rows, day, runs);
-      if (id === this.id) {
-        this.cursor = day;
-        this.showMonthOf(day);
+  private setBound(id: string, field: Bound, day: EpochDay): void {
+    const start = field === 'start_date';
+    this.write(id, async () => {
+      const calendar = this.feed.byKey('calendar', id);
+      if (!calendar) {
+        throw new Error('no calendar row to set a date of');
       }
-      if (ops.length === 0) {
-        notify.info(
-          t(runs ? 'svc.dates.runsAlready' : 'svc.dates.idleAlready', { date })
+      const other = parseDay(calendar[start ? 'end_date' : 'start_date']);
+      if (other !== null && (start ? day > other : day < other)) {
+        notify.error(
+          t(start ? 'svc.startAfterEnd' : 'svc.endBeforeStart', {
+            date: dateWords(other),
+          })
         );
         return;
       }
+      this.picking = null;
+      this.cursor = day;
+      const op = updateOp('calendar', calendar, {
+        [field]: gtfsDateOfDay(day),
+      });
+      if (!op) {
+        this.redrawDays();
+        return;
+      }
       await this.feed.apply(
-        ops,
-        t(runs ? 'svc.addDayLabel' : 'svc.removeDayLabel', { id, date })
+        [op],
+        t(start ? 'svc.startLabel' : 'svc.endLabel', {
+          id,
+          date: dateWords(day),
+        })
+      );
+      console.log(`[ServiceDaysView] ${id} ${field} is ${gtfsDateOfDay(day)}`);
+    });
+  }
+
+  /** Switch a weekday of the pattern, with a `calendar` row if it has none. */
+  private toggleWeekday(id: string, weekday: Weekday): void {
+    this.write(id, async (_service, rows) => {
+      const calendar = this.feed.byKey('calendar', id);
+      const op = calendar
+        ? updateOp('calendar', calendar, {
+            [weekday]: Number(calendar[weekday]) === 1 ? '0' : '1',
+          })
+        : this.newCalendarRow(id, weekday, rows);
+      if (op) {
+        await this.feed.apply([op]);
+        console.log(`[ServiceDaysView] ${id} ${weekday} switched`);
+      }
+    });
+  }
+
+  /** From the first to the last date listed, or without any the default. */
+  private newCalendarRow(
+    service_id: string,
+    weekday: Weekday,
+    rows: readonly FeedRow[]
+  ): SingleGTFSPatch {
+    const dates = rows.map((row) => String(row.date)).sort();
+    const range =
+      dates.length > 0
+        ? { start: dates[0], end: dates[dates.length - 1] }
+        : defaultServiceRange(this.feed);
+    return insertOp('calendar', {
+      service_id,
+      ...Object.fromEntries(
+        WEEKDAY_COLUMNS.map((day) => [day, day === weekday ? '1' : '0'])
+      ),
+      start_date: range.start,
+      end_date: range.end,
+    });
+  }
+
+  private toggleDay(id: string, day: EpochDay): void {
+    this.cursor = day;
+    this.write(id, async (service, rows) => {
+      const runs = !serviceRunsOn(service, day);
+      await this.feed.apply(
+        setDayOps(id, service, rows, day, runs),
+        t(runs ? 'svc.addDayLabel' : 'svc.removeDayLabel', {
+          id,
+          date: dateWords(day),
+        })
       );
       console.log(
         `[ServiceDaysView] ${id} ${runs ? 'runs' : 'does not run'} on ${gtfsDateOfDay(day)}`
       );
     });
-  }
-
-  /** Turn to the month of `day`, unless it is on screen. */
-  private showMonthOf(day: EpochDay): void {
-    const { first, last } = this.screen();
-    if (day < first || day > last) {
-      this.month = monthStart(day);
-      this.redrawDays();
-    }
   }
 
   /**
@@ -698,219 +908,10 @@ export class ServiceDaysView {
     });
   }
 
-  // ===== Holidays =====
-
   /** The public holidays on `day`, '' for none or while they load. */
-  holidayNames(day: EpochDay): string {
+  private holidayNames(day: EpochDay): string {
     return [...new Set(this.holidays.on(day).map(({ name }) => name))].join(
       ', '
     );
-  }
-
-  renderHolidays(): string {
-    return `<details data-open="holidays"${this.open.has('holidays') ? ' open' : ''}>
-      <summary class="btn btn-sm btn-outline" data-focus="holidays">${escapeHtml(t('svc.holidays.title'))}</summary>
-      <div class="card bg-base-100 shadow-lg mt-3"><div class="card-body block space-y-3 p-4 max-sm:p-2" data-service-holidays>${this.holidaysHtml()}</div></div>
-    </details>`;
-  }
-
-  /**
-   * The added and removed dates, folded under their number, with `table`
-   * listing them and a field to set a date the calendar is far from. Open
-   * while a date differs from the reference: that is never hidden (ADR 0001).
-   */
-  renderDates(
-    rows: readonly { exception_type?: unknown }[],
-    table: string
-  ): string {
-    const number = (type: string) =>
-      rows.filter((row) => String(row.exception_type) === type).length;
-    const [added, removed] = [number('1'), number('2')];
-    const summary =
-      [
-        added > 0
-          ? t(
-              hasPattern(this.need().service)
-                ? 'svc.dates.added'
-                : 'svc.dates.listed',
-              { count: added }
-            )
-          : '',
-        removed > 0 ? t('svc.dates.removed', { count: removed }) : '',
-      ]
-        .filter(Boolean)
-        .join(', ') || t('svc.dates.none');
-    const differs = table.includes('data-diff-dot');
-    const open = this.open.has('dates') || differs;
-    const set = (runs: 0 | 1, label: string) =>
-      `<button type="button" class="btn btn-sm btn-outline" data-set-date="${runs}" data-focus="set-date-${runs}">${escapeHtml(label)}</button>`;
-    return `<details data-open="dates"${open ? ' open' : ''} data-service-dates>
-      <summary class="w-fit cursor-pointer text-sm font-medium" data-focus="dates">${escapeHtml(summary)}</summary>
-      <div class="card bg-base-100 shadow-lg mt-2"><div class="card-body block space-y-3 p-4 max-sm:p-2">
-        ${rows.length > 0 || differs ? table : ''}
-        <div class="flex flex-wrap items-end gap-2">
-          <label class="text-sm"><span class="block pb-1">${escapeHtml(t('svc.dates.date'))}</span>
-            <input type="date" class="input input-sm w-40" min="1900-01-01" max="2999-12-31" required data-date-field data-focus="set-date"></label>
-          ${set(1, t('svc.dates.run'))}
-          ${set(0, t('svc.dates.doNotRun'))}
-        </div>
-      </div></div>
-    </details>`;
-  }
-
-  /** Wire what `renderHolidays`, `renderDates` and `renderSameDays` drew. */
-  mountExceptions(root: HTMLElement): void {
-    this.exceptionsRoot = root;
-    const { id } = this;
-    this.holidays.bind(root);
-    rememberOpen(root, this.open);
-    root.addEventListener('click', (event) => {
-      const target = event.target as Element;
-      const set = target.closest<HTMLButtonElement>('button[data-set-date]');
-      if (set) {
-        this.setDate(id, root, set.dataset.setDate === '1');
-        return;
-      }
-      const button = target.closest<HTMLButtonElement>('button[data-holiday]');
-      if (!button || button.disabled) {
-        return;
-      }
-      const day = Number(button.dataset.value);
-      switch (button.dataset.holiday) {
-        case 'pick':
-          if (!this.toggled.delete(day)) {
-            this.toggled.add(day);
-          }
-          this.redrawHolidays();
-          return;
-        case 'exclude':
-          this.setHolidays(id, false);
-          return;
-        case 'include':
-          this.setHolidays(id, true);
-          return;
-        default:
-          throw new Error(
-            `[ServiceDaysView] no action ${button.dataset.holiday}`
-          );
-      }
-    });
-  }
-
-  /** Run the service on the date in the field, or not, and show its month. */
-  private setDate(id: string, root: HTMLElement, runs: boolean): void {
-    const input = root.querySelector<HTMLInputElement>('[data-date-field]');
-    if (!input?.reportValidity()) {
-      return;
-    }
-    const day = epochDay(input.value);
-    this.setDay(id, day, () => runs);
-  }
-
-  private redrawHolidays(): void {
-    const root = this.exceptionsRoot?.querySelector<HTMLElement>(
-      '[data-service-holidays]'
-    );
-    if (root?.isConnected) {
-      this.redraw(root, this.holidaysHtml());
-    }
-  }
-
-  /** The service's holidays, between its start and end. */
-  private ownHolidays(service: ServiceDates | undefined) {
-    return serviceHolidays(
-      service,
-      service && this.holidays.status === 'ready'
-        ? this.holidays.between(service.first, service.last)
-        : []
-    );
-  }
-
-  /** Whether a holiday is ticked: as suggested, unless the user changed it. */
-  private picks(
-    service: ServiceDates,
-    toggled: ReadonlySet<EpochDay>
-  ): (day: EpochDay) => boolean {
-    return (day) =>
-      suggestsExclusion(service, this.holidays.on(day)) !== toggled.has(day);
-  }
-
-  private holidaysHtml(): string {
-    const { service } = this.need();
-    if (!service || service.last < service.first) {
-      return `<p class="text-sm" role="status">${escapeHtml(t('svc.setRangeBeforeHolidays'))}</p>`;
-    }
-    const picker = this.holidays.render();
-    if (this.holidays.status !== 'ready') {
-      return picker;
-    }
-    const { running, excluded, idle } = this.ownHolidays(service);
-    const parts = [picker];
-    if (running.length + excluded.length + idle.length === 0) {
-      parts.push(
-        `<p class="text-sm">${escapeHtml(t('svc.holidays.none', { range: rangeWords(service) }))}</p>`
-      );
-    }
-    const words = (day: EpochDay) =>
-      `${dateWords(day)}, ${this.holidayNames(day)}`;
-    if (running.length > 0) {
-      const picks = this.picks(service, this.toggled);
-      const picked = running.filter(picks).length;
-      const rows = running.map((day) => {
-        const on = picks(day);
-        const note = patternRunsOn(service, day)
-          ? ''
-          : ` <span class="opacity-70">(${escapeHtml(t('svc.holidays.addedDate'))})</span>`;
-        return `<li><button type="button" class="flex w-full cursor-pointer items-baseline justify-between gap-3 rounded px-2 py-1 text-left text-sm focus-visible:outline-2 focus-visible:outline-primary ${on ? SELECTED_ROW_CLASS : 'hover:bg-base-200'}" data-holiday="pick" data-value="${day}" data-focus="holiday-${day}" aria-pressed="${on}"><span class="min-w-0">${escapeHtml(words(day))}${note}</span><span class="shrink-0 text-xs ${on ? 'font-semibold' : 'opacity-70'}">${escapeHtml(t(on ? 'svc.holidays.willExclude' : 'svc.holidays.willKeep'))}</span></button></li>`;
-      });
-      const none = picked === 0 ? t('svc.holidays.pickOne') : '';
-      parts.push(`<div class="space-y-2">
-        <p class="text-sm">${escapeHtml(t('svc.holidays.running'))}</p>
-        <ul class="space-y-1">${rows.join('')}</ul>
-        <span class="inline-block"${none ? ` title="${escapeHtml(none)}"` : ''}><button type="button" class="btn btn-sm btn-primary" data-holiday="exclude" data-focus="holiday-exclude"${none ? ' disabled' : ''}>${escapeHtml(t('svc.holidays.exclude', { count: picked }))}</button></span>
-      </div>`);
-    }
-    if (excluded.length > 0) {
-      parts.push(`<div class="space-y-2">
-        <p class="text-sm">${escapeHtml(t('svc.holidays.excluded'))}</p>
-        <ul class="space-y-1 text-sm">${excluded.map((day) => `<li class="px-2">${escapeHtml(words(day))}</li>`).join('')}</ul>
-        <button type="button" class="btn btn-sm btn-outline" data-holiday="include" data-focus="holiday-include">${escapeHtml(t('svc.holidays.include', { count: excluded.length }))}</button>
-      </div>`);
-    }
-    if (idle.length > 0) {
-      parts.push(
-        `<p class="text-xs opacity-70">${escapeHtml(
-          idle.length <= NAMED_DATES
-            ? t('svc.holidays.idle', {
-                dates: idle.map(words).join('; '),
-              })
-            : t('svc.holidays.idleCount', { count: idle.length })
-        )}</p>`
-      );
-    }
-    return parts.join('');
-  }
-
-  /** Take the picked holidays off the service, or put all of them back. */
-  private setHolidays(id: string, runs: boolean): void {
-    const toggled = new Set(this.toggled);
-    this.write(id, async (service, rows) => {
-      const { running, excluded } = this.ownHolidays(service);
-      const days = runs
-        ? excluded
-        : service
-          ? running.filter(this.picks(service, toggled))
-          : [];
-      await this.feed.apply(
-        days.flatMap((day) => setDayOps(id, service, rows, day, runs)),
-        t(runs ? 'svc.holidays.includeLabel' : 'svc.holidays.excludeLabel', {
-          count: days.length,
-          id,
-        })
-      );
-      console.log(
-        `[ServiceDaysView] ${id}: ${runs ? 'included' : 'excluded'} ${days.length} holiday(s)`
-      );
-    });
   }
 }

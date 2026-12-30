@@ -310,7 +310,7 @@ export const issues = {
     'These shapes have the same points and `shape_dist_traveled` in the same order. Merging points their trips at the first shape of each set and deletes the others, so every trip draws the same line.',
   'issues.duplicateServices': 'Services that run on the same dates',
   'issues.duplicateServicesNote':
-    'These services have the same calendar row (days and date range, or none) and the same `calendar_dates` rows. Merging points their trips and timeframes at the first service of each set and deletes the others, so every trip runs on the same dates.',
+    'These services run on the same days, even if their `calendar` and `calendar_dates` rows say it differently. Merging points their trips and timeframes at the first service of each set and deletes the others, so every trip runs on the same dates.',
   'issues.duplicateStops': 'Stops with the same name close together',
   'issues.duplicateStopsNote':
     'These stops share `stop_name`, `location_type`, `parent_station`, `platform_code`, `stop_code` and `level_id` and lie within {distance} of each other. Merging points their `stop_times`, transfers and child stops at the first stop of each set and deletes the others. Check each set: stops for opposite directions can share a name.',
