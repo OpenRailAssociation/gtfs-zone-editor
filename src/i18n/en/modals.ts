@@ -72,8 +72,6 @@ export const modals = {
   'transfers.new': 'New transfer',
   'transfers.search': 'Search stations and stops',
   'transfers.platform': 'Platform {code}',
-  'transfers.connectionEmpty': 'No transfers between these stops.',
-  'transfers.showAll': 'Show all transfers',
   'translations.title': 'Translations',
   'translations.intro':
     "The translations of the feed's text. Pick a field to translate its values by language, or open All rows for the raw rows.",

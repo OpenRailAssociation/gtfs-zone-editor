@@ -19,7 +19,7 @@ UI support levels:
 | `shapes.txt` | Optional | Full | Route shape polylines rendered on map, simplification, geojson.io round trip |
 | `feed_info.txt` | Conditionally Required | Full | Dedicated inline-editable properties panel on the home page |
 | `frequencies.txt` | Optional | Full | Headway periods edited per trip in the timetable |
-| `transfers.txt` | Optional | Full | Drawn on the map as lines from the focused stop, each opening its transfers in the Transfers modal, listed on the stop page, edited in the Transfers modal grouped by from-stop station |
+| `transfers.txt` | Optional | Full | Drawn on the map as lines from the focused stop, each opening the Transfers modal at its rows, listed on the stop page, edited in the Transfers modal grouped by from-stop station |
 | `pathways.txt` | Optional | Full | Drawn on the map inside an expanded station, created from the map, own pathway page |
 | `levels.txt` | Conditionally Required | Full | Levels editor with the stops on each level |
 | `fare_attributes.txt` | Optional | Partial | Fares v1: table viewer only |

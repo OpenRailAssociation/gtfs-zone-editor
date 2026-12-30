@@ -1,7 +1,7 @@
 /**
  * A transfer's stop is told apart from others of its name: its description
  * when that adds something, else its platform code, else its level. Its id
- * shows once, and feed values are escaped. A connection holds the
+ * shows once, linked to the stop, and feed values are escaped. A connection holds the
  * stop-to-stop transfers between its two stops in both directions, and never
  * the in-seat types 4 and 5, which join trips.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/gtfs-implementation-status.md
@@ -43,12 +43,12 @@ describe('stopDetail', () => {
 describe('transferStopLabel', () => {
   it('shows the id of a stop without a name once', () => {
     const html = transferStopLabel({ stop_id: '70047' }, '');
-    expect(html.split('70047')).toHaveLength(2);
+    expect(html.split('>70047<')).toHaveLength(2);
   });
 
-  it('puts the id and the detail under the name', () => {
+  it('puts the id, as a link to the stop, and the detail under the name', () => {
     expect(transferStopLabel(airport, 'Blue Line')).toContain(
-      '70047 · Blue Line'
+      'href="#stop=70047">70047</a> · Blue Line'
     );
   });
 
