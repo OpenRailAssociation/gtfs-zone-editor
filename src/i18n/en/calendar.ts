@@ -1,6 +1,5 @@
 /** Service calendar, in English. */
 export const calendar = {
-  'svc.weeklyPattern': 'Weekly Pattern',
   'svc.renameNeedsRow':
     'Only a service with a `calendar.txt` row can be renamed. Select a weekday in the calendar to create one.',
   'svc.noCalendarRow':

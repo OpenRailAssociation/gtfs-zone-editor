@@ -3,7 +3,6 @@ import type { calendar as en } from '../en/calendar';
 
 /** Service calendar, in French. */
 export const calendar: Translation<typeof en> = {
-  'svc.weeklyPattern': 'Jours de la semaine',
   'svc.renameNeedsRow':
     'Seul un service avec une ligne dans `calendar.txt` peut être renommé. Sélectionnez un jour de la semaine dans le calendrier pour en créer une.',
   'svc.noCalendarRow':
