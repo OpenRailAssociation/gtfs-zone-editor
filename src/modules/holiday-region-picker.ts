@@ -27,7 +27,7 @@ import {
 
 export type HolidayFeed = Pick<
   EditorFeed,
-  'table' | 'holidayRegion' | 'setHolidayRegion'
+  'table' | 'holidayRegion' | 'setHolidayRegion' | 'onHolidayRegionChanged'
 >;
 
 /** A holiday kept by more states than this gives their number. */
@@ -48,7 +48,19 @@ export class HolidayRegionPicker {
   constructor(
     private readonly feed: HolidayFeed,
     private readonly onChange: () => void
-  ) {}
+  ) {
+    // The feed outlives a modal's picker and nothing tells the picker that it
+    // closed, so the subscription must not keep it, or its view, in memory.
+    const self = new WeakRef(this);
+    const unsubscribe = feed.onHolidayRegionChanged(() => {
+      const picker = self.deref();
+      if (picker) {
+        picker.onChange();
+      } else {
+        unsubscribe();
+      }
+    });
+  }
 
   async load(): Promise<void> {
     if (this.calendar) {
@@ -244,14 +256,14 @@ export class HolidayRegionPicker {
         ? t('cal.holiday.noStates')
         : '';
     const followZone = this.feed.holidayRegion
-      ? `<button type="button" class="btn btn-sm btn-ghost" data-holiday-follow data-focus="holiday-follow">${escapeHtml(t('cal.holiday.followZone'))}</button>`
+      ? `<button type="button" class="btn btn-sm btn-outline" data-holiday-follow data-focus="holiday-follow">${escapeHtml(t('cal.holiday.followZone'))}</button>`
       : '';
     return `
       <div class="space-y-2" data-holiday-picker>
         <p class="text-sm${region ? ' opacity-70' : ''}">${escapeHtml(this.explanation(calendar))}${region?.state === null && states.length > 0 ? ` ${escapeHtml(t('cal.holiday.allStates'))}` : ''}</p>
         <div class="flex flex-wrap items-end gap-2">
-          <div class="flex min-w-0 flex-1 basis-44 flex-col gap-1 text-xs"><label for="${this.id}-country">${escapeHtml(t('cal.holiday.country'))}</label>
-            <select id="${this.id}-country" class="select select-sm w-full" data-holiday-country data-focus="holiday-country">
+          <fieldset class="fieldset min-w-0 flex-1 basis-44"><label class="label" for="${this.id}-country">${escapeHtml(t('cal.holiday.country'))}</label>
+            <select id="${this.id}-country" class="select select-bordered w-full" data-holiday-country data-focus="holiday-country">
               ${region ? '' : `<option value="" selected disabled>${escapeHtml(t('cal.holiday.chooseCountry'))}</option>`}
               ${shared.length > 0 ? `${options(shared, region?.country ?? null)}<option disabled>${'\u2500'.repeat(8)}</option>` : ''}
               ${options(
@@ -259,15 +271,15 @@ export class HolidayRegionPicker {
                 region?.country ?? null
               )}
             </select>
-          </div>
-          <div class="flex min-w-0 flex-1 basis-44 flex-col gap-1 text-xs"${noStates ? ` title="${escapeHtml(noStates)}"` : ''}><label for="${this.id}-state">${escapeHtml(t('cal.holiday.state'))}</label>
-            <select id="${this.id}-state" class="select select-sm w-full" data-holiday-state data-focus="holiday-state"${noStates ? ' disabled' : ''}>
+          </fieldset>
+          <fieldset class="fieldset min-w-0 flex-1 basis-44"${noStates ? ` title="${escapeHtml(noStates)}"` : ''}><label class="label" for="${this.id}-state">${escapeHtml(t('cal.holiday.state'))}</label>
+            <select id="${this.id}-state" class="select select-bordered w-full" data-holiday-state data-focus="holiday-state"${noStates ? ' disabled' : ''}>
               <option value="">${escapeHtml(t('cal.holiday.wholeCountry'))}</option>
               ${options(states, region?.state ?? null)}
             </select>
-          </div>
-          ${followZone}
+          </fieldset>
         </div>
+        ${followZone}
       </div>`;
   }
 
@@ -300,7 +312,8 @@ export class HolidayRegionPicker {
     } catch (error) {
       console.error('[HolidayRegionPicker] region not saved:', error);
       notify.error(t('cal.holiday.notSaved'));
+      // Puts the selects back on the region that is still set.
+      this.onChange();
     }
-    this.onChange();
   }
 }

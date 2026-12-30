@@ -18,7 +18,7 @@ references explicitly.
 | Editor     | `editor.ts` (Files table viewer, Clusterize grid), `ui.ts` (file list / editor / preview state machine), `history-controller.ts` (Changes panel UI)                       |
 | Navigation | `page-state-manager.ts`, `breadcrumbs.ts`, `objects-navigation.ts`, `page-content-renderer.ts`                                                                            |
 | Views      | `schedule-controller.ts`, `service-days-controller.ts`, `stop-view-controller.ts`, `timetable-*.ts`                                                                       |
-| UI         | `navbar-action-list.ts`, `shortcut-list.ts`, `help-pages.ts`, `tab-lock.ts`                                                                                               |
+| UI         | `navbar-action-list.ts`, `localization-modal.ts`, `shortcut-list.ts`, `help-pages.ts`, `tab-lock.ts`                                                                      |
 
 ## State model
 
@@ -557,7 +557,10 @@ marked as such, next to its type: an edit to one service often also turns a
 date into a special day, which alone would not say what changed.
 `tests/service-calendar-model.test.ts` and `tests/service-day-changes.test.ts`
 hold this. Holidays are drawn when they arrive and never waited for
-(`HolidayRegionPicker`). The grid itself (`src/utils/calendar-grid.ts`) knows
+(`HolidayRegionPicker`). The region is chosen in the
+[Localization modal](#localization); `EditorFeed.onHolidayRegionChanged` tells
+every picker, each of which redraws its calendar once
+(`tests/holiday-region-picker.test.ts`). The grid itself (`src/utils/calendar-grid.ts`) knows
 nothing of services. `e2e/service-calendar.spec.ts` covers the whole.
 
 ### Editing a service's days
@@ -675,9 +678,18 @@ be an endpoint. What a click means is web-common's `map/station-click` and is
 tested there; `src/modules/map-click-chooser.ts` adds the marks of diff mode, held
 by `tests/map-click-chooser.test.ts`.
 
+## Localization
+
+The Localization modal (`src/modules/localization-modal.ts`, `modal=localization`)
+has the language, the [units](#units) and the feed's
+[holiday region](#service-calendar). Language and units are read at boot, so
+changing one reloads the page once `EditorFeed.settled` says that every edit is
+saved; the modal in the URL brings the same feed back. A session without
+storage asks first when the feed has edits. `e2e/localization.spec.ts` covers it.
+
 ## Units
 
-Metric is the default; the navbar `units-toggle` switches to imperial and
+Metric is the default; the Localization modal switches to imperial and
 reloads. The setting is read and written only through `getUnits` /
 `setUnits` in `src/utils/units.ts`. All maths and stored values are metres
 (speeds m/s or km/h); imperial is display only, through `formatDistance`,

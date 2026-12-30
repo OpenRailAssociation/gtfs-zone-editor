@@ -149,6 +149,7 @@ export class EditorFeed {
 
   private feedListeners = new Set<() => void>();
   private editListeners = new Set<(e: FeedEditEvent) => void>();
+  private holidayRegionListeners = new Set<() => void>();
   private mirrorListeners = new Set<(c: MirrorChange | null) => void>();
   /** `serviceCalendar` per side, until an edit or a swap can change it. */
   private serviceCalendars = new Map<
@@ -863,6 +864,14 @@ export class EditorFeed {
     });
   }
 
+  /**
+   * Resolves once every edit already sent is saved: the worker runs calls one
+   * at a time, in order. Await it before a reload.
+   */
+  async settled(): Promise<void> {
+    await this.requireClient().call('byKeys', 'agency', []);
+  }
+
   async undo(): Promise<void> {
     const client = this.requireClient();
     await this.applyMove(client, 'undo', client.call('undo'));
@@ -903,7 +912,20 @@ export class EditorFeed {
       console.log(
         `[EditorFeed] holidays of ${region ? [region.country, region.state].filter(Boolean).join('-') : 'the time zone'}`
       );
+      for (const listener of this.holidayRegionListeners) {
+        try {
+          listener();
+        } catch (err) {
+          console.error('[EditorFeed] holiday region listener threw:', err);
+        }
+      }
     }
+  }
+
+  /** Subscribe to the holiday region being changed. Returns an unsubscribe. */
+  onHolidayRegionChanged(listener: () => void): () => void {
+    this.holidayRegionListeners.add(listener);
+    return () => this.holidayRegionListeners.delete(listener);
   }
 
   // ===== Internals =====
