@@ -152,7 +152,8 @@ export const calendar = {
   'cal.holiday.noZone':
     'The agency has no time zone, so the country could not be worked out. Choose it to see its holidays.',
   'cal.holiday.country': 'Country',
-  'cal.holiday.chooseCountry': 'Choose a country',
+  'cal.holiday.automatic': 'Automatic ({country})',
+  'cal.holiday.automaticNone': 'Automatic (no country found)',
   'cal.holiday.state': 'State or province',
   'cal.holiday.wholeCountry': 'Whole country',
   'cal.holiday.allStates':
@@ -163,7 +164,6 @@ export const calendar = {
   'cal.holiday.countryFirst': 'Choose a country first',
   'cal.holiday.noStates':
     'No separate holidays by state or province are known for this country',
-  'cal.holiday.followZone': 'Use the time zone',
   'cal.holiday.for': '{name} (for {date})',
   'cal.holiday.isHoliday': 'Public holiday: {name}.',
   'cal.diff.nowRun_one': '{count} service now runs',

@@ -18,7 +18,7 @@ references explicitly.
 | Editor     | `editor.ts` (Files table viewer, Clusterize grid), `ui.ts` (file list / editor / preview state machine), `history-controller.ts` (Changes panel UI)                       |
 | Navigation | `page-state-manager.ts`, `breadcrumbs.ts`, `objects-navigation.ts`, `page-content-renderer.ts`                                                                            |
 | Views      | `schedule-controller.ts`, `service-days-controller.ts`, `stop-view-controller.ts`, `timetable-*.ts`                                                                       |
-| UI         | `navbar-action-list.ts`, `localization-modal.ts`, `shortcut-list.ts`, `help-pages.ts`, `tab-lock.ts`                                                                      |
+| UI         | `navbar-action-list.ts`, `localization-modal.ts`, `reload-setting.ts`, `shortcut-list.ts`, `help-pages.ts`, `tab-lock.ts`                                                 |
 
 ## State model
 
@@ -701,11 +701,18 @@ only while no other modal covers it. `tests/shortcut-list.test.ts` holds this.
 ## Localization
 
 The Localization modal (`src/modules/localization-modal.ts`, `modal=localization`)
-has the language, the [units](#units) and the feed's
-[holiday region](#service-calendar). Language and units are read at boot, so
-changing one reloads the page once `EditorFeed.settled` says that every edit is
-saved; the modal in the URL brings the same feed back. A session without
-storage asks first when the feed has edits. `e2e/localization.spec.ts` covers it.
+has the [units](#units) and the feed's [holiday region](#service-calendar). The
+region is automatic by default (`holidayRegion` null): the country of the first
+agency's `agency_timezone`, when only one country has that zone. The language is
+web-common's own navbar menu (`kind: 'locale'`).
+
+Language and units are read at boot, so changing one reloads the page, always
+through `storeAndReload` (`src/modules/reload-setting.ts`): it waits until
+`EditorFeed.settled` says that every edit is saved, and a session without
+storage asks first when the feed has edits. `guardLanguageMenu` takes the
+language menu's clicks before web-common's handler, which reloads at once. The
+next boot opens the same feed without the load modal (`takeReopenFeed`), and the
+URL brings the same page and modal back. `e2e/localization.spec.ts` covers it.
 
 ## Units
 

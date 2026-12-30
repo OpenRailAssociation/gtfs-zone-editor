@@ -164,7 +164,8 @@ export const calendar: Translation<typeof en> = {
   'cal.holiday.noZone':
     'Der Betreiber hat keine Zeitzone, daher ließ sich das Land nicht bestimmen. Wählen Sie es, um seine Feiertage zu sehen.',
   'cal.holiday.country': 'Land',
-  'cal.holiday.chooseCountry': 'Land wählen',
+  'cal.holiday.automatic': 'Automatisch ({country})',
+  'cal.holiday.automaticNone': 'Automatisch (kein Land gefunden)',
   'cal.holiday.state': 'Bundesland oder Provinz',
   'cal.holiday.wholeCountry': 'Ganzes Land',
   'cal.holiday.allStates':
@@ -175,7 +176,6 @@ export const calendar: Translation<typeof en> = {
   'cal.holiday.countryFirst': 'Wählen Sie zuerst ein Land',
   'cal.holiday.noStates':
     'Für dieses Land sind keine eigenen Feiertage nach Bundesland oder Provinz bekannt',
-  'cal.holiday.followZone': 'Zeitzone verwenden',
   'cal.holiday.for': '{name} (für {date})',
   'cal.holiday.isHoliday': 'Gesetzlicher Feiertag: {name}.',
   'cal.diff.nowRun_one': '{count} Service verkehrt jetzt',
