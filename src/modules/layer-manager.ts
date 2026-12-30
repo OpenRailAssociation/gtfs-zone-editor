@@ -13,7 +13,10 @@ import {
   clearThemeColorCache,
   resolveThemeColor,
 } from 'gtfs-zone-web-common/util/theme-color';
-import { ensureMapIcons } from 'gtfs-zone-web-common/map/icons';
+import {
+  ensureMapIcons,
+  pathwayIconUnits,
+} from 'gtfs-zone-web-common/map/icons';
 import {
   PATHWAYS_CLICKAREA_LAYER,
   STATION_GROUND_FILL_LAYER,
@@ -22,14 +25,26 @@ import {
 } from 'gtfs-zone-web-common/map/station-internals';
 import { OsmShapeLayers } from 'gtfs-zone-web-common/map/osm-shape-layers';
 import type { StationShapes } from 'gtfs-zone-web-common/gtfs/station/station-shapes';
+import { drawnTransfers } from '../utils/drawn-transfers';
 import { stopSpotlight } from '../utils/stop-spotlight';
 import { listZones, zoneName } from './zone-store';
 import { StopMarkerLayers } from 'gtfs-zone-web-common/map/stop-marker-layers';
 import { mapAccent, mapGround } from 'gtfs-zone-web-common/map/basemap-control';
 import { signImageId } from 'gtfs-zone-web-common/map/stop-marker-style';
 import { casingFor, onGround } from 'gtfs-zone-web-common/marks/contrast';
-import { CASING_PX, FADED, GRID } from 'gtfs-zone-web-common/marks/tokens';
 import {
+  ARROW_AWAY,
+  ARROW_ROOM,
+  CASING_PX,
+  FADED,
+  GRID,
+  GROUNDS,
+  HIT_PX,
+  INK,
+  PATHWAY_LINE,
+} from 'gtfs-zone-web-common/marks/tokens';
+import {
+  LAYER_MAX_ZOOM,
   ROUTES_CASING_LAYER,
   ROUTE_CASING_WIDTH_STOPS,
   ROUTE_SPOTLIGHT_BUMP,
@@ -48,17 +63,32 @@ const ZONE_FILL_OPACITY_HOVERED = 0.2;
 
 /** Transfer edges of the focused stop. Ephemeral, cleared with the focus. */
 const TRANSFER_SOURCE = 'transfer-edges';
+const TRANSFER_FOCUS_LAYER = 'transfer-edges-focus';
 const TRANSFER_CASING_LAYER = 'transfer-edges-casing';
 const TRANSFER_DASHED_LAYER = 'transfer-edges-dashed';
 const TRANSFER_SOLID_LAYER = 'transfer-edges-solid';
+const TRANSFER_ARROWS_LAYER = 'transfer-edges-arrows';
+const TRANSFER_STUB_FOCUS_LAYER = 'transfer-edges-stub-focus';
+const TRANSFER_STUB_CASING_LAYER = 'transfer-edges-stub-casing';
 const TRANSFER_STUB_LAYER = 'transfer-edges-stub';
 /** Crosses out a transfer that is not possible, on its line or its stub. */
 const TRANSFER_SIGN_LAYER = 'transfer-edges-sign';
 const TRANSFER_STUB_SIGN_LAYER = 'transfer-edges-stub-sign';
+const TRANSFER_CLICK_LAYER = 'transfer-edges-clickarea';
+const TRANSFER_STUB_CLICK_LAYER = 'transfer-edges-stub-clickarea';
+export const TRANSFER_CLICK_LAYERS = [
+  TRANSFER_CLICK_LAYER,
+  TRANSFER_STUB_CLICK_LAYER,
+];
 const TRANSFER_LAYER_IDS = [
+  ...TRANSFER_CLICK_LAYERS,
+  TRANSFER_FOCUS_LAYER,
   TRANSFER_CASING_LAYER,
   TRANSFER_DASHED_LAYER,
   TRANSFER_SOLID_LAYER,
+  TRANSFER_ARROWS_LAYER,
+  TRANSFER_STUB_FOCUS_LAYER,
+  TRANSFER_STUB_CASING_LAYER,
   TRANSFER_STUB_LAYER,
   TRANSFER_SIGN_LAYER,
   TRANSFER_STUB_SIGN_LAYER,
@@ -75,13 +105,20 @@ const SHAPE_LAYER_IDS = [
   SHAPE_LINE_LAYER,
   SHAPE_CASING_LAYER,
 ];
-const TRANSFER_WIDTH = 3;
-const TRANSFER_WIDTH_HOVERED = 4.5;
-const TRANSFER_STUB_RADIUS = 10;
+/** Clear of a station's marker, which is often at the same place and wins a click. */
+export const TRANSFER_STUB_RADIUS = 21;
 const TRANSFER_SIGN_PX = 13;
+const TRANSFER_ARROW_SIZE = 1.5;
+/**
+ * In tile units, the most MapLibre takes: a line cut at the edge of a tile has
+ * its arrow and sign at the centre of what is left, and twice.
+ */
+const TRANSFER_TILE_BUFFER = 512;
 
 const METERS_PER_DEG_LAT = 110540;
 const METERS_PER_DEG_LNG_EQUATOR = 111320;
+/** Of the map at zoom 0, whose one tile is 512 px. */
+const DEG_LNG_PER_PX = 360 / 512;
 
 function segmentLengthM([a, b]: [[number, number], [number, number]]): number {
   const mPerDegLng =
@@ -89,6 +126,16 @@ function segmentLengthM([a, b]: [[number, number], [number, number]]): number {
   const dx = (b[0] - a[0]) * mPerDegLng;
   const dy = (b[1] - a[1]) * METERS_PER_DEG_LAT;
   return Math.hypot(dx, dy);
+}
+
+/** The first whole zoom at which a line this long has room for an arrow. */
+function arrowZoom(a: [number, number], b: [number, number]): number {
+  const px =
+    segmentLengthM([a, b]) /
+    (METERS_PER_DEG_LNG_EQUATOR *
+      Math.cos((a[1] * Math.PI) / 180) *
+      DEG_LNG_PER_PX);
+  return Math.ceil(Math.log2((2 * ARROW_ROOM) / px));
 }
 
 export class LayerManager {
@@ -115,9 +162,13 @@ export class LayerManager {
   private pathwayHoverBound = false;
   private focusedZoneId: string | null = null;
   private hoveredZoneId: string | null = null;
-  // The transfer edge under the pointer elsewhere in the app, if any
-  private hoveredTransfer: { from_stop_id: string; to_stop_id: string } | null =
-    null;
+  /** What `showTransferEdges` drew, to draw it again in another theme. */
+  private shownTransfers: {
+    stop_id: string;
+    transfers: readonly FeedRow[];
+  } | null = null;
+  /** `other_stop_id` of the transfer edge that is pointed at, if any. */
+  private hoveredTransfer: string | null = null;
   // Zones of the currently spotlighted route (onRoute feature-state holders)
   private routeZoneIds: string[] = [];
 
@@ -179,6 +230,10 @@ export class LayerManager {
     }
     if (this.map.getLayer(ZONE_OUTLINE_LAYER)) {
       this.map.setPaintProperty(ZONE_OUTLINE_LAYER, 'line-color', accent);
+    }
+    if (this.shownTransfers) {
+      const { stop_id, transfers } = this.shownTransfers;
+      this.showTransferEdges(stop_id, transfers);
     }
     console.log(`[LayerManager] Accent color refreshed to ${accent}`);
   }
@@ -574,12 +629,12 @@ export class LayerManager {
   }
 
   /**
-   * Draw the transfers of one stop as edges to the stops they connect to.
+   * Draw the transfers of one stop as edges to the stops they connect to, see
+   * `drawnTransfers`.
    *
    * Scoped to the focused stop rather than being a feed-wide layer: transfers
    * are a property of the stop the user is looking at, and a whole feed's worth
-   * of them is unreadable. Types 4 and 5 link two trips rather than two places,
-   * so they have no geometry here and are left out.
+   * of them is unreadable.
    */
   public showTransferEdges(
     stop_id: string,
@@ -589,6 +644,7 @@ export class LayerManager {
     if (!this.isDrawn()) {
       return;
     }
+    this.shownTransfers = { stop_id, transfers };
 
     const stops = this.rows('stops');
     const pathways = this.rows('pathways');
@@ -597,39 +653,32 @@ export class LayerManager {
     const resolveCoord = this.getCachedResolver(stops, pathways);
 
     const features: GeoJSON.Feature[] = [];
-    for (const transfer of transfers) {
-      const from = String(transfer.from_stop_id ?? '');
-      const to = String(transfer.to_stop_id ?? '');
-      if (from !== stop_id && to !== stop_id) {
-        continue;
-      }
-      const type = Number(transfer.transfer_type ?? 0) || 0;
-      if (type === 4 || type === 5) {
-        continue;
-      }
-
-      const fromCoord = from === '' ? null : resolveCoord(from);
-      const toCoord = to === '' ? null : resolveCoord(to);
-      if (!fromCoord || !toCoord) {
+    for (const { path, ...transfer } of drawnTransfers(stop_id, transfers)) {
+      const [from, to] = path.map((id) =>
+        id === '' ? null : resolveCoord(id)
+      );
+      if (!from || !to) {
         console.warn(
-          `[LayerManager] transfer ${from || '(none)'} -> ${to || '(none)'} cannot be drawn: endpoint has no coordinates`
+          `[LayerManager] transfer ${path.map((id) => id || '(none)').join(' -> ')} cannot be drawn: endpoint has no coordinates`
         );
         continue;
       }
 
-      const properties = {
-        from_stop_id: from,
-        to_stop_id: to,
-        transfer_type: type,
-      };
       // Two stops at the same place (a transfer within one station) would be a
       // zero-length line, which MapLibre draws as nothing at all. Mark the
-      // place with a dot instead of losing the transfer.
+      // place with a ring instead of losing the transfer.
       const geometry: GeoJSON.Geometry =
-        segmentLengthM([fromCoord, toCoord]) < TRANSFER_STUB_LENGTH_M
-          ? { type: 'Point', coordinates: fromCoord }
-          : { type: 'LineString', coordinates: [fromCoord, toCoord] };
-      features.push({ type: 'Feature', geometry, properties });
+        segmentLengthM([from, to]) < TRANSFER_STUB_LENGTH_M
+          ? { type: 'Point', coordinates: from }
+          : { type: 'LineString', coordinates: [from, to] };
+      features.push({
+        type: 'Feature',
+        geometry,
+        properties: {
+          ...transfer,
+          ...(transfer.is_one_way && { arrow_zoom: arrowZoom(from, to) }),
+        },
+      });
     }
 
     console.log(
@@ -642,8 +691,18 @@ export class LayerManager {
     this.map.addSource(TRANSFER_SOURCE, {
       type: 'geojson',
       data: { type: 'FeatureCollection', features },
+      promoteId: 'other_stop_id',
+      buffer: TRANSFER_TILE_BUFFER,
     });
+    this.addTransferLayers();
+  }
 
+  /**
+   * An ink core in a pale casing on every ground, the reverse of a walkway's
+   * pale core, so that the two are told apart. The accent is only under the one
+   * that is pointed at.
+   */
+  private addTransferLayers(): void {
     // Red is the error color and type 3 means the transfer is not possible,
     // which is the one case where it is the right read. A sign says so too.
     const ground = mapGround(this.map);
@@ -652,151 +711,191 @@ export class LayerManager {
       resolveThemeColor('--color-error', '#ef4444'),
       ground
     );
-    const isImpossible = ['==', ['get', 'transfer_type'], 3];
+    const isImpossible = ['==', ['get', 'kind'], 'impossible'];
+    const isSuggested = ['==', ['get', 'kind'], 'suggested'];
     const isLine = ['==', ['geometry-type'], 'LineString'];
-    const byType = (other: string, impossible: string) =>
-      [
-        'case',
-        isImpossible,
-        impossible,
-        other,
-      ] as unknown as ExpressionSpecification;
-    const color = byType(accent, error);
+    const isStub = ['!', isLine];
+    const color = ['case', isImpossible, error, INK];
+    const casing = [
+      'case',
+      isImpossible,
+      casingFor(error, ground),
+      GROUNDS[ground].edge,
+    ];
+    const glow = {
+      width: PATHWAY_LINE.normal + PATHWAY_LINE.hovered,
+      opacity: ['case', ['boolean', ['feature-state', 'hovered'], false], 1, 0],
+    };
     const before = this.belowStops();
-    const width = this.transferEmphasis(0);
+    const add = (layer: Record<string, unknown>) =>
+      this.map.addLayer(
+        { source: TRANSFER_SOURCE, ...layer } as unknown as Parameters<
+          MapLibreMap['addLayer']
+        >[0],
+        before
+      );
     const line = (
       id: string,
       filter: unknown[],
       paint: Record<string, unknown>
     ) =>
-      this.map.addLayer(
-        {
-          id,
-          type: 'line',
-          source: TRANSFER_SOURCE,
-          filter,
-          paint,
-          layout: {
-            'line-cap': paint['line-dasharray'] ? 'butt' : 'round',
-            'line-join': 'round',
-          },
-        } as unknown as Parameters<MapLibreMap['addLayer']>[0],
-        before
-      );
-    line(TRANSFER_CASING_LAYER, isLine, {
-      'line-color': byType(casingFor(accent, ground), casingFor(error, ground)),
-      'line-width': this.transferEmphasis(CASING_PX),
-    });
-    // line-dasharray is not data-driven, so the dashed types need their own
-    // layer. 0 (or empty) is a suggestion; 1, 2 and 3 are rules.
-    line(TRANSFER_DASHED_LAYER, ['==', ['get', 'transfer_type'], 0], {
-      'line-color': color,
-      'line-width': width,
-      'line-dasharray': [2, 2],
-    });
-    line(TRANSFER_SOLID_LAYER, ['!=', ['get', 'transfer_type'], 0], {
-      'line-color': color,
-      'line-width': width,
-    });
-
+      add({
+        id,
+        type: 'line',
+        filter,
+        paint,
+        layout: {
+          'line-cap': paint['line-dasharray'] ? 'butt' : 'round',
+          'line-join': 'round',
+        },
+      });
     // A circle layer would draw the ends of the lines as well.
-    this.map.addLayer(
-      {
-        id: TRANSFER_STUB_LAYER,
+    const ring = (id: string, paint: Record<string, unknown>) =>
+      add({
+        id,
         type: 'circle',
-        source: TRANSFER_SOURCE,
-        filter: ['!', isLine] as unknown as FilterSpecification,
+        filter: isStub,
         paint: {
           'circle-radius': TRANSFER_STUB_RADIUS,
           'circle-color': 'transparent',
-          'circle-stroke-color': color,
-          'circle-stroke-width': width,
+          ...paint,
         },
-      },
-      before
+      });
+
+    line(TRANSFER_FOCUS_LAYER, isLine, {
+      'line-color': accent,
+      'line-width': glow.width,
+      'line-opacity': glow.opacity,
+    });
+    line(TRANSFER_CASING_LAYER, isLine, {
+      'line-color': casing,
+      'line-width': PATHWAY_LINE.normal + CASING_PX,
+    });
+    // line-dasharray is not data-driven, so the dashed ones need their own
+    // layer.
+    line(TRANSFER_DASHED_LAYER, isSuggested, {
+      'line-color': color,
+      'line-width': PATHWAY_LINE.normal,
+      'line-dasharray': [2, 2],
+    });
+    line(TRANSFER_SOLID_LAYER, ['!', isSuggested], {
+      'line-color': color,
+      'line-width': PATHWAY_LINE.normal,
+    });
+
+    // A stroke is outside the radius, so each starts half its extra width in.
+    const stroke = (width: number, more: Record<string, unknown>) => ({
+      'circle-radius': TRANSFER_STUB_RADIUS - width / 2,
+      'circle-stroke-width': width,
+      ...more,
+    });
+    ring(
+      TRANSFER_STUB_FOCUS_LAYER,
+      stroke(glow.width, {
+        'circle-stroke-color': accent,
+        'circle-stroke-opacity': glow.opacity,
+      })
     );
+    ring(
+      TRANSFER_STUB_CASING_LAYER,
+      stroke(PATHWAY_LINE.normal + CASING_PX, { 'circle-stroke-color': casing })
+    );
+    ring(
+      TRANSFER_STUB_LAYER,
+      stroke(PATHWAY_LINE.normal, { 'circle-stroke-color': color })
+    );
+
+    ensureMapIcons(this.map);
+    add({
+      id: TRANSFER_ARROWS_LAYER,
+      type: 'symbol',
+      filter: [
+        'all',
+        isLine,
+        [
+          '>=',
+          ['zoom'],
+          ['coalesce', ['get', 'arrow_zoom'], LAYER_MAX_ZOOM + 1],
+        ],
+      ],
+      layout: {
+        'symbol-placement': 'line-center',
+        'icon-image': 'route-arrow',
+        'icon-size': TRANSFER_ARROW_SIZE,
+        'icon-offset': [
+          'case',
+          isImpossible,
+          [
+            'literal',
+            [pathwayIconUnits(ARROW_AWAY.icon) / TRANSFER_ARROW_SIZE, 0],
+          ],
+          ['literal', [0, 0]],
+        ],
+        'icon-keep-upright': false,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+    });
     const size = TRANSFER_SIGN_PX / GRID;
     for (const [id, filter, placement] of [
       [TRANSFER_SIGN_LAYER, isLine, 'line-center'],
-      [TRANSFER_STUB_SIGN_LAYER, ['!', isLine], 'point'],
+      [TRANSFER_STUB_SIGN_LAYER, isStub, 'point'],
     ] as const) {
-      this.map.addLayer(
-        {
-          id,
-          type: 'symbol',
-          source: TRANSFER_SOURCE,
-          filter: ['all', filter, isImpossible],
-          layout: {
-            'symbol-placement': placement,
-            'icon-image': signImageId(ground, 'removed'),
-            'icon-size': size,
-            'icon-offset':
-              placement === 'point'
-                ? [0, -TRANSFER_STUB_RADIUS / size]
-                : [0, 0],
-            'icon-rotation-alignment': 'viewport',
-            'icon-allow-overlap': true,
-            'icon-ignore-placement': true,
-          },
-        } as unknown as Parameters<MapLibreMap['addLayer']>[0],
-        before
-      );
+      add({
+        id,
+        type: 'symbol',
+        filter: ['all', filter, isImpossible],
+        layout: {
+          'symbol-placement': placement,
+          'icon-image': signImageId(ground, 'removed'),
+          'icon-size': size,
+          'icon-offset':
+            placement === 'point' ? [0, -TRANSFER_STUB_RADIUS / size] : [0, 0],
+          'icon-rotation-alignment': 'viewport',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      });
     }
+
+    line(TRANSFER_CLICK_LAYER, isLine, {
+      'line-width': HIT_PX,
+      'line-opacity': 0,
+    });
+    ring(TRANSFER_STUB_CLICK_LAYER, {
+      'circle-radius': TRANSFER_STUB_RADIUS + HIT_PX / 4,
+    });
   }
 
   /**
-   * Width of a transfer edge and `extra`, wider for the hovered one, which is
-   * matched on the endpoint pair the features carry.
-   */
-  private transferEmphasis(extra: number): ExpressionSpecification | number {
-    const plain = TRANSFER_WIDTH + extra;
-    if (!this.hoveredTransfer) {
-      return plain;
-    }
-    return [
-      'case',
-      [
-        'all',
-        ['==', ['get', 'from_stop_id'], this.hoveredTransfer.from_stop_id],
-        ['==', ['get', 'to_stop_id'], this.hoveredTransfer.to_stop_id],
-      ],
-      TRANSFER_WIDTH_HOVERED + extra,
-      plain,
-    ] as unknown as ExpressionSpecification;
-  }
-
-  /**
-   * Light one transfer edge, e.g. from a hovered row in the stop page's
-   * transfers list. Purely visual, like `setHoveredStop`. Pass null to clear.
+   * Light one transfer edge, in whichever direction it is named: pointed at on
+   * the map, or in a row of the stop page's transfers list. Purely visual, like
+   * `setHoveredStop`. Pass null to clear.
    */
   public setHoveredTransfer(
     edge: { from_stop_id: string; to_stop_id: string } | null
   ): void {
-    const same =
-      this.hoveredTransfer?.from_stop_id === edge?.from_stop_id &&
-      this.hoveredTransfer?.to_stop_id === edge?.to_stop_id;
-    if (same) {
+    const other =
+      edge && this.shownTransfers
+        ? edge.from_stop_id === this.shownTransfers.stop_id
+          ? edge.to_stop_id
+          : edge.from_stop_id
+        : null;
+    if (this.hoveredTransfer === other) {
       return;
     }
-    this.hoveredTransfer = edge;
-
-    for (const [layerId, property, extra] of [
-      [TRANSFER_CASING_LAYER, 'line-width', CASING_PX],
-      [TRANSFER_DASHED_LAYER, 'line-width', 0],
-      [TRANSFER_SOLID_LAYER, 'line-width', 0],
-      [TRANSFER_STUB_LAYER, 'circle-stroke-width', 0],
-    ] as const) {
-      if (this.map.getLayer(layerId)) {
-        this.map.setPaintProperty(
-          layerId,
-          property,
-          this.transferEmphasis(extra)
-        );
+    const mark = (id: string | null, hovered: boolean) => {
+      if (id !== null && this.map.getSource(TRANSFER_SOURCE)) {
+        this.map.setFeatureState({ source: TRANSFER_SOURCE, id }, { hovered });
       }
-    }
+    };
+    mark(this.hoveredTransfer, false);
+    this.hoveredTransfer = other;
+    mark(other, true);
   }
 
   public clearTransferEdges(): void {
+    this.shownTransfers = null;
     this.hoveredTransfer = null;
     for (const layerId of TRANSFER_LAYER_IDS) {
       if (this.map.getLayer(layerId)) {

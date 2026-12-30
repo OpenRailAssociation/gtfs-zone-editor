@@ -74,6 +74,9 @@ export const modals: Translation<typeof en> = {
     "Aucune correspondance pour l'instant. Ajoutez-en une ci-dessus pour garantir une correspondance, lui donner un temps minimum ou l'interdire.",
   'transfers.new': 'Nouvelle correspondance',
   'transfers.search': 'Rechercher des stations et des arrêts',
+  'transfers.platform': 'Quai {code}',
+  'transfers.connectionEmpty': 'Aucune correspondance entre ces arrêts.',
+  'transfers.showAll': 'Afficher toutes les correspondances',
   'translations.title': 'Traductions',
   'translations.intro':
     'Les traductions des textes du flux. Choisissez un champ pour traduire ses valeurs par langue, ou ouvrez Toutes les lignes pour les lignes brutes.',

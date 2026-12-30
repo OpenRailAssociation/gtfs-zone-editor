@@ -75,6 +75,9 @@ export const modals: Translation<typeof en> = {
     'Noch keine Umstiege. Legen Sie oben einen an, um einen Anschluss zu garantieren, ihm eine Mindestzeit zu geben oder ihn auszuschließen.',
   'transfers.new': 'Neuer Umstieg',
   'transfers.search': 'Stationen und Haltestellen suchen',
+  'transfers.platform': 'Bahnsteig {code}',
+  'transfers.connectionEmpty': 'Keine Umstiege zwischen diesen Haltestellen.',
+  'transfers.showAll': 'Alle Umstiege anzeigen',
   'translations.title': 'Übersetzungen',
   'translations.intro':
     'Die Übersetzungen der Texte im Feed. Wählen Sie ein Feld, um seine Werte nach Sprache zu übersetzen, oder öffnen Sie „Alle Zeilen“ für die Rohdaten.',

@@ -41,6 +41,7 @@ import {
 import { openModal } from './navigation-actions';
 import { specStoreName } from '../utils/spec-field-edit';
 import { validateTransferRow } from '../utils/fares-rules';
+import { isStopTransfer, transferStopColumns } from '../utils/transfer-stops';
 import { t } from '../i18n/messages';
 import {
   changedEntities,
@@ -73,9 +74,6 @@ const MAX_VIA_LABELS = 3;
 
 /** Editable-table instance id for the stop page's transfers section. */
 const TRANSFERS_INSTANCE = 'stop-transfers';
-
-/** Trip-to-trip transfer types: they name trips, not stops. */
-const LINKED_TRIP_TYPES = new Set([4, 5]);
 
 /** Four arrows from a centre, for moving a stop on the map. */
 function renderMoveIcon(): string {
@@ -506,9 +504,7 @@ export class StopViewController {
       ...fromRows,
       ...toRows.filter((row) => String(row.from_stop_id ?? '') !== stop_id),
     ];
-    const rows = naming.filter(
-      (row) => !LINKED_TRIP_TYPES.has(Number(row.transfer_type ?? 0) || 0)
-    );
+    const rows = naming.filter(isStopTransfer);
     const linkedTripCount = naming.length - rows.length;
 
     const config: EditableTableConfig = {
@@ -517,16 +513,13 @@ export class StopViewController {
       rows,
       deps,
       emptyMessage: t('view.noTransfers'),
-      columnOverrides: {
-        from_stop_id: { widthClass: 'min-w-48' },
-        to_stop_id: { widthClass: 'min-w-48' },
-      },
+      ...transferStopColumns(feed, 'min-w-48'),
       validateRow: validateTransferRow,
       // Hovering a row lights the stop at the other end and its edge, the same
       // read as hovering a stop in the timetable's stop column.
       diffRemovedFilter: (r) =>
         (r.from_stop_id === stop_id || r.to_stop_id === stop_id) &&
-        !LINKED_TRIP_TYPES.has(Number(r.transfer_type ?? 0) || 0),
+        isStopTransfer(r),
       onRowHover: (row) => {
         if (!row) {
           this.dependencies.onStopHover?.(null);

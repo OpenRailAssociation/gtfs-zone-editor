@@ -378,6 +378,9 @@ export class GTFSEditor {
         onEmptyClick: () => {
           this.pageStateManager.setPageState({ type: 'home' });
         },
+        onTransferClick: (connection) => {
+          void openModal({ type: 'transfers' }, { connection });
+        },
       });
       this.stationView.attachDiff(this.diffController);
       this.stationView.initialize();
@@ -917,7 +920,11 @@ export class GTFSEditor {
     router.register('transfers', (_modal, transient) =>
       showTransfersModal(
         { feed: this.feed },
-        { focusStopId: transient.focusStopId, rowKey: transient.rowKey }
+        {
+          focusStopId: transient.focusStopId,
+          rowKey: transient.rowKey,
+          connection: transient.connection,
+        }
       )
     );
 
