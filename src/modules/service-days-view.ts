@@ -27,6 +27,7 @@ import {
   dayAfterKey,
   diffMark,
   focusCell,
+  HIDE_NARROW,
   monthStart,
   renderKey,
   renderMonth,
@@ -299,7 +300,7 @@ export class ServiceDaysView {
         'data-service-runs'
       )}
       ${say(escapeHtml(t('svc.selectDay')), '', 'text-xs opacity-70')}
-      <div class="card bg-base-100 shadow-lg"><div class="card-body block space-y-4 p-4 max-sm:px-1 max-sm:py-2">
+      <div class="@container/card card bg-base-100 shadow-lg"><div class="card-body block space-y-4 p-4 max-sm:px-1 max-sm:py-2 @max-[20rem]/card:px-1">
         ${renderMonthNav(this.month, this.bounds(), 'centered')}
         ${this.renderBounds()}
         ${this.renderDateIssues()}
@@ -544,7 +545,7 @@ export class ServiceDaysView {
     let tone: CellTone = 'none';
     const say = (word: string, icon: string, words: string) => {
       lines.push(
-        `<span class="flex items-center gap-0.5 text-[9px] font-semibold tracking-tighter @min-[380px]/month:text-[length:inherit] @min-[440px]/month:tracking-normal">${icon}<span class="min-w-0">${escapeHtml(word)}</span></span>`
+        `<span class="flex items-center gap-0.5 text-[9px] font-semibold tracking-tighter @min-[380px]/month:text-[length:inherit] @min-[440px]/month:tracking-normal">${icon}<span class="min-w-0 ${HIDE_NARROW}">${escapeHtml(word)}</span></span>`
       );
       spoken.push(words);
     };
@@ -553,7 +554,7 @@ export class ServiceDaysView {
       say(
         t('svc.cell.added'),
         renderTriangleIcon(
-          'size-2.5 shrink-0 -rotate-90 text-success hidden @min-[760px]/month:block'
+          'size-2.5 shrink-0 -rotate-90 text-success hidden @min-[760px]/month:block @max-[300px]/month:block'
         ),
         t('svc.say.added')
       );
@@ -565,7 +566,7 @@ export class ServiceDaysView {
       say(
         t('svc.cell.removed'),
         renderTriangleIcon(
-          'size-2.5 shrink-0 rotate-90 text-error hidden @min-[760px]/month:block'
+          'size-2.5 shrink-0 rotate-90 text-error hidden @min-[760px]/month:block @max-[300px]/month:block'
         ),
         t('svc.say.removed')
       );
@@ -579,18 +580,25 @@ export class ServiceDaysView {
       }
     }
     if (pattern) {
-      for (const [at, field, word, action] of [
+      for (const [at, field, word, short, action] of [
         [
           service!.first,
           'start_date',
           t('svc.cell.starts'),
+          t('svc.cell.startsShort'),
           t('svc.changeStart'),
         ],
-        [service!.last, 'end_date', t('svc.cell.ends'), t('svc.changeEnd')],
+        [
+          service!.last,
+          'end_date',
+          t('svc.cell.ends'),
+          t('svc.cell.endsShort'),
+          t('svc.changeEnd'),
+        ],
       ] as const) {
         if (day === at) {
           lines.push(
-            `<span class="block w-fit font-semibold underline decoration-dotted" data-bound="${field}"${this.picking ? '' : ` title="${escapeHtml(action)}"`}>${escapeHtml(word)}</span>`
+            `<span class="block w-fit font-semibold underline decoration-dotted" data-bound="${field}"${this.picking ? '' : ` title="${escapeHtml(action)}"`}>${bySize(escapeHtml(word), escapeHtml(short), 'narrow')}</span>`
           );
           spoken.push(word);
         }

@@ -167,6 +167,24 @@ test.describe('localization', () => {
     await expect(country(page)).toHaveValue('DK');
   });
 
+  test('undo and redo run right after a country is picked', async ({
+    page,
+  }) => {
+    await go(page, WEEKDAY);
+    await cell(page, '2026-10-17').click();
+    await expect(cell(page, '2026-10-17')).toContainText('Service added');
+    await openLocalization(page);
+    await country(page).focus();
+    await country(page).selectOption('CA');
+    await expect(country(page)).toBeFocused();
+    await page.keyboard.press('Control+z');
+    await expect(cell(page, '2026-10-17')).not.toContainText('Service added');
+    await page.keyboard.press('Control+Shift+z');
+    await expect(cell(page, '2026-10-17')).toContainText('Service added');
+    await expect(country(page)).toBeFocused();
+    await expect(country(page)).toHaveValue('CA');
+  });
+
   test('43 localization', async ({ page }) => {
     await openLocalization(page);
     await country(page).selectOption('CA');

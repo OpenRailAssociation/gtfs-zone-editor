@@ -15,6 +15,8 @@
  * Both funnel into `refreshCurrentTimetable`, which replaces `#schedule-view`
  * in place and carries the scroll position, the open cell editor and the grid
  * selection across the rebuild.
+ *
+ * An edit that takes its service out of the feed closes it.
  */
 
 import type { ScheduleController } from './schedule-controller';
@@ -31,6 +33,7 @@ import {
   dropTripInState,
   resolveTripTarget,
   timetableNavigation,
+  timetableServiceGone,
 } from '../utils/timetable-trip';
 
 export interface TimetableModalDeps {
@@ -173,6 +176,31 @@ export async function showTimetableModal(
   };
   getPageStateManager().addNavigationHandler(onNavigate);
 
+  // Closes the modal when an edit, mostly an undo or a redo, took away the
+  // service it shows. A rename has re-pointed the timetable by now.
+  const closeIfServiceGone = async () => {
+    const target = scheduleController.wantedTimetable();
+    if (!target) {
+      return;
+    }
+    const { version, feedGeneration } = feed;
+    const gone = await timetableServiceGone(feed, target);
+    // After another edit its own check decides.
+    if (
+      !gone ||
+      closed ||
+      feed.version !== version ||
+      feed.feedGeneration !== feedGeneration ||
+      scheduleController.wantedTimetable()?.service_id !== target.service_id
+    ) {
+      return;
+    }
+    console.log(
+      `[TimetableModal] service ${target.service_id} gone, closing timetable`
+    );
+    await getPageStateManager().clearModal();
+  };
+
   const offEdit = feed.onEdit((e) => {
     // In diff mode the summary refresh that follows every edit, failed or not,
     // redraws the timetable with the new marks (`onPageDiffChanged`).
@@ -181,6 +209,9 @@ export async function showTimetableModal(
     }
     dropDeletedHashTrip(feed, e.tables).catch((err: unknown) =>
       console.error('[TimetableModal] dropping deleted trip failed:', err)
+    );
+    closeIfServiceGone().catch((err: unknown) =>
+      console.error('[TimetableModal] closing on a gone service failed:', err)
     );
   });
 

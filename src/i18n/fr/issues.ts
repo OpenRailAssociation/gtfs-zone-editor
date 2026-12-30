@@ -168,6 +168,8 @@ export const issues: Translation<typeof en> = {
   'issues.trimServiceApply_one': 'Raccourcir {count} service',
   'issues.trimServiceApply_other': 'Raccourcir {count} services',
   'issues.trimServiceConfirm':
+    'Raccourcir {services} aux dates du flux ? `start_date` et `end_date` y sont ramenés. Une seule annulation suffit pour revenir en arrière.',
+  'issues.trimServiceDeleteConfirm':
     'Raccourcir {services} aux dates du flux ? `start_date` et `end_date` y sont ramenés, avec suppression au-delà : {exceptions}. Une seule annulation suffit pour revenir en arrière.',
   'issues.trimTo': 'Raccourcir : {range}',
   'issues.trimToDelete': 'Raccourcir : {range}, supprimer {exceptions}',

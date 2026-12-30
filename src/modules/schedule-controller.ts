@@ -1684,6 +1684,11 @@ export class ScheduleController {
     };
   }
 
+  /** `shownTimetable`, or the one being switched to. */
+  public wantedTimetable(): TimetableTarget | null {
+    return this.switchingTo ?? this.shownTimetable();
+  }
+
   /** Scroll to and highlight a trip in the timetable on screen. */
   public focusTrip(tripId: string): void {
     const view = document.getElementById('schedule-view');

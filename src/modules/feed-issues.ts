@@ -1354,16 +1354,19 @@ const ISSUE_KINDS: Record<IssueCode, IssueKind> = {
           apply: (selected) =>
             t('issues.trimServiceApply', { count: selected.length }),
           destructive: true,
-          confirm: (entities) =>
-            tHtml('issues.trimServiceConfirm', {
-              services: t('count.services', { count: entities.length }),
-              exceptions: t('count.exceptions', {
-                count: entities.reduce(
-                  (sum, entity) => sum + (entity.cleanup?.removes ?? 0),
-                  0
-                ),
-              }),
-            }),
+          confirm: (entities) => {
+            const services = t('count.services', { count: entities.length });
+            const count = entities.reduce(
+              (sum, entity) => sum + (entity.cleanup?.removes ?? 0),
+              0
+            );
+            return count === 0
+              ? tHtml('issues.trimServiceConfirm', { services })
+              : tHtml('issues.trimServiceDeleteConfirm', {
+                  services,
+                  exceptions: t('count.exceptions', { count }),
+                });
+          },
           run: async (entities, deps) =>
             describeServiceTrim(await trimServices(entities, deps.feed)),
         },

@@ -115,6 +115,11 @@ export interface MonthOptions {
 
 const CELL_CLASS =
   'flex min-w-0 cursor-pointer flex-col items-stretch justify-start gap-px rounded border text-left break-words hyphens-auto @min-[760px]/month:hyphens-manual focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary';
+// In the narrowest panel a word that does not fit is cut, not broken in two.
+const NARROW_CLASS =
+  '@max-[300px]/month:px-0 @max-[300px]/month:text-[9px] @max-[300px]/month:tracking-tighter @max-[300px]/month:wrap-normal @max-[300px]/month:hyphens-none @max-[300px]/month:[&_span]:overflow-hidden @max-[300px]/month:[&_span]:text-ellipsis';
+/** Hides what the narrowest panel has no room for; a cell's label still says it. */
+export const HIDE_NARROW = '@max-[300px]/month:hidden';
 const SIZE_CLASS =
   'min-h-14 px-px py-0.5 text-[10px] leading-3 tracking-tight @min-[440px]/month:min-h-16 @min-[440px]/month:p-1 @min-[440px]/month:tracking-normal @min-[440px]/month:text-[11px] @min-[440px]/month:leading-3.5 @min-[760px]/month:min-h-20 @min-[760px]/month:p-1.5 @min-[760px]/month:text-xs @min-[760px]/month:leading-4';
 
@@ -158,6 +163,7 @@ function renderCell(day: EpochDay, options: MonthOptions): string {
   const classes = [
     CELL_CLASS,
     SIZE_CLASS,
+    NARROW_CLASS,
     TONE_CLASS[tone],
     selected ? 'z-1 ring-3 ring-primary' : '',
   ].filter(Boolean);
@@ -196,20 +202,22 @@ export function renderMonth(month: EpochDay, options: MonthOptions): string {
 
 /**
  * `long` in a month of at least that width, else `short`. Both trusted HTML.
- * A sidebar is `medium` and a phone neither.
+ * A sidebar is `medium`, a phone neither, and only the narrowest panel is less
+ * than `narrow`.
  */
 export function bySize(
   long: string,
   short: string,
-  from: 'medium' | 'wide' = 'wide'
+  from: 'narrow' | 'medium' | 'wide' = 'wide'
 ): string {
   if (long === short) {
     return long;
   }
-  const [longClass, shortClass] =
-    from === 'wide'
-      ? ['hidden @min-[760px]/month:block', '@min-[760px]/month:hidden']
-      : ['hidden @min-[440px]/month:block', '@min-[440px]/month:hidden'];
+  const [longClass, shortClass] = {
+    wide: ['hidden @min-[760px]/month:block', '@min-[760px]/month:hidden'],
+    medium: ['hidden @min-[440px]/month:block', '@min-[440px]/month:hidden'],
+    narrow: [HIDE_NARROW, 'hidden @max-[300px]/month:inline'],
+  }[from];
   return `<span class="${longClass}">${long}</span><span class="${shortClass}">${short}</span>`;
 }
 

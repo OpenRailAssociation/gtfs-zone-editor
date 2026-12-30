@@ -7,7 +7,12 @@
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import type { EpochDay } from 'gtfs-zone-web-common/gtfs/service-rule';
 import { t } from '../i18n/messages';
-import { bySize, diffMark, type DayCell } from '../utils/calendar-grid';
+import {
+  bySize,
+  diffMark,
+  HIDE_NARROW,
+  type DayCell,
+} from '../utils/calendar-grid';
 import {
   comparisonOn,
   dateWords,
@@ -83,7 +88,7 @@ export function calendarCell(
         'hidden opacity-80 @min-[760px]/month:block'
       );
     }
-    line(escapeHtml(count), 'block opacity-80');
+    line(escapeHtml(count), `block opacity-80 ${HIDE_NARROW}`);
     spoken.push(
       extra ? t('cal.sameAs', { name: dayTypeName(name) }) : dayTypeName(name),
       count
@@ -110,7 +115,7 @@ export function calendarCell(
         count
       );
     } else {
-      line(escapeHtml(count));
+      line(escapeHtml(count), HIDE_NARROW);
       spoken.push(t('cal.specialDay'), count);
     }
   } else if (inFeed) {
@@ -126,7 +131,7 @@ export function calendarCell(
     );
   }
   if (periodStarts) {
-    line(escapeHtml(t('cal.newPeriod')), 'opacity-80');
+    line(escapeHtml(t('cal.newPeriod')), `opacity-80 ${HIDE_NARROW}`);
     spoken.push(t('cal.newPeriod'));
   }
   if (edge.length > 0) {

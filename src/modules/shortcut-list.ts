@@ -94,6 +94,7 @@ export function editorShortcuts(host: ShortcutHost): ShortcutCommand[] {
       keys: 'ctrl+z',
       description: t('shortcut.undo'),
       allowInModal: () => true,
+      allowInSelect: true,
       handler: (e) => {
         e?.preventDefault();
         return host.feed?.isOpen && host.feed.canUndo
@@ -105,6 +106,7 @@ export function editorShortcuts(host: ShortcutHost): ShortcutCommand[] {
       keys: 'ctrl+shift+z',
       description: t('shortcut.redo'),
       allowInModal: () => true,
+      allowInSelect: true,
       handler: (e) => {
         e?.preventDefault();
         return host.feed?.isOpen && host.feed.canRedo
