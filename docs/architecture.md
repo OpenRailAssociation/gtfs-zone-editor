@@ -563,7 +563,8 @@ nothing of services. `e2e/service-calendar.spec.ts` covers the whole.
 ### Editing a service's days
 
 `ServiceDaysView` (`src/modules/service-days-view.ts`) draws one service on
-its page, on the same grid, with each day a switch. `setDayOps`
+its page, on the same grid, with each day a switch: the year, or one month
+where two do not fit side by side (`yearFits`). `setDayOps`
 (`src/utils/service-day-edit.ts`) turns a day on or off by writing or deleting
 its `calendar_dates` row, never the `calendar` row, and leaves the date with
 the one row it needs: none when the weekly pattern already says so, never one

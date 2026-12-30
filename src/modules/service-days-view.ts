@@ -1,6 +1,6 @@
 /**
- * The days one service runs, on its page: a month, or all its months a year at
- * a time, where a day is a switch that adds the service or takes it away
+ * The days one service runs, on its page: a year of months, or one month where
+ * the page is narrow, where a day is a switch that adds the service or takes it away
  * (`setDayOps`), and under it the holidays it can be taken off in one step, its
  * added and removed dates and a field to set any date. In diff mode the days
  * it gained or lost are marked.
@@ -34,17 +34,18 @@ import {
   renderMonth,
   swatch,
   todayDay,
+  watchWidth,
+  yearFits,
   yearOf,
+  YEAR_CLASS,
   type CellTone,
   type DayCell,
 } from '../utils/calendar-grid';
 import {
-  hasYears,
   rememberOpen,
   renderChangeSteps,
   renderMonthNav,
   renderYears,
-  yearScreen,
 } from '../utils/calendar-nav';
 import {
   datesWords,
@@ -86,8 +87,8 @@ interface DaysModel {
   span: DateRange | null;
 }
 
-/** Months past the service's dates that can be turned to, to add days there. */
-const MONTHS_AROUND = 12;
+/** Years past the service's dates that can be turned to, to add days there. */
+const YEARS_AROUND = 1;
 /** Dates named before they are only counted. */
 const NAMED_DATES = 12;
 
@@ -159,6 +160,7 @@ export class ServiceDaysView {
   private readonly holidays: HolidayRegionPicker;
 
   private month: EpochDay = monthStart(todayDay());
+  /** A year of months is drawn, as there is room for it. */
   private all = false;
   /** The day last selected or moved to, which Tab lands on again. */
   private cursor: EpochDay | null = null;
@@ -201,7 +203,6 @@ export class ServiceDaysView {
       this.generation = feed.feedGeneration;
       const { days, span } = this.model;
       this.month = openingMonth(days, span, todayDay());
-      this.all = false;
       this.cursor = null;
       this.toggled.clear();
       this.open.clear();
@@ -242,7 +243,19 @@ export class ServiceDaysView {
       }
     });
     rememberOpen(root, this.open);
+    watchWidth(root, () => this.fit());
     void this.holidays.load();
+  }
+
+  /** Draw a year or a month, by the room there is. */
+  private fit(): void {
+    const width =
+      this.daysRoot?.querySelector('[data-cal-months]')?.clientWidth ?? 0;
+    const all = yearFits(width);
+    if (width > 0 && all !== this.all) {
+      this.all = all;
+      this.redrawDays();
+    }
   }
 
   private redrawDays(): void {
@@ -295,7 +308,7 @@ export class ServiceDaysView {
       )}
       <div class="card bg-base-100 shadow-lg"><div class="card-body block space-y-4 p-4 max-sm:px-1 max-sm:py-2">
         ${this.renderControls()}
-        ${this.all ? this.renderMonths() : this.renderGrid(this.month, 'normal')}
+        <div data-cal-months>${this.all ? this.renderMonths() : this.renderGrid(this.month)}</div>
         ${this.renderLegend()}
       </div></div>`;
   }
@@ -359,8 +372,12 @@ export class ServiceDaysView {
     const today = todayDay();
     const span = this.need().span ?? { first: today, last: today };
     return {
-      first: monthStart(Math.min(span.first, today), -MONTHS_AROUND),
-      last: monthEnd(monthStart(Math.max(span.last, today), MONTHS_AROUND)),
+      first: epochDay(
+        `${yearOf(Math.min(span.first, today)) - YEARS_AROUND}0101`
+      ),
+      last: epochDay(
+        `${yearOf(Math.max(span.last, today)) + YEARS_AROUND}1231`
+      ),
     };
   }
 
@@ -369,45 +386,31 @@ export class ServiceDaysView {
     if (!this.all) {
       return { first: this.month, last: monthEnd(this.month) };
     }
-    return yearScreen(this.need().span, this.month);
+    const year = yearOf(this.month);
+    return { first: epochDay(`${year}0101`), last: epochDay(`${year}1231`) };
   }
 
   private renderControls(): string {
-    const { span } = this.need();
-    const years = hasYears(span);
-    const lead = !this.all
-      ? renderMonthNav(this.month, this.bounds(), years)
-      : years && span
-        ? renderYears(
-            yearOf(span.first),
-            yearOf(span.last),
-            yearOf(this.screen().first)
-          )
-        : `<span class="text-sm font-semibold">${escapeHtml(rangeWords(this.screen()))}</span>`;
-    const show = (all: boolean, label: string) =>
-      `<button type="button" class="btn btn-xs join-item${this.all === all ? ' btn-primary' : ''}" data-cal="all" data-value="${all ? 1 : 0}" data-focus="all-${all}" aria-pressed="${this.all === all}">${escapeHtml(label)}</button>`;
-    return `<div class="flex flex-wrap items-center justify-between gap-2">
-      ${lead}
-      <div class="join">${show(false, t('svc.oneMonth'))}${show(true, t(years ? 'svc.wholeYear' : 'svc.allMonths'))}</div>
-    </div>`;
+    if (!this.all) {
+      return renderMonthNav(this.month, this.bounds(), true);
+    }
+    const { first, last } = this.bounds();
+    return renderYears(yearOf(first), yearOf(last), yearOf(this.month));
   }
 
   private renderMonths(): string {
     const { first, last } = this.screen();
-    return `<div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-5">${monthsBetween(
-      first,
-      last
-    )
+    return `<div class="${YEAR_CLASS}">${monthsBetween(first, last)
       .map(
         (month) => `<section class="space-y-1" data-cal-month="${month}">
         <h3 class="text-sm font-semibold"><span class="${NAME_CLASS}">${escapeHtml(monthWords(month))}</span></h3>
-        ${this.renderGrid(month, 'small')}
+        ${this.renderGrid(month)}
       </section>`
       )
       .join('')}</div>`;
   }
 
-  private renderGrid(month: EpochDay, size: 'normal' | 'small'): string {
+  private renderGrid(month: EpochDay): string {
     const { first, last } = this.screen();
     const today = todayDay();
     const tabStop =
@@ -415,8 +418,6 @@ export class ServiceDaysView {
         (day) => day !== null && first <= day && day <= last
       ) ?? first;
     return renderMonth(month, {
-      size,
-      neighbours: false,
       today,
       tabStop,
       cell: (day) => this.cell(day),
@@ -575,10 +576,6 @@ export class ServiceDaysView {
       case 'year':
         this.goToYear(value);
         return;
-      case 'all':
-        this.all = value === 1;
-        this.redrawDays();
-        return;
       case 'date':
         this.cursor = value;
         this.goTo(value);
@@ -606,10 +603,6 @@ export class ServiceDaysView {
       return;
     }
     if (!focusCell(this.daysRoot, next)) {
-      const span = this.need().span;
-      if (this.all && (!span || next < span.first || next > span.last)) {
-        return;
-      }
       this.month = monthStart(next);
       this.redrawDays();
       focusCell(this.daysRoot, next);

@@ -25,7 +25,6 @@ import type { DayChange } from '../utils/service-day-changes';
 import type { CalendarModel } from './service-calendar-model';
 
 export interface CellState {
-  small: boolean;
   holidays: readonly Holiday[];
   /** The day is open. */
   selected: boolean;
@@ -35,12 +34,12 @@ export interface CellState {
 
 /**
  * What the feed runs on `day`: its type or what differs from the usual one,
- * its holidays, and in diff mode what changed. `small` is a day of the year.
+ * its holidays, and in diff mode what changed.
  */
 export function calendarCell(
   model: CalendarModel,
   day: EpochDay,
-  { small, holidays: listed, selected, highlighted }: CellState
+  { holidays: listed, selected, highlighted }: CellState
 ): DayCell {
   const { types, colors, diff, bounds } = model;
   const type = types.byDate.get(day);
@@ -48,7 +47,7 @@ export function calendarCell(
   const inFeed = range !== null && range.first <= day && day <= range.last;
   const holidays = [...new Set(listed.map(({ name }) => name))];
   const change = diff?.days.get(day);
-  const marks = change ? changeMarks(change, small) : [];
+  const marks = change ? changeMarks(change) : [];
   const periodStarts = types.periods
     .slice(1)
     .some(({ range: period }) => period.first === day);
@@ -57,7 +56,7 @@ export function calendarCell(
   const line = (html: string, classes = '') =>
     lines.push(`<span class="${classes}">${html}</span>`);
   const either = (long: string, short: string) =>
-    small ? escapeHtml(short) : bySize(escapeHtml(long), escapeHtml(short));
+    bySize(escapeHtml(long), escapeHtml(short));
 
   const date = gtfsDateOfDay(day);
   const edge = [
@@ -81,15 +80,13 @@ export function calendarCell(
       'font-semibold block first-letter:uppercase'
     );
     const distinction = distinctionWords(name);
-    if (distinction !== '' && !small) {
+    if (distinction !== '') {
       line(
         escapeHtml(distinction),
         'hidden opacity-80 @min-[760px]/month:block'
       );
     }
-    if (!small) {
-      line(escapeHtml(count), 'hidden opacity-80 @min-[440px]/month:block');
-    }
+    line(escapeHtml(count), 'block opacity-80');
     spoken.push(
       extra ? t('cal.sameAs', { name: dayTypeName(name) }) : dayTypeName(name),
       count
@@ -108,7 +105,7 @@ export function calendarCell(
             (part) => `<span class="inline-block">${escapeHtml(part)}</span>`
           )
           .join(' ');
-      line(small ? words('short') : bySize(words('long'), words('short')));
+      line(bySize(words('long'), words('short')));
       spoken.push(
         t('cal.specialDay'),
         t('cal.comparedWith', { name: dayTypeName(comparison.usual.name) }) +
@@ -128,14 +125,14 @@ export function calendarCell(
   if (holidays.length > 0) {
     line(
       escapeHtml(holidays.join(', ')),
-      `text-[9px] italic opacity-90 @min-[440px]/month:text-[length:inherit] ${small ? 'line-clamp-2' : ''}`
+      'text-[9px] italic opacity-90 @min-[440px]/month:text-[length:inherit] line-clamp-3'
     );
   }
-  if (!small && periodStarts) {
+  if (periodStarts) {
     line(escapeHtml(t('cal.newPeriod')), 'opacity-80');
     spoken.push(t('cal.newPeriod'));
   }
-  if (!small && edge.length > 0) {
+  if (edge.length > 0) {
     line(edge.map(escapeHtml).join(', '), 'font-medium opacity-80');
   }
   lines.push(...marks.map(({ html }) => html));
@@ -157,19 +154,18 @@ export function calendarCell(
   };
 }
 
-function changeMarks(
-  { runs, stopped, withoutTrips }: DayChange,
-  small: boolean
-): { html: string; text: string }[] {
+function changeMarks({
+  runs,
+  stopped,
+  withoutTrips,
+}: DayChange): { html: string; text: string }[] {
   const marks: { html: string; text: string }[] = [];
   const mark = (state: 'added' | 'removed', text: string, short: string) =>
     marks.push({
       text,
       html: diffMark(
         state,
-        small
-          ? escapeHtml(short)
-          : bySize(escapeHtml(text), escapeHtml(short), 'medium')
+        bySize(escapeHtml(text), escapeHtml(short), 'medium')
       ),
     });
   if (runs.length > 0) {

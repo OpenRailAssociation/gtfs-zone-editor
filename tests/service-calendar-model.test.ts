@@ -228,7 +228,6 @@ describe('services and days that differ, drawn', () => {
     const at = await model.loadCalendarModel(feed);
     const cell = (date: string) =>
       calendarCell(at, epochDay(date), {
-        small: false,
         holidays: [],
         selected: false,
         highlighted: null,

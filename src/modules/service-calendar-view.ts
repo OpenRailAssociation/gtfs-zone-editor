@@ -30,6 +30,7 @@ import {
   swatch,
   todayDay,
   yearOf,
+  YEAR_CLASS,
   type DayCell,
 } from '../utils/calendar-grid';
 import {
@@ -340,9 +341,9 @@ export class ServiceCalendarView {
 
   private onClick(event: MouseEvent): void {
     const target = event.target as Element;
-    const cell = target.closest<HTMLElement>('[data-day], [data-other-day]');
+    const cell = target.closest<HTMLElement>('[data-day]');
     if (cell) {
-      this.selectDay(Number(cell.dataset.day ?? cell.dataset.otherDay));
+      this.selectDay(Number(cell.dataset.day));
       return;
     }
     const button = target.closest<HTMLElement>('button[data-cal], a[data-cal]');
@@ -690,10 +691,9 @@ export class ServiceCalendarView {
   private renderMonthGrid(): string {
     const { day } = this;
     return `<div data-cal-grid data-cal-inline>${renderMonth(this.month, {
-      size: 'normal',
       today: todayDay(),
       tabStop: this.tabStop(),
-      cell: (d) => this.cell(d, false),
+      cell: (d) => this.cell(d),
       under: day === null ? null : { day, html: this.renderDetail(day) },
     })}</div>`;
   }
@@ -705,7 +705,7 @@ export class ServiceCalendarView {
     const html = day !== null && inline ? this.renderDetail(day) : '';
     const tabStop = this.tabStop();
     const today = todayDay();
-    const cell = (d: EpochDay) => this.cell(d, true);
+    const cell = (d: EpochDay) => this.cell(d);
     const months = monthsBetween(first, last).map((month) => {
       const starts = types.periods
         .slice(1)
@@ -718,7 +718,6 @@ export class ServiceCalendarView {
         <h4 class="text-base font-semibold"><span class="${NAME_CLASS}">${escapeHtml(monthWords(month))}</span></h4>
         ${starts.join('')}
         ${renderMonth(month, {
-          size: 'small',
           today,
           tabStop,
           cell,
@@ -726,13 +725,12 @@ export class ServiceCalendarView {
         })}
       </section>`;
     });
-    return `<div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-x-5 gap-y-5" data-cal-grid ${inline ? 'data-cal-inline' : ''}>${months.join('')}</div>`;
+    return `<div class="${YEAR_CLASS}" data-cal-grid ${inline ? 'data-cal-inline' : ''}>${months.join('')}</div>`;
   }
 
-  private cell(day: EpochDay, small: boolean): DayCell {
+  private cell(day: EpochDay): DayCell {
     const highlighted = this.highlightSet();
     return calendarCell(this.need(), day, {
-      small,
       holidays: this.holidays.on(day),
       selected: day === this.day,
       highlighted: highlighted ? highlighted.has(day) : null,
