@@ -1,13 +1,10 @@
 /**
- * Service View Controller
- *
- * Comprehensive service view implementation with inline editing and related routes/trips.
- * Provides a single-column layout showing service properties (weekly pattern editor)
- * and related transit routes/trips.
+ * The page of one service: its `service_id` as the fields of any other entity,
+ * the calendar of its days (`ServiceDaysView`) and its timetables.
  */
 
 import type { Agency, Routes } from '../types/gtfs';
-import type { EditorFeed, FeedRow } from '../feed/editor-feed';
+import type { EditorFeed } from '../feed/editor-feed';
 import { normalizeAgencyId } from '../utils/agency-helpers';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import {
@@ -33,7 +30,20 @@ import {
   headerButton,
 } from '../utils/entity-header';
 import { pageDiffOn } from './page-diff';
+import { fieldIssueMarker, rowIssuesSlotAttrs } from './feed-issues';
+import type { ListBoxSlots } from './list-box-slots';
+import { ServiceDaysView } from './service-days-view';
 import { loadServiceData, type ServiceDiff } from './service-timeline';
+import { GTFSSchemas, GTFS_TABLES } from '../types/gtfs';
+import {
+  generateFieldConfigsFromSchema,
+  renderFieldLabel,
+} from '../utils/field-component';
+import {
+  readOnlyValueClass,
+  renderInlineEntityFields,
+} from '../utils/inline-editable-field';
+import { WEEKDAY_COLUMNS } from '../utils/service-calendar';
 
 const CREATE_TIMETABLE_BTN = 'create-timetable-btn';
 const TRIM_TO_FEED_START_BTN = 'trim-to-feed-start-btn';
@@ -49,16 +59,7 @@ const EXTEND_ICON = boundIcon('M20 5v14M4 12h11m0 0-4-4m4 4-4 4');
 
 export interface ServiceViewDependencies {
   feed: EditorFeed;
-  serviceDaysController: {
-    loadDays: (service_id: string) => Promise<void>;
-    renderServiceEditor: (service_id: string) => Promise<string>;
-    renderDays: () => string;
-    renderExceptionsEditor: (
-      service_id: string,
-      exceptions: readonly FeedRow[]
-    ) => Promise<string>;
-    addEventListeners: (container: HTMLElement) => void;
-  };
+  listBoxes: ListBoxSlots;
   onAgencyClick?: (agency_id: string) => void;
   onRouteClick: (route_id: string) => void;
   onTimetableClick: (
@@ -73,9 +74,11 @@ export interface ServiceViewDependencies {
 
 export class ServiceViewController {
   private dependencies: ServiceViewDependencies;
+  private readonly days: ServiceDaysView;
 
   constructor(dependencies: ServiceViewDependencies) {
     this.dependencies = dependencies;
+    this.days = new ServiceDaysView(dependencies.feed);
   }
 
   /**
@@ -88,14 +91,14 @@ export class ServiceViewController {
     );
 
     try {
-      const { feed, serviceDaysController } = this.dependencies;
+      const { feed } = this.dependencies;
       // Asked for together: the worker answers in order and may be validating,
       // so every read that waits for the one before waits for that again.
       const [trips, exceptions, diffs] = await Promise.all([
         feed.find('trips', 'service_id', service_id),
         feed.find('calendar_dates', 'service_id', service_id),
         pageDiffOn() ? loadServiceData(feed, [service_id]) : null,
-        serviceDaysController.loadDays(service_id),
+        this.days.load(service_id),
       ]);
       const calendarDates = exceptions as unknown as {
         date: string;
@@ -126,8 +129,7 @@ export class ServiceViewController {
       const html = `
         <div class="p-4 space-y-4" data-diff-slot>
           ${await this.renderServiceProperties(service_id, calendar, calendarDates, bounds, diff)}
-          ${serviceDaysController.renderDays()}
-          ${await serviceDaysController.renderExceptionsEditor(service_id, exceptions)}
+          ${this.days.render()}
           ${this.renderTimetablesSection(service_id, routes, agencyNameByNormalizedId, tripCountByRoute)}
         </div>
       `;
@@ -170,12 +172,6 @@ export class ServiceViewController {
     bounds: FeedBounds,
     diff: ServiceDiff | undefined
   ): Promise<string> {
-    // Use the service days controller to render the weekly pattern editor
-    const serviceEditorHTML =
-      await this.dependencies.serviceDaysController.renderServiceEditor(
-        service_id
-      );
-
     const startDate =
       calendar.start_date !== undefined ? String(calendar.start_date) : null;
     const endDate =
@@ -232,7 +228,7 @@ export class ServiceViewController {
     return `
       <div class="space-y-4">
         ${entityHeader({
-          titleHtml: escapeHtml(t('view.serviceSchedule')),
+          titleHtml: escapeHtml(t('view.serviceProperties')),
           diffBadge: diff && diffBadge(diff),
           tools: [
             headerButton({
@@ -259,11 +255,48 @@ export class ServiceViewController {
         })}
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
-            ${serviceEditorHTML}
+            <div class="max-w-md">
+              ${await this.renderFields(service_id)}
+            </div>
           </div>
         </div>
       </div>
     `;
+  }
+
+  /**
+   * The service's fields but its dates, which the calendar edits. Renaming
+   * starts from the `calendar` row, so a service of `calendar_dates` alone
+   * shows its id read-only.
+   */
+  private async renderFields(service_id: string): Promise<string> {
+    const calendar = this.dependencies.feed.byKey('calendar', service_id);
+    if (calendar) {
+      return renderInlineEntityFields(
+        GTFS_TABLES.CALENDAR,
+        calendar as Record<string, string | number | undefined>,
+        service_id,
+        [...WEEKDAY_COLUMNS, 'start_date', 'end_date']
+      );
+    }
+    const config = generateFieldConfigsFromSchema(
+      GTFSSchemas[GTFS_TABLES.CALENDAR],
+      { service_id },
+      GTFS_TABLES.CALENDAR
+    ).find((c) => c.field === 'service_id');
+    if (!config) {
+      throw new Error('[ServiceViewController] calendar has no service_id');
+    }
+    const { marker, fieldClass } = fieldIssueMarker(
+      GTFS_TABLES.CALENDAR,
+      service_id,
+      'service_id'
+    );
+    return `
+      <fieldset class="fieldset isolate" ${rowIssuesSlotAttrs(GTFS_TABLES.CALENDAR, service_id)}>
+        <div class="flex items-center gap-1">${renderFieldLabel(config)}${marker}</div>
+        <span class="${readOnlyValueClass(fieldClass)}" title="${escapeHtml(t('svc.renameNeedsRow'))}">${escapeHtml(service_id)}</span>
+      </fieldset>`;
   }
 
   private renderTimetablesHeader(service_id: string): string {
@@ -307,24 +340,45 @@ export class ServiceViewController {
       `;
     }
 
-    const items = routes
-      .map((route) =>
-        renderRouteReference(route as Record<string, unknown>, {
-          agencyName: agencyNameByNormalizedId.get(
-            normalizeAgencyId(route.agency_id)
-          ),
-          tripCount: tripCountByRoute.get(route.route_id),
-          service_id,
-        })
-      )
-      .join('');
+    const agencyName = (route: Routes) =>
+      agencyNameByNormalizedId.get(normalizeAgencyId(route.agency_id));
+    const box = this.dependencies.listBoxes.slot(
+      `service-timetables:${service_id}`,
+      {
+        name: 'service timetables',
+        items: routes,
+        row: (route) =>
+          `<li>${renderRouteReference(route as Record<string, unknown>, {
+            agencyName: agencyName(route),
+            tripCount: tripCountByRoute.get(route.route_id),
+            service_id,
+          })}</li>`,
+        searchText: (route) =>
+          [
+            route.route_short_name,
+            route.route_long_name,
+            route.route_id,
+            agencyName(route),
+          ].join(' '),
+        empty: t('view.noRoutesUsingService'),
+      },
+      {
+        selector: `.${ROUTE_REF_ROW}`,
+        onClick: (row) => {
+          const { routeId } = row.dataset;
+          if (routeId) {
+            this.dependencies.onTimetableClick(routeId, service_id);
+          }
+        },
+      }
+    );
 
     return `
       <div class="space-y-4">
         ${this.renderTimetablesHeader(service_id)}
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
-            <div class="space-y-2">${items}</div>
+            ${box}
           </div>
         </div>
       </div>
@@ -413,7 +467,7 @@ export class ServiceViewController {
    * This should be called after the content is inserted into the DOM
    */
   addEventListeners(container: HTMLElement): void {
-    this.dependencies.serviceDaysController.addEventListeners(container);
+    this.days.mount(container);
 
     // Delete service button
     const deleteServiceBtn = container.querySelector('.delete-service-btn');
@@ -441,18 +495,6 @@ export class ServiceViewController {
       if (service_id) {
         void this.trimOrExtendService(service_id, 'end_date');
       }
-    });
-
-    // Timetable row click goes to the timetable
-    const routeRows = container.querySelectorAll(`.${ROUTE_REF_ROW}`);
-    routeRows.forEach((row) => {
-      row.addEventListener('click', () => {
-        const route_id = row.getAttribute('data-route-id');
-        const service_id = row.getAttribute('data-service-id');
-        if (route_id && service_id) {
-          this.dependencies.onTimetableClick(route_id, service_id);
-        }
-      });
     });
 
     // "+ Timetable" / "Create a timetable" open the route picker

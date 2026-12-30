@@ -1,8 +1,7 @@
 /**
  * Service calendar against the reference, day by day: a day is marked for
  * every service that gained or lost it, whether its dates or its trips
- * changed, and services without trips are told apart. Services count as
- * having the same days only when every date is the same.
+ * changed, and services without trips are told apart.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#service-calendar
  */
 
@@ -13,11 +12,7 @@ import {
   type ServiceDates,
 } from 'gtfs-zone-web-common/gtfs/service-rule';
 import type { ServiceCalendar } from '../src/utils/service-calendar';
-import {
-  dayChanges,
-  serviceDays,
-  servicesWithSameDays,
-} from '../src/utils/service-day-changes';
+import { dayChanges, serviceDays } from '../src/utils/service-day-changes';
 
 const day = (date: string) => epochDay(date);
 
@@ -117,28 +112,5 @@ describe('dayChanges', () => {
       { runs: [], stopped: [], withoutTrips: ['FARE'] },
       { runs: [], stopped: [], withoutTrips: ['FARE'] },
     ]);
-  });
-});
-
-describe('servicesWithSameDays', () => {
-  const live = calendar(
-    {
-      A: service(['20260105', '20260112']),
-      B: service([], { first: '20260105', last: '20260112', weekdays: [0] }),
-      C: service(['20260105']),
-      NEVER: service([]),
-      NEVER_EITHER: service([]),
-    },
-    {}
-  );
-
-  it('finds the same dates however they are written, not a part of them', () => {
-    expect(servicesWithSameDays(live, 'A')).toEqual(['B']);
-    expect(servicesWithSameDays(live, 'C')).toEqual([]);
-  });
-
-  it('finds none for a service without dates or without rows', () => {
-    expect(servicesWithSameDays(live, 'NEVER')).toEqual([]);
-    expect(servicesWithSameDays(live, 'UNKNOWN')).toEqual([]);
   });
 });

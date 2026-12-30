@@ -332,7 +332,7 @@ export const issues: Translation<typeof en> = {
     'Diese Shapes haben dieselben Punkte und dasselbe `shape_dist_traveled` in derselben Reihenfolge. Zusammenführen verweist ihre Fahrten auf die erste Shape jeder Gruppe und löscht die anderen, jede Fahrt zeichnet also dieselbe Linie.',
   'issues.duplicateServices': 'Services mit denselben Verkehrstagen',
   'issues.duplicateServicesNote':
-    'Diese Services haben dieselbe calendar-Zeile (Wochentage und Zeitraum, oder keine) und dieselben `calendar_dates`-Zeilen. Zusammenführen verweist ihre Fahrten und Timeframes auf den ersten Service jeder Gruppe und löscht die anderen, jede Fahrt verkehrt also an denselben Tagen.',
+    'Diese Services fahren an denselben Tagen, auch wenn ihre Zeilen in `calendar` und `calendar_dates` es anders ausdrücken. Beim Zusammenführen werden ihre Fahrten und Zeitfenster dem ersten Service jeder Gruppe zugeordnet und die anderen gelöscht; jede Fahrt fährt also an denselben Tagen.',
   'issues.duplicateStops': 'Nahe Haltestellen mit gleichem Namen',
   'issues.duplicateStopsNote':
     'Diese Haltestellen haben dieselben `stop_name`, `location_type`, `parent_station`, `platform_code`, `stop_code` und `level_id` und liegen höchstens {distance} auseinander. Zusammenführen verweist ihre `stop_times`, transfers und Unterhaltestellen auf die erste Haltestelle jeder Gruppe und löscht die anderen. Prüfen Sie jede Gruppe: Haltestellen für entgegengesetzte Richtungen können denselben Namen tragen.',

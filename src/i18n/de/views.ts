@@ -49,7 +49,7 @@ export const views: Translation<typeof en> = {
   'view.extendTitle':
     '`end_date` auf {date} vorrücken und alle Ausnahmen danach entfernen',
   'view.extendTitleNoRow': 'Alle Ausnahmen danach entfernen',
-  'view.serviceSchedule': 'Verkehrstage',
+  'view.serviceProperties': 'Service-Eigenschaften',
   'view.trimToStart': 'Auf Feed-Beginn kürzen',
   'view.extendToEnd': 'Bis Feed-Ende verlängern',
   'view.addTimetable': '+ Fahrplan',

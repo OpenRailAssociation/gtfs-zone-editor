@@ -176,9 +176,7 @@ describe('prepareReference', () => {
     expect(ref.notes.header).toEqual(['edited']);
     expect(ref.stops.rows[0].stop_id).toBe('S1');
     expect(await activeId()).toBe(second.state.id);
-    expect(await storedIds()).toEqual(
-      [first.state.id, second.state.id].sort()
-    );
+    expect(await storedIds()).toEqual([first.state.id, second.state.id].sort());
     expect(released.size).toBe(1);
   });
 

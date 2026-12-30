@@ -46,7 +46,7 @@ export const views: Translation<typeof en> = {
   'view.extendTitle':
     'Repousser `end_date` au {date} et supprimer toutes les exceptions postérieures',
   'view.extendTitleNoRow': 'Supprimer toutes les exceptions postérieures',
-  'view.serviceSchedule': 'Calendrier du service',
+  'view.serviceProperties': 'Propriétés du service',
   'view.trimToStart': 'Raccourcir au début du flux',
   'view.extendToEnd': "Prolonger jusqu'à la fin du flux",
   'view.addTimetable': '+ Horaire',

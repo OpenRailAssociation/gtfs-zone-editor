@@ -25,7 +25,6 @@ import {
   type ShortcutCommand,
 } from 'gtfs-zone-web-common/ui/keyboard-shortcuts';
 import { ScheduleController } from './modules/schedule-controller';
-import { ServiceDaysController } from './modules/service-days-controller';
 import { ThemeController } from 'gtfs-zone-web-common/ui/theme-controller';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import {
@@ -90,10 +89,10 @@ import {
   showCheckModal,
 } from './modules/check-modal';
 import { openStorage, showStorageModal } from './modules/storage-modal';
+import { showLocalizationModal } from './modules/localization-modal';
 import { deepRunCount } from './modules/check-deep';
 import { ShapesManager } from './modules/shapes-manager';
 import { DOCK_ICONS, NAVBAR_ACTIONS } from './modules/navbar-action-list';
-import { getUnits, setUnits } from './utils/units';
 import {
   renderDockIcons,
   renderNavbarActions,
@@ -176,7 +175,6 @@ export class GTFSEditor {
   public keyboardShortcuts: KeyboardShortcuts;
   private shortcutCommands: ShortcutCommand[];
   public scheduleController: ScheduleController;
-  public serviceDaysController: ServiceDaysController;
   public themeController: ThemeController;
   public pageStateManager: PageStateManager;
   public historyController: HistoryController;
@@ -198,12 +196,7 @@ export class GTFSEditor {
     this.editor = new Editor();
     this.uiController = new UIController();
     this.scheduleController = new ScheduleController(this.feed);
-    this.serviceDaysController = new ServiceDaysController(this.feed);
-    this.browseNavigation = new BrowseNavigation(
-      this.feed,
-      this.mapController,
-      this.serviceDaysController
-    );
+    this.browseNavigation = new BrowseNavigation(this.feed, this.mapController);
     this.searchController = new SearchController<SearchPayload>({
       getGroups: () => buildSearchGroups(this.feed),
       getRemoteEntries: (query, signal) =>
@@ -529,11 +522,11 @@ export class GTFSEditor {
       document
         .getElementById('storage-btn')
         ?.addEventListener('click', () => openStorage());
-      // Switch units and reload, like the locale menu.
-      document.getElementById('units-toggle')?.addEventListener('click', () => {
-        setUnits(getUnits() === 'metric' ? 'imperial' : 'metric');
-        window.location.reload();
-      });
+      document
+        .getElementById('localization-btn')
+        ?.addEventListener('click', () => {
+          void openModal({ type: 'localization' });
+        });
       initCheckBadge();
       initCheckLinks();
       // An entity page's issue markers come from the last pass, which lands
@@ -988,6 +981,8 @@ export class GTFSEditor {
     router.register('storage', (modal) =>
       showStorageModal({ feed: this.feed }, modal.table)
     );
+
+    router.register('localization', () => showLocalizationModal(this.feed));
 
     this.pageStateManager.addNavigationHandler((event) => {
       router.sync(event.to);

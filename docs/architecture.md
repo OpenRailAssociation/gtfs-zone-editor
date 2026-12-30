@@ -18,7 +18,7 @@ references explicitly.
 | Editor     | `editor.ts` (Files table viewer, Clusterize grid), `ui.ts` (file list / editor / preview state machine), `history-controller.ts` (Changes panel UI)                       |
 | Navigation | `page-state-manager.ts`, `breadcrumbs.ts`, `objects-navigation.ts`, `page-content-renderer.ts`                                                                            |
 | Views      | `schedule-controller.ts`, `service-days-controller.ts`, `stop-view-controller.ts`, `timetable-*.ts`                                                                       |
-| UI         | `navbar-action-list.ts`, `shortcut-list.ts`, `help-pages.ts`, `tab-lock.ts`                                                                                               |
+| UI         | `navbar-action-list.ts`, `localization-modal.ts`, `shortcut-list.ts`, `help-pages.ts`, `tab-lock.ts`                                                                      |
 
 ## State model
 
@@ -563,7 +563,10 @@ marked as such, next to its type: an edit to one service often also turns a
 date into a special day, which alone would not say what changed.
 `tests/service-calendar-model.test.ts` and `tests/service-day-changes.test.ts`
 hold this. Holidays are drawn when they arrive and never waited for
-(`HolidayRegionPicker`). The grid itself (`src/utils/calendar-grid.ts`) knows
+(`HolidayRegionPicker`). The region is chosen in the
+[Localization modal](#localization); `EditorFeed.onHolidayRegionChanged` tells
+every picker, each of which redraws its calendar once
+(`tests/holiday-region-picker.test.ts`). The grid itself (`src/utils/calendar-grid.ts`) knows
 nothing of services. `e2e/service-calendar.spec.ts` covers the whole.
 
 ### Editing a service's days
@@ -581,16 +584,12 @@ last one left, and are kept when the user leaves the page meanwhile.
 the page, which asks the worker for all it needs at once: a read that waits for
 the one before also waits for whatever the worker or the map does in between.
 
-Under the calendar, `calendar_dates` is one folded list of added and removed
-dates, open while one of them differs from the reference. A field there sets
-any date through `setDayOps` too, for dates the calendar is far from. The list
-says which rows only repeat the weekly pattern, and deletes or reverts single
-rows.
-
-Excluding holidays takes the picked dates off in one patch through the same
-function. It lists every holiday the service runs on between start and end, and ticks
-those `suggestsExclusion` names: the ones the whole region keeps, each once
-([ADR 0003](adr/0003-service-day-types-and-holidays.md#holidays)).
+The calendar is also where the `calendar` row is edited: the weekday names over
+the days are switches of the weekly pattern, and Starts and Ends take the next
+day selected. A service without the row gets one with its first weekday. The
+form above has only the fields the calendar does not show. In diff mode the
+old pattern, the old start and end and each `calendar_dates` row that differs
+can be reverted there, also when the rows differ and the days do not.
 `e2e/service-page.spec.ts` covers the page.
 
 ## Check issues
@@ -685,9 +684,18 @@ be an endpoint. What a click means is web-common's `map/station-click` and is
 tested there; `src/modules/map-click-chooser.ts` adds the marks of diff mode, held
 by `tests/map-click-chooser.test.ts`.
 
+## Localization
+
+The Localization modal (`src/modules/localization-modal.ts`, `modal=localization`)
+has the language, the [units](#units) and the feed's
+[holiday region](#service-calendar). Language and units are read at boot, so
+changing one reloads the page once `EditorFeed.settled` says that every edit is
+saved; the modal in the URL brings the same feed back. A session without
+storage asks first when the feed has edits. `e2e/localization.spec.ts` covers it.
+
 ## Units
 
-Metric is the default; the navbar `units-toggle` switches to imperial and
+Metric is the default; the Localization modal switches to imperial and
 reloads. The setting is read and written only through `getUnits` /
 `setUnits` in `src/utils/units.ts`. All maths and stored values are metres
 (speeds m/s or km/h); imperial is display only, through `formatDistance`,

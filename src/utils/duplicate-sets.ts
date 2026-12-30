@@ -1,10 +1,13 @@
 /**
  * Which shapes, services and stops are duplicates: shapes with the same points
  * (coordinates and shape_dist_traveled, in sequence order), services that run
- * on the same dates by the same calendar row and calendar_dates rows, and
+ * on the same days, and
  * stops with the same name and identifying fields within a few metres.
  * Each set keeps its first id in sort order; the others merge into it.
  */
+
+import { ServiceDatesBuilder, WEEKDAY_COLUMNS } from './service-calendar';
+import { serviceDays } from './service-day-changes';
 
 type Row = Record<string, string | undefined>;
 
@@ -107,35 +110,30 @@ export function sameShape(a: Row[], b: Row[]): boolean {
   return sameNumbers(coordsA, coordsB) && sameNumbers(distsA, distsB);
 }
 
-const CALENDAR_FIELDS = [
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-  'sunday',
-  'start_date',
-  'end_date',
-] as const;
-
 /**
- * A service's dates as one string: its calendar row's days and range (or none)
- * and its calendar_dates rows, sorted. Equal strings run on the same dates.
+ * A service's dates as one string, from its calendar row (or none) and its
+ * calendar_dates rows: equal strings run on the same days, however the rows
+ * put it. Null for a service that never runs, which has nothing to compare.
  */
-export function serviceSignature(
+export function serviceDaysKey(
   calendar: Row | null | undefined,
   dates: Row[]
-): string {
-  const days = calendar
-    ? CALENDAR_FIELDS.map((field) => (calendar[field] ?? '').trim()).join(',')
-    : '-';
-  const exceptions = dates
-    .map(
-      (row) => `${(row.date ?? '').trim()}:${(row.exception_type ?? '').trim()}`
-    )
-    .sort();
-  return `${days}|${exceptions.join(',')}`;
+): string | null {
+  const builder = new ServiceDatesBuilder();
+  if (calendar) {
+    builder.addCalendar(
+      '',
+      calendar.start_date ?? '',
+      calendar.end_date ?? '',
+      WEEKDAY_COLUMNS.map((day) => calendar[day] ?? '')
+    );
+  }
+  for (const { date, exception_type } of dates) {
+    builder.addException('', date ?? '', exception_type ?? '');
+  }
+  const service = builder.services.get('');
+  const days = service ? serviceDays(service) : [];
+  return days.length === 0 ? null : days.join();
 }
 
 const EARTH_RADIUS_M = 6_371_008.8;

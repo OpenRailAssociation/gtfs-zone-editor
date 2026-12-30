@@ -66,34 +66,6 @@ export function renderChangeSteps(
 }
 
 /**
- * Keep in `open` the `data-open` keys of the `<details>` opened under `root`,
- * so that a redraw can open them again. `onToggle` runs after a change.
- */
-export function rememberOpen(
-  root: HTMLElement,
-  open: Set<string>,
-  onToggle: (key: string) => void = () => {}
-): void {
-  root.addEventListener(
-    'toggle',
-    (event) => {
-      const details = event.target as HTMLDetailsElement;
-      const key = details.dataset.open;
-      if (key === undefined || details.open === open.has(key)) {
-        return;
-      }
-      if (details.open) {
-        open.add(key);
-      } else {
-        open.delete(key);
-      }
-      onToggle(key);
-    },
-    true
-  );
-}
-
-/**
  * Previous and next month around the shown one, and Today. `first` and `last`
  * are the dates the months can be turned to; `years` adds a year select.
  */

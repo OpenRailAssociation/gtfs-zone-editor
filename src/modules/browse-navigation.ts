@@ -67,7 +67,6 @@ export class BrowseNavigation {
   public uiController: {
     showFileInEditor: (filename: string, rowId?: string) => void;
   } | null = null; // Will be set after initialization
-  private readonly serviceDaysController: ContentRendererDependencies['serviceDaysController'];
   public searchQuery: string = '';
   private container: HTMLElement | null = null;
   private isLoading: boolean = false;
@@ -110,11 +109,9 @@ export class BrowseNavigation {
       refreshZones: () => void;
       focusFeed: (moveCamera?: boolean) => void;
       highlightAgencyRoutes: (agency_id: string, moveCamera?: boolean) => void;
-    },
-    serviceDaysController: ContentRendererDependencies['serviceDaysController']
+    }
   ) {
     this.mapController = mapController;
-    this.serviceDaysController = serviceDaysController;
   }
 
   initialize(containerId: string): void {
@@ -167,7 +164,6 @@ export class BrowseNavigation {
   private initializeContentRenderer(): void {
     const dependencies: ContentRendererDependencies = {
       feed: this.feed,
-      serviceDaysController: this.serviceDaysController,
       mapController: {
         highlightRoute: (route_id, moveCamera) =>
           this.mapController.highlightRoute(route_id, moveCamera),

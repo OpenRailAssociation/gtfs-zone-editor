@@ -140,9 +140,6 @@ const CREATE_NETWORK = '\0create-network';
 export interface ContentRendererDependencies {
   feed: EditorFeed;
 
-  // Service days controller for calendar editing
-  serviceDaysController: ServiceViewDependencies['serviceDaysController'];
-
   // Map controller for visualization updates
   mapController: {
     highlightRoute: (route_id: string, moveCamera: boolean) => void;
@@ -277,7 +274,7 @@ export class PageContentRenderer {
     // Initialize ServiceViewController with current dependencies
     const serviceViewDependencies: ServiceViewDependencies = {
       feed,
-      serviceDaysController: dependencies.serviceDaysController,
+      listBoxes: this.listBoxes,
       onAgencyClick: dependencies.onAgencyClick,
       onRouteClick: dependencies.onRouteClick,
       onTimetableClick: dependencies.onTimetableClick,

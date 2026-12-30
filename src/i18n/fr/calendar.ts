@@ -3,51 +3,11 @@ import type { calendar as en } from '../en/calendar';
 
 /** Service calendar, in French. */
 export const calendar: Translation<typeof en> = {
-  'svc.loadFailed': "Échec du chargement de l'éditeur de service",
-  'svc.dayFailed': 'Échec de la mise à jour de {day}',
   'svc.weeklyPattern': 'Jours de la semaine',
-  'svc.dateRange': 'Période',
   'svc.renameNeedsRow':
-    'Seul un service ayant une ligne `calendar.txt` peut être renommé. Activez un jour de la semaine pour en créer une.',
+    'Seul un service avec une ligne dans `calendar.txt` peut être renommé. Sélectionnez un jour de la semaine dans le calendrier pour en créer une.',
   'svc.noCalendarRow':
-    "Ce service n'a pas de ligne `calendar.txt`, donc pas de période. Ses dates sont celles indiquées ci-dessous. Activez un jour de la semaine pour en créer une.",
-  'svc.setRangeBeforeHolidays':
-    "Définissez une date de début et de fin avant d'exclure les jours fériés.",
-  'svc.holidays.title': 'Exclure les jours fériés',
-  'svc.holidays.running':
-    'Le service circule ces jours fériés. Choisissez ceux à exclure.',
-  'svc.holidays.willExclude': 'Exclure',
-  'svc.holidays.willKeep': 'Laisser tel quel',
-  'svc.holidays.addedDate': 'date ajoutée',
-  'svc.holidays.pickOne': 'Choisissez au moins un jour férié',
-  'svc.holidays.exclude_one': 'Exclure {count} jour férié',
-  'svc.holidays.exclude_other': 'Exclure {count} jours fériés',
-  'svc.holidays.excluded': 'Déjà exclus :',
-  'svc.holidays.include_one': 'Circuler de nouveau {count} jour férié',
-  'svc.holidays.include_other': 'Circuler de nouveau {count} jours fériés',
-  'svc.holidays.idle': 'Les jours de la semaine ne couvrent pas : {dates}.',
-  'svc.holidays.idleCount':
-    'Les jours de la semaine ne couvrent pas {count} autres jours fériés.',
-  'svc.holidays.none': 'Aucun jour férié sur la période {range}.',
-  'svc.holidays.excludeLabel_one': 'Exclure {count} jour férié de {id}',
-  'svc.holidays.excludeLabel_other': 'Exclure {count} jours fériés de {id}',
-  'svc.holidays.includeLabel_one':
-    'Faire circuler de nouveau {id} {count} jour férié',
-  'svc.holidays.includeLabel_other':
-    'Faire circuler de nouveau {id} {count} jours fériés',
-  'svc.dates.change': 'Changement',
-  'svc.dates.none': 'Aucune date ajoutée ni retirée',
-  'svc.dates.added_one': '{count} date ajoutée',
-  'svc.dates.added_other': '{count} dates ajoutées',
-  'svc.dates.removed_one': '{count} date retirée',
-  'svc.dates.removed_other': '{count} dates retirées',
-  'svc.dates.listed_one': '{count} date indiquée',
-  'svc.dates.listed_other': '{count} dates indiquées',
-  'svc.dates.date': 'Définir une date',
-  'svc.dates.run': 'Circule',
-  'svc.dates.doNotRun': 'Ne circule pas',
-  'svc.dates.runsAlready': 'Le service circule déjà : {date}.',
-  'svc.dates.idleAlready': 'Le service ne circule déjà pas : {date}.',
+    "Ce service n'a pas de ligne dans `calendar.txt`, donc ni date de début ni date de fin. Sélectionnez un jour de la semaine au-dessus des dates pour en créer une.",
   'svc.days': 'Jours de circulation',
   'svc.runs': 'Circule : {days}.',
   'svc.runsOn': 'Circule : {days}.',
@@ -59,9 +19,26 @@ export const calendar: Translation<typeof en> = {
     '{count} date ajoutée est avant la date de début ou après la date de fin.',
   'svc.addedOutside_other':
     '{count} dates ajoutées sont avant la date de début ou après la date de fin.',
-  'svc.selectDay': "Choisissez un jour pour l'ajouter ou le retirer.",
-  'svc.patternStays': 'Les jours de la semaine ne changent pas.',
+  'svc.selectDay':
+    "Sélectionnez un jour pour l'ajouter ou le retirer, ou un jour de la semaine au-dessus des dates pour modifier le rythme hebdomadaire.",
   'svc.sameAsReference': 'Les mêmes jours que dans la référence.',
+  'svc.sameDaysOtherRows':
+    "Les mêmes jours que dans la référence, mais d'autres lignes dans `calendar_dates.txt`.",
+  'svc.changedDates':
+    'Dates ajoutées et retirées qui diffèrent de la référence :',
+  'svc.weekdaysWere': 'Jours de la semaine avant :',
+  'svc.weekdays': 'Jours de la semaine',
+  'svc.weekdayOn': 'Circuler chaque {day}',
+  'svc.weekdayOff': 'Ne plus circuler chaque {day}',
+  'svc.notSet': 'non défini',
+  'svc.pickStart': 'Sélectionnez le jour où le service commence.',
+  'svc.pickEnd': 'Sélectionnez le jour où le service se termine.',
+  'svc.startAfterEnd':
+    'Le service ne peut pas commencer après sa fin, le {date}.',
+  'svc.endBeforeStart':
+    'Le service ne peut pas se terminer avant son début, le {date}.',
+  'svc.startLabel': 'Commencer {id} le {date}',
+  'svc.endLabel': 'Terminer {id} le {date}',
   'svc.cell.runs': 'Circule',
   'svc.cell.added': 'Ajouté',
   'svc.cell.removed': 'Retiré',
@@ -84,13 +61,9 @@ export const calendar: Translation<typeof en> = {
   'svc.key.beyond': 'Avant la date de début ou après la date de fin',
   'svc.key.diff':
     'Circule désormais, ou ne circule plus, par rapport à la référence',
-  'svc.sameDays_one': '{count} autre service a les mêmes jours',
-  'svc.sameDays_other': '{count} autres services ont les mêmes jours',
   'svc.addDayLabel': 'Faire circuler {id} : {date}',
   'svc.removeDayLabel': 'Ne pas faire circuler {id} : {date}',
   'svc.daysFailed': "Les jours du service n'ont pas pu être modifiés",
-  'svc.alreadyInPattern': 'déjà dans les jours de la semaine',
-  'svc.notInPattern': 'hors des jours de la semaine',
   'svc.noWeekdays': 'aucun jour de la semaine',
   'svc.revertWeekdays': 'Rétablir les jours de la semaine de la référence',
   'timeline.noData': 'Aucune donnée de service disponible',

@@ -178,7 +178,7 @@ test.describe('service calendar', () => {
     for (const weekday of ['friday', 'saturday']) {
       const toggle = page
         .locator(
-          `.day-toggle[data-day="${weekday}"], [data-service-days] [data-cal="weekday"][data-value="${weekday}"]`
+          `[data-service-days] [data-cal="weekday"][data-value="${weekday}"]`
         )
         .first();
       const was = await toggle.getAttribute('aria-pressed');

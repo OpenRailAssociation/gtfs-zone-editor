@@ -46,6 +46,7 @@ export const MODAL_TYPES = [
   'files',
   'check',
   'storage',
+  'localization',
 ] as const;
 
 export type ModalType = (typeof MODAL_TYPES)[number];
