@@ -1,6 +1,5 @@
 import { showHelpModal } from 'gtfs-zone-web-common/ui/help-modal';
 import type { ShortcutCommand } from 'gtfs-zone-web-common/ui/keyboard-shortcuts';
-import { modalStackDepth } from 'gtfs-zone-web-common/ui/modal-utils';
 import { t } from '../i18n/messages';
 
 /**
@@ -77,10 +76,7 @@ export function editorShortcuts(host: ShortcutHost): ShortcutCommand[] {
       description: t('shortcut.clearSearch'),
       allowInInputFields: true,
       handler: () => {
-        // Escape in a modal closes it, and the page below stays as it was.
-        if (modalStackDepth() === 0) {
-          clearSearches(host);
-        }
+        clearSearches(host);
       },
     },
     {
@@ -97,6 +93,7 @@ export function editorShortcuts(host: ShortcutHost): ShortcutCommand[] {
     {
       keys: 'ctrl+z',
       description: t('shortcut.undo'),
+      allowInModal: isTimetable,
       handler: (e) => {
         e?.preventDefault();
         return host.feed?.isOpen && host.feed.canUndo
@@ -107,6 +104,7 @@ export function editorShortcuts(host: ShortcutHost): ShortcutCommand[] {
     {
       keys: 'ctrl+shift+z',
       description: t('shortcut.redo'),
+      allowInModal: isTimetable,
       handler: (e) => {
         e?.preventDefault();
         return host.feed?.isOpen && host.feed.canRedo
@@ -115,6 +113,11 @@ export function editorShortcuts(host: ShortcutHost): ShortcutCommand[] {
       },
     },
   ];
+}
+
+/** The timetable is a modal that edits the feed, so undo belongs in it. */
+function isTimetable(topModal: HTMLElement): boolean {
+  return topModal.querySelector('#schedule-view') !== null;
 }
 
 function focusMapSearch(): void {
