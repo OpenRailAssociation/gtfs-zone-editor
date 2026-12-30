@@ -163,7 +163,13 @@ import {
   serviceRuns,
   totalServiceWindow,
 } from '../utils/calendar-rules';
+import { feedInfoBounds } from '../utils/feed-bounds';
 import { todayGtfsDate } from '../utils/gtfs-date';
+import {
+  activeOutside,
+  dayBounds,
+  outsideFeedProblem,
+} from '../utils/service-trim';
 import {
   buildStopCoordResolver,
   hasValidCoords,
@@ -205,6 +211,11 @@ export interface ValidationEntity {
   field: string;
   /** Value of that field. */
   value: string;
+  /**
+   * What a service's issue is about in place of `field`: fields of its
+   * `calendar` row and dates, which its page marks.
+   */
+  concerns?: { fields: string[]; dates: string[] };
   /**
    * A cleanup's proposal: the value it writes, rows it deletes with it, and
    * for a merge the ids merged into the row.
@@ -3230,7 +3241,7 @@ function* feedInfoWindow(c: Sweep): Pass {
     }
     c.push(
       'info',
-      `feed_info ${field} ${value}, services run ${field === 'feed_start_date' ? 'from' : 'until'} ${edge}`,
+      `feed_info ${field} ${value}, services are active ${field === 'feed_start_date' ? 'from' : 'until'} ${edge}`,
       'service_window_outside_feed_period',
       GTFS_TABLES.FEED_INFO,
       null,
@@ -3405,6 +3416,58 @@ function* serviceDates(c: Sweep): Pass {
       }
     }
   });
+
+  // Services active outside the feed's dates, one issue each
+  const bounds = dayBounds(feedInfoBounds(feedInfos));
+  if (!bounds) {
+    return;
+  }
+  const outside = new Map<string, Row[]>();
+  for (const [id, serviceRunsOf] of runs) {
+    if (activeOutside(serviceRunsOf, bounds)) {
+      outside.set(id, []);
+    }
+  }
+  if (outside.size === 0) {
+    return;
+  }
+  for (const row of dateRows) {
+    outside.get((row.service_id ?? '').trim())?.push(row);
+  }
+  for (const [id, dates] of outside) {
+    const calIndex = calendarAt.get(id);
+    const calendar =
+      calIndex === undefined ? undefined : calendarRows[calIndex];
+    const problem = outsideFeedProblem(runs.get(id)!, calendar, dates, bounds);
+    // A service without a calendar row is named by its first date outside.
+    const row =
+      calendar ??
+      dates.find((date) => (date.date ?? '').trim() === problem.dates[0])!;
+    const index = calIndex ?? dateRows.indexOf(row);
+    const file = calendar ? calFile : datesFile;
+    const field = calendar ? 'service_id' : 'date';
+    c.push(
+      'info',
+      `Row ${index + 1}: ${problem.message}`,
+      'service_outside_feed_dates',
+      file,
+      index + 1,
+      {
+        file,
+        id: rowId(tableOf(file), row),
+        field,
+        value: row[field] ?? '',
+        detail: problem.message,
+        concerns: { fields: problem.fields, dates: problem.dates },
+        ...(problem.trim && {
+          cleanup: {
+            after: problem.trim.range.join(' '),
+            removes: problem.trim.removes,
+          },
+        }),
+      }
+    );
+  }
 }
 
 /**

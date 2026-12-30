@@ -22,7 +22,8 @@ import {
   type DayChange,
 } from '../utils/service-day-changes';
 import { diffEntries, guardDiffRead, pageDiffOn } from './page-diff';
-import { calendarDateKeyService, getServiceColor } from './service-timeline';
+import { getServiceColor } from './service-timeline';
+import { calendarDateKeyService } from '../utils/gtfs-primary-keys';
 
 /** A service whose calendar or dates differ from the reference. */
 export interface ServiceChange {

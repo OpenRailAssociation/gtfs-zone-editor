@@ -6,8 +6,6 @@ export const pages: Translation<typeof en> = {
   'page.readOnly':
     'Ce flux est ouvert en lecture seule et ne peut donc pas être corrigé',
   'page.loadFailed': 'Échec du chargement du contenu. Réessayez.',
-  'page.noFeedStart': "`feed_info` n'a pas de `feed_start_date`",
-  'page.noFeedEnd': "`feed_info` n'a pas de `feed_end_date`",
   'page.agencies': 'Agences',
   'page.newAgency': '+ Nouvelle agence',
   'page.noAgencies': 'Aucune agence dans les données GTFS.',
@@ -39,7 +37,6 @@ export const pages: Translation<typeof en> = {
     "Nommer un réseau fait exporter `networks.txt` et `route_networks.txt` plutôt qu'une colonne `network_id` dans `routes.txt`.",
   'page.newAgencyTitle': 'Nouvelle agence',
   'page.newRouteTitle': 'Nouvelle ligne',
-  'page.serviceAtBound': 'Ce service atteint déjà cette limite',
   'page.deleteRouteTitle': 'Supprimer la ligne ?',
   'page.deleteRouteEmpty':
     "Cette ligne n'a aucun voyage. Voulez-vous vraiment la supprimer ?",

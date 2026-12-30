@@ -34,21 +34,7 @@ export const views: Translation<typeof en> = {
   'view.childStops': 'Arrêts enfants',
   'view.noChildStops': 'Aucun arrêt enfant défini.',
   'view.serviceFailed': 'Échec du chargement des informations du service.',
-  'view.alreadyAtStart': 'Commence déjà au début du flux ou après',
-  'view.noEarlyExceptions':
-    "Ce service n'a ni ligne `calendar.txt` ni exception antérieure",
-  'view.trimTitle':
-    'Repousser `start_date` au {date} et supprimer toutes les exceptions antérieures',
-  'view.trimTitleNoRow': 'Supprimer toutes les exceptions antérieures',
-  'view.alreadyAtEnd': 'Finit déjà à la fin du flux ou après',
-  'view.noLateExceptions':
-    "Ce service n'a ni ligne `calendar.txt` ni exception postérieure",
-  'view.extendTitle':
-    'Repousser `end_date` au {date} et supprimer toutes les exceptions postérieures',
-  'view.extendTitleNoRow': 'Supprimer toutes les exceptions postérieures',
   'view.serviceProperties': 'Propriétés du service',
-  'view.trimToStart': 'Raccourcir au début du flux',
-  'view.extendToEnd': "Prolonger jusqu'à la fin du flux",
   'view.addTimetable': '+ Horaire',
   'view.noRoutesUsingService': "Aucune ligne n'utilise ce service.",
   'view.createTimetable': 'Créer un horaire',

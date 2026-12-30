@@ -13,22 +13,12 @@ import {
 } from '../utils/entity-references';
 import { getRouteDisplay } from '../utils/entity-display';
 import {
-  feedBounds,
-  trimOrExtendServices,
-  type FeedBounds,
-} from '../utils/feed-bounds';
-import {
   showOptionPickerModal,
   type OptionPickerItem,
 } from 'gtfs-zone-web-common/ui/option-picker';
 import { t } from '../i18n/messages';
-import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { diffBadge, diffHeaderActions } from '../utils/diff-field';
-import {
-  deleteButton,
-  entityHeader,
-  headerButton,
-} from '../utils/entity-header';
+import { deleteButton, entityHeader } from '../utils/entity-header';
 import { pageDiffOn } from './page-diff';
 import { fieldIssueMarker, rowIssuesSlotAttrs } from './feed-issues';
 import type { ListBoxSlots } from './list-box-slots';
@@ -46,16 +36,6 @@ import {
 import { WEEKDAY_COLUMNS } from '../utils/service-calendar';
 
 const CREATE_TIMETABLE_BTN = 'create-timetable-btn';
-const TRIM_TO_FEED_START_BTN = 'trim-to-feed-start-btn';
-const EXTEND_TO_FEED_END_BTN = 'extend-to-feed-end-btn';
-
-/** An arrow against a bar: the feed's start on the left, its end on the right. */
-function boundIcon(path: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="${path}" /></svg>`;
-}
-
-const TRIM_ICON = boundIcon('M4 5v14M20 12H9m0 0 4-4m-4 4 4 4');
-const EXTEND_ICON = boundIcon('M20 5v14M4 12h11m0 0-4-4m4 4-4 4');
 
 export interface ServiceViewDependencies {
   feed: EditorFeed;
@@ -68,8 +48,6 @@ export interface ServiceViewDependencies {
     direction_id?: string
   ) => void;
   onDeleteService?: (service_id: string) => void;
-  /** Re-render the page after the service's calendar row is trimmed/extended. */
-  onServiceChanged?: (service_id: string) => void;
 }
 
 export class ServiceViewController {
@@ -94,19 +72,12 @@ export class ServiceViewController {
       const { feed } = this.dependencies;
       // Asked for together: the worker answers in order and may be validating,
       // so every read that waits for the one before waits for that again.
-      const [trips, exceptions, diffs] = await Promise.all([
+      const [trips, diffs] = await Promise.all([
         feed.find('trips', 'service_id', service_id),
-        feed.find('calendar_dates', 'service_id', service_id),
         pageDiffOn() ? loadServiceData(feed, [service_id]) : null,
         this.days.load(service_id),
       ]);
-      const calendarDates = exceptions as unknown as {
-        date: string;
-        exception_type: string;
-      }[];
       const diff = diffs?.get(service_id)?.diff;
-      // A service may live only in calendar_dates.txt.
-      const calendar = feed.byKey('calendar', service_id) ?? { service_id };
       const routes = this.routesOfTrips(trips);
       const agencies = this.getAgenciesForRoutes(routes);
 
@@ -124,11 +95,9 @@ export class ServiceViewController {
         );
       }
 
-      const bounds = feedBounds(feed);
-
       const html = `
         <div class="p-4 space-y-4" data-diff-slot>
-          ${await this.renderServiceProperties(service_id, calendar, calendarDates, bounds, diff)}
+          ${await this.renderServiceProperties(service_id, diff)}
           ${this.days.render()}
           ${this.renderTimetablesSection(service_id, routes, agencyNameByNormalizedId, tripCountByRoute)}
         </div>
@@ -163,91 +132,22 @@ export class ServiceViewController {
   }
 
   /**
-   * Render service properties section (weekly pattern editor)
+   * The service's header and its fields
    */
   private async renderServiceProperties(
     service_id: string,
-    calendar: Record<string, unknown>,
-    calendarDates: Array<{ date: string; exception_type: string | number }>,
-    bounds: FeedBounds,
     diff: ServiceDiff | undefined
   ): Promise<string> {
-    const startDate =
-      calendar.start_date !== undefined ? String(calendar.start_date) : null;
-    const endDate =
-      calendar.end_date !== undefined ? String(calendar.end_date) : null;
-    // A service that lives only in calendar_dates.txt has no calendar row at
-    // all, so there is nothing for either button to trim or extend.
-    const hasCalendarRow = startDate !== null || endDate !== null;
-
-    // A service already at the bound can still carry exceptions past it, so the
-    // buttons stay live while there is anything to prune.
-    const strayBefore = bounds.start
-      ? calendarDates.filter((d) => String(d.date) < bounds.start!).length
-      : 0;
-    const strayAfter = bounds.end
-      ? calendarDates.filter((d) => String(d.date) > bounds.end!).length
-      : 0;
-    // Both only move a date later, and trim never inverts the range (see
-    // trimOrExtendServices).
-    const canTrim =
-      hasCalendarRow &&
-      !!bounds.start &&
-      (startDate ?? '') < bounds.start &&
-      (endDate ?? '') >= bounds.start;
-    const canExtend =
-      hasCalendarRow && !!bounds.end && (endDate ?? '') < bounds.end;
-
     // A service in calendar_dates only is one calendar_dates entry by its id.
-    const renameBack = hasCalendarRow
+    const renameBack = this.dependencies.feed.byKey('calendar', service_id)
       ? { table: 'calendar', key: service_id, fields: ['service_id'] }
       : { table: 'calendar_dates', key: service_id };
-
-    const trimDisabled = !bounds.start || (!canTrim && strayBefore === 0);
-    const trimTitle = !bounds.start
-      ? t('page.noFeedStart')
-      : !canTrim && strayBefore === 0
-        ? hasCalendarRow
-          ? t('view.alreadyAtStart')
-          : t('view.noEarlyExceptions')
-        : canTrim
-          ? t('view.trimTitle', { date: bounds.start })
-          : t('view.trimTitleNoRow');
-
-    const extendDisabled = !bounds.end || (!canExtend && strayAfter === 0);
-    const extendTitle = !bounds.end
-      ? t('page.noFeedEnd')
-      : !canExtend && strayAfter === 0
-        ? hasCalendarRow
-          ? t('view.alreadyAtEnd')
-          : t('view.noLateExceptions')
-        : canExtend
-          ? t('view.extendTitle', { date: bounds.end })
-          : t('view.extendTitleNoRow');
 
     return `
       <div class="space-y-4">
         ${entityHeader({
           titleHtml: escapeHtml(t('view.serviceProperties')),
           diffBadge: diff && diffBadge(diff),
-          tools: [
-            headerButton({
-              label: t('view.trimToStart'),
-              icon: TRIM_ICON,
-              hook: TRIM_TO_FEED_START_BTN,
-              data: { 'service-id': service_id },
-              title: trimTitle,
-              disabled: trimDisabled,
-            }),
-            headerButton({
-              label: t('view.extendToEnd'),
-              icon: EXTEND_ICON,
-              hook: EXTEND_TO_FEED_END_BTN,
-              data: { 'service-id': service_id },
-              title: extendTitle,
-              disabled: extendDisabled,
-            }),
-          ],
           diffActions: diff && diffHeaderActions(diff, { renameBack }),
           remove: deleteButton('delete-service-btn', {
             'service-id': service_id,
@@ -421,34 +321,6 @@ export class ServiceViewController {
   }
 
   /**
-   * Set the one service's `start_date` or `end_date` to the matching
-   * `feed_info` bound and drop its exceptions past that edge, as one batch so
-   * a single undo reverts both.
-   */
-  private async trimOrExtendService(
-    service_id: string,
-    field: 'start_date' | 'end_date'
-  ): Promise<void> {
-    const feed = this.dependencies.feed;
-    const bounds = feedBounds(feed);
-    const value = field === 'start_date' ? bounds.start : bounds.end;
-    if (!value) {
-      return;
-    }
-    const { services, exceptions } = await trimOrExtendServices(
-      feed,
-      field,
-      value,
-      new Set([service_id])
-    );
-    if (services === 0 && exceptions === 0) {
-      notify.info(t('page.serviceAtBound'));
-      return;
-    }
-    this.dependencies.onServiceChanged?.(service_id);
-  }
-
-  /**
    * Render error state
    */
   private renderError(message: string): string {
@@ -479,23 +351,6 @@ export class ServiceViewController {
         }
       });
     }
-
-    // Trim/extend this service's calendar row to the feed's declared bounds
-    const trimBtn = container.querySelector(`.${TRIM_TO_FEED_START_BTN}`);
-    trimBtn?.addEventListener('click', () => {
-      const service_id = trimBtn.getAttribute('data-service-id');
-      if (service_id) {
-        void this.trimOrExtendService(service_id, 'start_date');
-      }
-    });
-
-    const extendBtn = container.querySelector(`.${EXTEND_TO_FEED_END_BTN}`);
-    extendBtn?.addEventListener('click', () => {
-      const service_id = extendBtn.getAttribute('data-service-id');
-      if (service_id) {
-        void this.trimOrExtendService(service_id, 'end_date');
-      }
-    });
 
     // "+ Timetable" / "Create a timetable" open the route picker
     const createTimetableBtns = container.querySelectorAll(

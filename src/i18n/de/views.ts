@@ -37,21 +37,7 @@ export const views: Translation<typeof en> = {
   'view.childStops': 'Untergeordnete Haltestellen',
   'view.noChildStops': 'Keine untergeordneten Haltestellen definiert.',
   'view.serviceFailed': 'Die Angaben zum Service konnten nicht geladen werden.',
-  'view.alreadyAtStart': 'Beginnt bereits am oder nach dem Feed-Beginn',
-  'view.noEarlyExceptions':
-    'Dieser Service hat keine Zeile in `calendar.txt` und keine früheren Ausnahmen',
-  'view.trimTitle':
-    '`start_date` auf {date} vorrücken und alle Ausnahmen davor entfernen',
-  'view.trimTitleNoRow': 'Alle Ausnahmen davor entfernen',
-  'view.alreadyAtEnd': 'Endet bereits am oder nach dem Feed-Ende',
-  'view.noLateExceptions':
-    'Dieser Service hat keine Zeile in `calendar.txt` und keine späteren Ausnahmen',
-  'view.extendTitle':
-    '`end_date` auf {date} vorrücken und alle Ausnahmen danach entfernen',
-  'view.extendTitleNoRow': 'Alle Ausnahmen danach entfernen',
   'view.serviceProperties': 'Service-Eigenschaften',
-  'view.trimToStart': 'Auf Feed-Beginn kürzen',
-  'view.extendToEnd': 'Bis Feed-Ende verlängern',
   'view.addTimetable': '+ Fahrplan',
   'view.noRoutesUsingService': 'Keine Linie verwendet diesen Service.',
   'view.createTimetable': 'Fahrplan anlegen',

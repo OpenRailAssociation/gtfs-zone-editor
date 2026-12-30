@@ -3,7 +3,8 @@
  * 2026-10-07: selecting a day adds or removes it as one undoable edit, a
  * weekday over the days changes the weekly pattern, the start and end date are
  * picked in the calendar, it shows one month at every width, and in diff mode
- * the changed days are marked and can be reverted.
+ * the changed days are marked and can be reverted. A service active past the
+ * feed's dates is marked there, and its fix in Check trims it.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#editing-a-services-days
  */
 
@@ -184,6 +185,61 @@ test.describe('service page', () => {
     await page.keyboard.press('Escape');
     await expect(bound(page, 'Start')).toHaveAttribute('aria-pressed', 'false');
     await expect(bound(page, 'Start')).toContainText('Tue, Sep 22, 2026');
+  });
+
+  test('a service past the feed end is marked, trimmed in Check and undone', async ({
+    page,
+  }) => {
+    // The feed ends on 2026-12-12.
+    const dates = days(page).locator('[data-service-date-issues]');
+    // Others depend on today: the worker has the real clock.
+    const marker = days(page).locator(
+      '[data-field-issue-marker][aria-label*="active outside the feed dates"]'
+    );
+    await expect(marker).toHaveCount(0);
+    await bound(page, 'End').click();
+    // It goes to the month of the end date.
+    await expect(cell(page, '2026-12-11')).toBeVisible();
+    await days(page).getByRole('button', { name: 'Next month' }).click();
+    await cell(page, '2027-01-28').click();
+    await expect(bound(page, 'End')).toContainText('Thu, Jan 28, 2027');
+    await cell(page, '2027-01-30').click();
+    await expect(dates.getByRole('listitem')).toHaveText(/Sat, Jan 30, 2027/, {
+      timeout: 30_000,
+    });
+    await expect(marker).toHaveCount(2);
+    await expect(cell(page, '2027-01-30')).toHaveAttribute(
+      'aria-label',
+      /Has an issue in Check/
+    );
+    await marker.last().click();
+    const check = page.locator('.modal-open, dialog[open]');
+    await expect(check).toContainText(
+      'whose service is active outside the feed dates'
+    );
+    await expect(check).toContainText(
+      'Trim to Sep 22 - Dec 12, 2026, delete 1 exception'
+    );
+    // The marker opened Check with the service selected.
+    await check.getByRole('button', { name: 'Trim 1 service' }).click();
+    await page
+      .locator('.modal-open, dialog[open]')
+      .last()
+      .getByRole('button', { name: 'Trim 1 service' })
+      .click();
+    await expect(page.getByText('Trimmed 1 service')).toBeVisible();
+    const issue = check.getByText('Trim to Sep 22 - Dec 12, 2026');
+    await expect(issue).toHaveCount(0, { timeout: 30_000 });
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(issue).toHaveCount(1, { timeout: 30_000 });
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(issue).toHaveCount(0, { timeout: 30_000 });
+    await go(page, WEEKDAY);
+    await expect(bound(page, 'End')).toContainText('Sat, Dec 12, 2026');
+    await expect(marker).toHaveCount(0, { timeout: 30_000 });
+    await page.locator('#undo-btn').click();
+    await expect(bound(page, 'End')).toContainText('Thu, Jan 28, 2027');
+    await expect(marker).toHaveCount(2, { timeout: 30_000 });
   });
 
   test('a timetable row opens the timetable, its button the route', async ({

@@ -279,7 +279,6 @@ export class PageContentRenderer {
       onRouteClick: dependencies.onRouteClick,
       onTimetableClick: dependencies.onTimetableClick,
       onDeleteService: (service_id) => this.handleDeleteService(service_id),
-      onServiceChanged: () => dependencies.onEntityCreated?.(),
     };
     this.serviceViewController = new ServiceViewController(
       serviceViewDependencies

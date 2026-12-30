@@ -44,6 +44,7 @@ import {
   weekdaysWords,
 } from '../utils/calendar-words';
 import { defaultServiceRange } from '../utils/default-values';
+import { feedServiceWindow } from '../utils/service-window';
 import {
   diffDot,
   diffOldValueHtml,
@@ -55,6 +56,7 @@ import {
   gtfsDateOfDay,
   parseGtfsDate,
 } from '../utils/gtfs-date';
+import { calendarDateKeyService } from '../utils/gtfs-primary-keys';
 import {
   WEEKDAY_COLUMNS,
   type ServiceCalendar,
@@ -68,7 +70,14 @@ import {
 } from '../utils/service-day-edit';
 import type { DateRange, DayType } from '../utils/service-day-types';
 import { HolidayRegionPicker } from './holiday-region-picker';
-import { fieldIssueMarker } from './feed-issues';
+import {
+  fieldIssueMarker,
+  getServiceDateIssues,
+  markIssues,
+  rowIssuesSlotAttrs,
+  type RowIssue,
+} from './feed-issues';
+import { GTFS_TABLES } from '../types/gtfs';
 import {
   diffEntries,
   fieldDiff,
@@ -77,7 +86,6 @@ import {
   pageDiffOn,
 } from './page-diff';
 import { ownTypeOf } from './service-calendar-model';
-import { calendarDateKeyService } from './service-timeline';
 
 type Bound = 'start_date' | 'end_date';
 type Weekday = (typeof WEEKDAY_COLUMNS)[number];
@@ -232,7 +240,7 @@ export class ServiceDaysView {
   // ===== The days =====
 
   render(): string {
-    return `<div class="space-y-3" data-service-days>${this.daysHtml()}</div>`;
+    return `<div class="space-y-3" data-service-days ${rowIssuesSlotAttrs(GTFS_TABLES.CALENDAR_DATES, this.id)}>${this.daysHtml()}</div>`;
   }
 
   /** Wire the `render` under `container`, and load the holidays. */
@@ -294,6 +302,7 @@ export class ServiceDaysView {
       <div class="card bg-base-100 shadow-lg"><div class="card-body block space-y-4 p-4 max-sm:px-1 max-sm:py-2">
         ${renderMonthNav(this.month, this.bounds(), 'centered')}
         ${this.renderBounds()}
+        ${this.renderDateIssues()}
         ${this.renderGrid()}
         ${this.renderLegend()}
       </div></div>`;
@@ -419,7 +428,7 @@ export class ServiceDaysView {
       const value = String(calendar[field] ?? '');
       const diff = fieldDiff('calendar', this.id, field);
       const { marker, fieldClass } = fieldIssueMarker(
-        'calendar',
+        GTFS_TABLES.CALENDAR,
         this.id,
         field
       );
@@ -439,7 +448,7 @@ export class ServiceDaysView {
       </div>${old}</div>`;
     };
     const markers = WEEKDAY_COLUMNS.map(
-      (day) => fieldIssueMarker('calendar', this.id, day).marker
+      (day) => fieldIssueMarker(GTFS_TABLES.CALENDAR, this.id, day).marker
     ).join('');
     return `<div class="space-y-2">
       <div class="flex flex-wrap items-start gap-2">
@@ -453,6 +462,34 @@ export class ServiceDaysView {
         <button type="button" class="btn btn-xs" data-cal="cancel" data-focus="cancel">${escapeHtml(t('common.cancel'))}</button></p>`
           : ''
       }
+    </div>`;
+  }
+
+  /** The dates with Check issues, each a step to its day. */
+  private renderDateIssues(): string {
+    const dates = [...getServiceDateIssues(this.id)];
+    if (dates.length === 0) {
+      return '';
+    }
+    const items = dates.slice(0, NAMED_DATES).map(([date, issues]) => {
+      const day = parseDay(date);
+      const name = escapeHtml(
+        date === '' ? t('svc.notSet') : formatGtfsDateWithWeekday(date)
+      );
+      const step =
+        day === null
+          ? `<span>${name}</span>`
+          : `<button type="button" class="link" data-cal="date" data-value="${day}" data-focus="issue-${day}">${name}</button>`;
+      return `<li class="flex items-center gap-1">${step}${markIssues(issues).marker}</li>`;
+    });
+    const more = dates.length - items.length;
+    return `<div class="space-y-1 text-xs" data-service-date-issues>
+      <p>${escapeHtml(t('svc.issueDates'))}</p>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1">${items.join('')}${
+        more > 0
+          ? `<li>${escapeHtml(t('svc.issueDatesMore', { count: more }))}</li>`
+          : ''
+      }</ul>
     </div>`;
   }
 
@@ -473,6 +510,7 @@ export class ServiceDaysView {
   private renderGrid(): string {
     const { month } = this;
     const today = todayDay();
+    const issues = getServiceDateIssues(this.id);
     const tabStop =
       [this.cursor, today].find(
         (day) => day !== null && monthStart(day) === month
@@ -481,7 +519,7 @@ export class ServiceDaysView {
       today,
       tabStop,
       weekday: (weekday, name) => this.weekday(weekday, name),
-      cell: (day) => this.cell(day),
+      cell: (day) => this.cell(day, issues.get(gtfsDateOfDay(day)) ?? []),
     });
   }
 
@@ -496,7 +534,7 @@ export class ServiceDaysView {
     return `<button type="button" class="btn btn-xs min-w-0 gap-0.5 px-0 ${on ? 'btn-primary' : 'btn-outline border-base-content/25'}" data-cal="weekday" data-value="${day}" data-focus="weekday-${day}" aria-pressed="${on}" aria-label="${escapeHtml(weekdayName(weekday, 'long'))}" title="${escapeHtml(title)}">${diff ? diffDot(diff.state, diff.formatting) : ''}${escapeHtml(name)}</button>`;
   }
 
-  private cell(day: EpochDay): DayCell {
+  private cell(day: EpochDay, issues: RowIssue[]): DayCell {
     const { service, changes } = this.need();
     const pattern = hasPattern(service);
     const inPattern = patternRunsOn(service, day);
@@ -564,6 +602,13 @@ export class ServiceDaysView {
         `<span class="line-clamp-3 text-[9px] italic opacity-90 @min-[440px]/month:text-[length:inherit]">${escapeHtml(holidays)}</span>`
       );
       spoken.push(holidays);
+    }
+    if (issues.length > 0) {
+      const { badgeClass } = markIssues(issues);
+      lines.push(
+        `<span class="badge badge-xs ${badgeClass}" aria-hidden="true">!</span>`
+      );
+      spoken.push(t('svc.say.issue'));
     }
     const change = changes?.get(day);
     if (change) {
@@ -763,7 +808,7 @@ export class ServiceDaysView {
         ? updateOp('calendar', calendar, {
             [weekday]: Number(calendar[weekday]) === 1 ? '0' : '1',
           })
-        : this.newCalendarRow(id, weekday, rows);
+        : await this.newCalendarRow(id, weekday, rows);
       if (op) {
         await this.feed.apply([op]);
         console.log(`[ServiceDaysView] ${id} ${weekday} switched`);
@@ -772,16 +817,16 @@ export class ServiceDaysView {
   }
 
   /** From the first to the last date listed, or without any the default. */
-  private newCalendarRow(
+  private async newCalendarRow(
     service_id: string,
     weekday: Weekday,
     rows: readonly FeedRow[]
-  ): SingleGTFSPatch {
+  ): Promise<SingleGTFSPatch> {
     const dates = rows.map((row) => String(row.date)).sort();
     const range =
       dates.length > 0
         ? { start: dates[0], end: dates[dates.length - 1] }
-        : defaultServiceRange(this.feed);
+        : defaultServiceRange(this.feed, await feedServiceWindow(this.feed));
     return insertOp('calendar', {
       service_id,
       ...Object.fromEntries(

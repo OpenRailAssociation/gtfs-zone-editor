@@ -25,6 +25,9 @@ export const calendar: Translation<typeof en> = {
     'Dieselben Tage wie in der Referenz, aber andere Zeilen in `calendar_dates.txt`.',
   'svc.changedDates':
     'Hinzugefügte und entfernte Tage, die von der Referenz abweichen:',
+  'svc.issueDates': 'Daten mit Problemen:',
+  'svc.issueDatesMore': '{count} weitere',
+  'svc.say.issue': 'Problem in der Prüfung',
   'svc.weekdaysWere': 'Wochentage vorher:',
   'svc.weekdays': 'Wochentage',
   'svc.weekdayOn': 'Jeden {day} aktiv setzen',
@@ -206,5 +209,4 @@ export const calendar: Translation<typeof en> = {
   'newSvc.title': 'Neuer Service',
   'newSvc.idHasExceptions':
     '`calendar_dates` enthält bereits Ausnahmen für den Service „{id}“',
-  'newSvc.created': 'Service {id} angelegt',
 };

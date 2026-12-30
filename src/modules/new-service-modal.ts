@@ -12,12 +12,11 @@
 
 import { promptNewEntity } from './entity-form-modal';
 import { nextServiceId } from '../utils/inline-entity-creator';
-import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import {
   createDefaultService,
   defaultServiceRange,
 } from '../utils/default-values';
-import { serviceWindow } from '../utils/service-window';
+import { feedServiceWindow } from '../utils/service-window';
 import type { EditorFeed } from '../feed/editor-feed';
 import { insertOp } from '../feed/patch-build';
 import { t } from '../i18n/messages';
@@ -44,17 +43,12 @@ export async function showNewServiceModal(
     fields: [],
     validate: () => null,
     onCreate: async ({ service_id }) => {
-      const window = serviceWindow(
-        feed.table('calendar'),
-        await feed.where('calendar_dates', [{ col: 'exception_type', eq: '1' }])
-      );
       const row = createDefaultService(
         service_id,
-        defaultServiceRange(feed, window)
+        defaultServiceRange(feed, await feedServiceWindow(feed))
       );
       console.log('[NewServiceModal] creating service', service_id, row);
       await feed.apply([insertOp('calendar', row)]);
-      notify.success(t('newSvc.created', { id: service_id }));
     },
   });
 

@@ -77,6 +77,9 @@ export const fields = {
     'Delete {exceptions} that repeat the calendar of {services}',
   'fix.deletedRedundant': 'Deleted {exceptions} from {services}',
   'fix.widenFeedDatesLabel': 'Widen `{field}` to the service window',
+  'fix.trimServicesLabel': 'Trim {services} to the feed dates',
+  'fix.trimmedServices': 'Trimmed {services}',
+  'fix.trimmedServicesRows': 'Trimmed {services}, deleted {exceptions}',
   'fix.mergeLabel': 'Merge {count} duplicate `{file}` ids',
   'fix.moveNetworksLabel':
     'Move `network_id` of {count} routes into `route_networks`',
@@ -94,12 +97,6 @@ export const fields = {
   'fix.written_one': 'Changed {count} value',
   'fix.written_other': 'Changed {count} values',
   'fix.skippedStale': 'skipped {count} values changed since the check',
-  'bounds.trimLabel': 'Trim {services} to feed start',
-  'bounds.extendLabel': 'Extend {services} to feed end',
-  'bounds.trimRemoveLabel':
-    'Trim {services} to feed start, remove {exceptions}',
-  'bounds.extendRemoveLabel':
-    'Extend {services} to feed end, remove {exceptions}',
   'bounds.feedActive': 'Feed active',
   'rename.setId': 'Set ID',
   'rename.renameId': 'Rename {id}',

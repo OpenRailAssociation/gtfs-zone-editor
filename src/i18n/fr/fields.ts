@@ -81,6 +81,9 @@ export const fields: Translation<typeof en> = {
     'Supprimer {exceptions} qui répètent le calendrier de {services}',
   'fix.deletedRedundant': 'Supprimé : {exceptions} de {services}',
   'fix.widenFeedDatesLabel': 'Élargir `{field}` à la période de service',
+  'fix.trimServicesLabel': 'Raccourcir {services} aux dates du flux',
+  'fix.trimmedServices': 'Raccourci : {services}',
+  'fix.trimmedServicesRows': 'Raccourci : {services}, supprimé : {exceptions}',
   'fix.mergeLabel': 'Fusionner {count} identifiants en double de `{file}`',
   'fix.moveNetworksLabel':
     'Déplacer `network_id` de {count} lignes dans `route_networks`',
@@ -99,12 +102,6 @@ export const fields: Translation<typeof en> = {
   'fix.written_other': '{count} valeurs modifiées',
   'fix.skippedStale':
     '{count} valeurs modifiées depuis la vérification ignorées',
-  'bounds.trimLabel': 'Raccourcir {services} au début du flux',
-  'bounds.extendLabel': "Prolonger {services} jusqu'à la fin du flux",
-  'bounds.trimRemoveLabel':
-    'Raccourcir {services} au début du flux, supprimer {exceptions}',
-  'bounds.extendRemoveLabel':
-    "Prolonger {services} jusqu'à la fin du flux, supprimer {exceptions}",
   'bounds.feedActive': 'Flux actif',
   'rename.setId': "Définir l'ID",
   'rename.renameId': 'Renommer {id}',

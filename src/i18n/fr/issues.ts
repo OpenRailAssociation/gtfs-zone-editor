@@ -150,7 +150,7 @@ export const issues: Translation<typeof en> = {
   'issues.transferAbove2Km': 'entre des arrêts distants de {min} à {max}',
   'issues.transferWalkingSpeed':
     'dont `min_transfer_time` impose de marcher à plus de {speed}',
-  'issues.noActiveDay': 'dont le service ne circule aucun jour de la semaine',
+  'issues.noActiveDay': "dont le service n'est actif aucun jour de la semaine",
   'issues.expiredCalendar': 'dont le service est terminé',
   'issues.feedExpiration7': 'dont `feed_end_date` tombe dans les 7 jours',
   'issues.feedExpiration30': 'dont `feed_end_date` tombe dans les 30 jours',
@@ -159,7 +159,18 @@ export const issues: Translation<typeof en> = {
     "du premier service, quand tous les services commencent après aujourd'hui",
   'issues.bigGapInService': "dont le service s'interrompt plus de 13 jours",
   'issues.serviceExtendsFar':
-    "dont le service circule à plus de deux ans d'ici",
+    "dont le service est actif à plus de deux ans d'ici",
+  'issues.serviceOutsideFeed':
+    'dont le service est actif hors des dates du flux',
+  'issues.serviceOutsideFeedNote':
+    "Ces services sont actifs avant `feed_start_date` ou après `feed_end_date` dans `feed_info`, si bien que validateurs et calculateurs d'itinéraires peuvent ignorer ces jours. Raccourcir ramène `start_date` et `end_date` aux dates du flux et supprime les exceptions au-delà. Si ces jours sont corrects, modifiez plutôt les dates du flux.",
+  'issues.trimService': 'Raccourcir aux dates du flux',
+  'issues.trimServiceApply_one': 'Raccourcir {count} service',
+  'issues.trimServiceApply_other': 'Raccourcir {count} services',
+  'issues.trimServiceConfirm':
+    'Raccourcir {services} aux dates du flux ? `start_date` et `end_date` y sont ramenés, avec suppression au-delà : {exceptions}. Une seule annulation suffit pour revenir en arrière.',
+  'issues.trimTo': 'Raccourcir : {range}',
+  'issues.trimToDelete': 'Raccourcir : {range}, supprimer {exceptions}',
   'issues.feedBeyondWindow':
     'dont les dates du flux dépassent les services de plus de 14 jours',
   'issues.unusableTrip': 'avec un seul stop_time',
@@ -308,17 +319,17 @@ export const issues: Translation<typeof en> = {
   'issues.redundantExceptions':
     'Lignes `calendar_dates` qui répètent le calendrier',
   'issues.redundantExceptionsNote':
-    'Ces exceptions ajoutent une date où le calendrier du service circule déjà, ou en retirent une où il ne circule pas : elles ne changent rien. Les supprimer laisse les dates de circulation de chaque service inchangées.',
+    'Ces exceptions ajoutent le service à une date où le calendrier est déjà actif, ou le retirent à une date où il est inactif : elles ne changent rien. Les supprimer laisse les dates actives de chaque service inchangées.',
   'issues.deleteRedundant': 'Supprimer les exceptions',
   'issues.deleteRedundantApply_one': 'Nettoyer {count} service',
   'issues.deleteRedundantApply_other': 'Nettoyer {count} services',
   'issues.deleteRedundantConfirm':
-    'Supprimer {exceptions} de {services} ? Les dates de circulation restent les mêmes. Une seule annulation suffit pour revenir en arrière.',
+    'Supprimer {exceptions} de {services} ? Les dates actives restent les mêmes. Une seule annulation suffit pour revenir en arrière.',
   'issues.feedStartsLate':
     '`feed_start_date` après la première date de service',
   'issues.feedEndsEarly': '`feed_end_date` avant la dernière date de service',
   'issues.feedInfoWindowNote':
-    "Des services de calendar ou `calendar_dates` circulent hors des dates que `feed_info` donne au flux, si bien que validateurs et calculateurs d'itinéraires peuvent ignorer ces jours. Élargir place la date au bord de la période de service ; les services restent tels quels.",
+    "Des services de calendar ou `calendar_dates` sont actifs hors des dates que `feed_info` donne au flux, si bien que validateurs et calculateurs d'itinéraires peuvent ignorer ces jours. Élargir place la date au bord de la période de service ; les services restent tels quels.",
   'issues.widenFeedDates': 'Élargir aux services',
   'issues.widenFeedDatesApply_one': 'Élargir {count} date',
   'issues.widenFeedDatesApply_other': 'Élargir {count} dates',
@@ -327,9 +338,9 @@ export const issues: Translation<typeof en> = {
   'issues.duplicateShapes': 'Tracés identiques',
   'issues.duplicateShapesNote':
     'Ces tracés ont les mêmes points et le même `shape_dist_traveled` dans le même ordre. Fusionner fait pointer leurs trajets vers le premier tracé de chaque groupe et supprime les autres : chaque trajet dessine la même ligne.',
-  'issues.duplicateServices': 'Services qui circulent aux mêmes dates',
+  'issues.duplicateServices': 'Services actifs aux mêmes dates',
   'issues.duplicateServicesNote':
-    "Ces services circulent aux mêmes jours, même si leurs lignes `calendar` et `calendar_dates` l'expriment autrement. La fusion rattache leurs courses et plages horaires au premier service de chaque groupe et supprime les autres ; chaque course circule donc aux mêmes dates.",
+    "Ces services sont actifs aux mêmes jours, même si leurs lignes `calendar` et `calendar_dates` l'expriment autrement. La fusion rattache leurs courses et plages horaires au premier service de chaque groupe et supprime les autres ; chaque course garde donc ses dates.",
   'issues.duplicateStops': 'Arrêts de même nom très proches',
   'issues.duplicateStopsNote':
     "Ces arrêts ont les mêmes `stop_name`, `location_type`, `parent_station`, `platform_code`, `stop_code` et `level_id` et sont à moins de {distance} l'un de l'autre. Fusionner fait pointer leurs `stop_times`, transfers et arrêts enfants vers le premier arrêt de chaque groupe et supprime les autres. Vérifiez chaque groupe : des arrêts de sens opposés peuvent porter le même nom.",

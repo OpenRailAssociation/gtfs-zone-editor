@@ -81,6 +81,9 @@ export const fields: Translation<typeof en> = {
     '{exceptions} löschen, die den Kalender von {services} wiederholen',
   'fix.deletedRedundant': '{exceptions} aus {services} gelöscht',
   'fix.widenFeedDatesLabel': '`{field}` auf den Betriebszeitraum erweitern',
+  'fix.trimServicesLabel': '{services} auf die Feed-Daten kürzen',
+  'fix.trimmedServices': '{services} gekürzt',
+  'fix.trimmedServicesRows': '{services} gekürzt, {exceptions} gelöscht',
   'fix.mergeLabel': '{count} doppelte IDs aus `{file}` zusammenführen',
   'fix.moveNetworksLabel':
     '`network_id` von {count} Linien nach `route_networks` verschieben',
@@ -98,12 +101,6 @@ export const fields: Translation<typeof en> = {
   'fix.written_one': '{count} Wert geändert',
   'fix.written_other': '{count} Werte geändert',
   'fix.skippedStale': '{count} seit der Prüfung geänderte Werte übersprungen',
-  'bounds.trimLabel': '{services} auf Feed-Beginn kürzen',
-  'bounds.extendLabel': '{services} bis Feed-Ende verlängern',
-  'bounds.trimRemoveLabel':
-    '{services} auf Feed-Beginn kürzen, {exceptions} entfernen',
-  'bounds.extendRemoveLabel':
-    '{services} bis Feed-Ende verlängern, {exceptions} entfernen',
   'bounds.feedActive': 'Feed aktiv',
   'rename.setId': 'ID festlegen',
   'rename.renameId': '{id} umbenennen',

@@ -356,6 +356,7 @@ above. The `editor` codes have no matching notice:
 | `missing_suggested_field` | info | an empty optional field worth filling: `agency_fare_url`, `wheelchair_boarding` (stops and stations without a parent), `wheelchair_accessible`, `bikes_allowed`, `route_color`, `route_text_color` |
 | `unused_row` | info | unused services, routes, agencies and levels (shapes, stations and stops report as `unused_shape`, `unused_station` and `stop_without_stop_time`) |
 | `redundant_exception` | info | calendar_dates rows that repeat the calendar |
+| `service_outside_feed_dates` | info | a service active before `feed_start_date` or after `feed_end_date`, whose fix trims the service; `service_window_outside_feed_period` is the other way, once for the feed, and widens the feed dates |
 | `duplicate_shape` | info | identical shapes |
 | `duplicate_service` | info | services that run on the same dates |
 | `duplicate_stop` | info | stops with the same name close together |

@@ -7,8 +7,6 @@ export const pages: Translation<typeof en> = {
     'Dieser Feed ist schreibgeschützt geöffnet und kann daher nicht korrigiert werden',
   'page.loadFailed':
     'Der Inhalt konnte nicht geladen werden. Bitte versuchen Sie es erneut.',
-  'page.noFeedStart': '`feed_info` hat kein `feed_start_date`',
-  'page.noFeedEnd': '`feed_info` hat kein `feed_end_date`',
   'page.agencies': 'Verkehrsunternehmen',
   'page.newAgency': '+ Neues Verkehrsunternehmen',
   'page.noAgencies': 'Keine Verkehrsunternehmen in den GTFS-Daten gefunden.',
@@ -40,7 +38,6 @@ export const pages: Translation<typeof en> = {
     'Wenn Sie ein Netz benennen, exportiert der Feed `networks.txt` und `route_networks.txt` statt einer Spalte `network_id` in `routes.txt`.',
   'page.newAgencyTitle': 'Neues Verkehrsunternehmen',
   'page.newRouteTitle': 'Neue Linie',
-  'page.serviceAtBound': 'Dieser Service erreicht diese Grenze bereits',
   'page.deleteRouteTitle': 'Linie löschen?',
   'page.deleteRouteEmpty':
     'Diese Linie hat keine Fahrten. Möchten Sie sie wirklich löschen?',
