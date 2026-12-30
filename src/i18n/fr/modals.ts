@@ -75,8 +75,6 @@ export const modals: Translation<typeof en> = {
   'transfers.new': 'Nouvelle correspondance',
   'transfers.search': 'Rechercher des stations et des arrêts',
   'transfers.platform': 'Quai {code}',
-  'transfers.connectionEmpty': 'Aucune correspondance entre ces arrêts.',
-  'transfers.showAll': 'Afficher toutes les correspondances',
   'translations.title': 'Traductions',
   'translations.intro':
     'Les traductions des textes du flux. Choisissez un champ pour traduire ses valeurs par langue, ou ouvrez Toutes les lignes pour les lignes brutes.',

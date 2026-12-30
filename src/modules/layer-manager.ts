@@ -13,10 +13,7 @@ import {
   clearThemeColorCache,
   resolveThemeColor,
 } from 'gtfs-zone-web-common/util/theme-color';
-import {
-  ensureMapIcons,
-  pathwayIconUnits,
-} from 'gtfs-zone-web-common/map/icons';
+import { ensureMapIcons } from 'gtfs-zone-web-common/map/icons';
 import {
   PATHWAYS_CLICKAREA_LAYER,
   STATION_GROUND_FILL_LAYER,
@@ -26,6 +23,7 @@ import {
 import { OsmShapeLayers } from 'gtfs-zone-web-common/map/osm-shape-layers';
 import type { StationShapes } from 'gtfs-zone-web-common/gtfs/station/station-shapes';
 import { drawnTransfers } from '../utils/drawn-transfers';
+import { TRANSFER_ICON_PX, ensureTransferIcon } from '../utils/transfer-icon';
 import { stopSpotlight } from '../utils/stop-spotlight';
 import { listZones, zoneName } from './zone-store';
 import { StopMarkerLayers } from 'gtfs-zone-web-common/map/stop-marker-layers';
@@ -33,7 +31,6 @@ import { mapAccent, mapGround } from 'gtfs-zone-web-common/map/basemap-control';
 import { signImageId } from 'gtfs-zone-web-common/map/stop-marker-style';
 import { casingFor, onGround } from 'gtfs-zone-web-common/marks/contrast';
 import {
-  ARROW_AWAY,
   ARROW_ROOM,
   CASING_PX,
   FADED,
@@ -71,7 +68,9 @@ const TRANSFER_ARROWS_LAYER = 'transfer-edges-arrows';
 const TRANSFER_STUB_FOCUS_LAYER = 'transfer-edges-stub-focus';
 const TRANSFER_STUB_CASING_LAYER = 'transfer-edges-stub-casing';
 const TRANSFER_STUB_LAYER = 'transfer-edges-stub';
-/** Crosses out a transfer that is not possible, on its line or its stub. */
+const TRANSFER_ICON_LAYER = 'transfer-edges-icon';
+const TRANSFER_STUB_ICON_LAYER = 'transfer-edges-stub-icon';
+/** Crosses out a transfer that is not possible, at the corner of its icon. */
 const TRANSFER_SIGN_LAYER = 'transfer-edges-sign';
 const TRANSFER_STUB_SIGN_LAYER = 'transfer-edges-stub-sign';
 const TRANSFER_CLICK_LAYER = 'transfer-edges-clickarea';
@@ -90,6 +89,8 @@ const TRANSFER_LAYER_IDS = [
   TRANSFER_STUB_FOCUS_LAYER,
   TRANSFER_STUB_CASING_LAYER,
   TRANSFER_STUB_LAYER,
+  TRANSFER_ICON_LAYER,
+  TRANSFER_STUB_ICON_LAYER,
   TRANSFER_SIGN_LAYER,
   TRANSFER_STUB_SIGN_LAYER,
 ];
@@ -109,6 +110,10 @@ const SHAPE_LAYER_IDS = [
 export const TRANSFER_STUB_RADIUS = 21;
 const TRANSFER_SIGN_PX = 13;
 const TRANSFER_ARROW_SIZE = 1.5;
+/** From the middle of the icon to that of the arrow beside it, in px. */
+const TRANSFER_ARROW_AWAY = 20;
+/** From the middle of the icon to that of its sign, right and up, in px. */
+const TRANSFER_SIGN_AWAY = 9;
 /**
  * In tile units, the most MapLibre takes: a line cut at the edge of a tile has
  * its arrow and sign at the centre of what is left, and twice.
@@ -822,20 +827,37 @@ export class LayerManager {
         'symbol-placement': 'line-center',
         'icon-image': 'route-arrow',
         'icon-size': TRANSFER_ARROW_SIZE,
-        'icon-offset': [
-          'case',
-          isImpossible,
-          [
-            'literal',
-            [pathwayIconUnits(ARROW_AWAY.icon) / TRANSFER_ARROW_SIZE, 0],
-          ],
-          ['literal', [0, 0]],
-        ],
+        'icon-offset': [TRANSFER_ARROW_AWAY / TRANSFER_ARROW_SIZE, 0],
         'icon-keep-upright': false,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
     });
+    const icon = [
+      'case',
+      isImpossible,
+      ensureTransferIcon(this.map, error, casingFor(error, ground)),
+      ensureTransferIcon(this.map, INK, GROUNDS[ground].edge),
+    ];
+    for (const [id, filter, placement] of [
+      [TRANSFER_ICON_LAYER, isLine, 'line-center'],
+      [TRANSFER_STUB_ICON_LAYER, isStub, 'point'],
+    ] as const) {
+      add({
+        id,
+        type: 'symbol',
+        filter,
+        layout: {
+          'symbol-placement': placement,
+          'icon-image': icon,
+          'icon-offset':
+            placement === 'point' ? [0, -TRANSFER_STUB_RADIUS] : [0, 0],
+          'icon-rotation-alignment': 'viewport',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      });
+    }
     const size = TRANSFER_SIGN_PX / GRID;
     for (const [id, filter, placement] of [
       [TRANSFER_SIGN_LAYER, isLine, 'line-center'],
@@ -849,8 +871,13 @@ export class LayerManager {
           'symbol-placement': placement,
           'icon-image': signImageId(ground, 'removed'),
           'icon-size': size,
-          'icon-offset':
-            placement === 'point' ? [0, -TRANSFER_STUB_RADIUS / size] : [0, 0],
+          'icon-offset': [
+            TRANSFER_SIGN_AWAY / size,
+            -(
+              TRANSFER_SIGN_AWAY +
+              (placement === 'point' ? TRANSFER_STUB_RADIUS : 0)
+            ) / size,
+          ],
           'icon-rotation-alignment': 'viewport',
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
@@ -863,7 +890,7 @@ export class LayerManager {
       'line-opacity': 0,
     });
     ring(TRANSFER_STUB_CLICK_LAYER, {
-      'circle-radius': TRANSFER_STUB_RADIUS + HIT_PX / 4,
+      'circle-radius': TRANSFER_STUB_RADIUS + TRANSFER_ICON_PX / 2,
     });
   }
 

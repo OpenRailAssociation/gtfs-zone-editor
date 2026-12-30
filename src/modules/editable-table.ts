@@ -1286,8 +1286,8 @@ export function installEditableTableHandlers(
     if (isOutsideTopModal(e.target)) {
       return;
     }
-    const cell = (e.target as Element)?.closest?.('.editable-cell');
-    if (cell instanceof HTMLElement) {
+    const cell = editedCell(e);
+    if (cell) {
       openCellEditor(cell);
       return;
     }
@@ -1322,8 +1322,8 @@ export function installEditableTableHandlers(
     if (isOutsideTopModal(e.target)) {
       return;
     }
-    const cell = (e.target as Element)?.closest?.('.editable-cell');
-    if (cell instanceof HTMLElement) {
+    const cell = editedCell(e);
+    if (cell) {
       e.preventDefault();
       openCellEditor(cell);
     }
@@ -1373,6 +1373,12 @@ async function redrawTablesForDiff(): Promise<void> {
       el.outerHTML = html;
     }
   }
+}
+
+/** The cell an event is to edit; none for one on a link within a cell. */
+function editedCell(e: Event): HTMLElement | null {
+  const el = (e.target as Element)?.closest?.('a[href], .editable-cell');
+  return el instanceof HTMLElement && el.matches('.editable-cell') ? el : null;
 }
 
 /** The row element under an event, or null when the event is not over one. */

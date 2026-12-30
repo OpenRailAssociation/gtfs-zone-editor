@@ -41,7 +41,7 @@ import {
 import { openModal } from './navigation-actions';
 import { specStoreName } from '../utils/spec-field-edit';
 import { validateTransferRow } from '../utils/fares-rules';
-import { isStopTransfer, transferStopColumns } from '../utils/transfer-stops';
+import { isStopTransfer, transferColumns } from '../utils/transfer-stops';
 import { t } from '../i18n/messages';
 import {
   changedEntities,
@@ -513,7 +513,7 @@ export class StopViewController {
       rows,
       deps,
       emptyMessage: t('view.noTransfers'),
-      ...transferStopColumns(feed, 'min-w-48'),
+      ...transferColumns(feed, 'min-w-48'),
       validateRow: validateTransferRow,
       // Hovering a row lights the stop at the other end and its edge, the same
       // read as hovering a stop in the timetable's stop column.

@@ -1,98 +1,28 @@
 /**
- * The transfers modal opened on one connection, on the MBTA demo feed: it
- * lists only the rows between the two stops, both ways, each naming its
- * platform; a row edited to join another stop stays until the modal closes;
- * and the full list is one button away. A click on a transfer line of the open
- * stop leads there too, and closing leaves the stop page as it was.
+ * The Transfers modal opened from a transfer line of the open stop, on the MBTA
+ * demo feed: the whole list, scrolled to the rows between the two stops, which
+ * are marked. Closing leaves the stop page as it was, an edit keeps the rows
+ * marked, and an id in a row opens its object rather than the row's editor.
  */
 
 import { expect, test, type Page } from '@playwright/test';
 import { FEEDS, fixturePath } from 'gtfs-zone-web-common/testing/helpers.js';
 import { go, openFeed, projectToPage } from './editor';
 
-/** The two Blue Line platforms of Airport, which share its name. */
+/** A Blue Line platform of Airport. */
 const BOWDOIN = '70047';
-const WONDERLAND = '70048';
 
 /** A bus berth of Airport, far enough away for a line to be drawn to it. */
 const BERTH = '7096';
 
-const table = (page: Page) =>
-  page.locator('[data-et-table="transfers-connection"]');
-const rows = (page: Page) => table(page).locator('tr[data-et-row]');
-const from = (page: Page, row: number) =>
-  rows(page).nth(row).locator('[data-field="from_stop_id"]');
-const to = (page: Page, row: number) =>
-  rows(page).nth(row).locator('[data-field="to_stop_id"]');
+const marked = (page: Page) =>
+  page.locator('#transfers-groups tr[data-et-row].bg-primary\\/10');
+const cell = (page: Page, row: number, field: string) =>
+  marked(page).nth(row).locator(`[data-field="${field}"]`);
 
-async function openConnection(page: Page): Promise<void> {
-  await page.evaluate(
-    async ([from_stop_id, to_stop_id]) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const w = globalThis as any;
-      w[Symbol.for('gtfs-zone-web-common.moduleState')]
-        .get('ui/modal-router')
-        .instance.setPendingTransient({
-          connection: { from_stop_id, to_stop_id },
-        });
-      await w.gtfsEditor.pageStateManager.navigateTo({
-        type: 'home',
-        modal: { type: 'transfers' },
-      });
-    },
-    [BOWDOIN, WONDERLAND]
-  );
-  await expect(rows(page)).toHaveCount(2);
-}
-
-test.describe('transfers of one connection', () => {
-  test.beforeEach(async ({ page }, testInfo) => {
-    await openFeed(page, testInfo, fixturePath(FEEDS.mbtaDemo));
-    await openConnection(page);
-  });
-
-  test('names the platforms and leads to the full list', async ({ page }) => {
-    await expect(from(page, 0)).toContainText('Airport - Blue Line - Bowdoin');
-    await expect(from(page, 1)).toContainText(
-      'Airport - Blue Line - Wonderland'
-    );
-    await expect(page.locator('#transfers-search')).toHaveCount(0);
-
-    await page.getByRole('button', { name: 'Show all transfers' }).click();
-    await expect(page.locator('#transfers-search')).toBeVisible();
-    const open = page.locator('#transfers-groups details[open]');
-    await expect(open).toHaveCount(1);
-    await expect(open.locator('summary')).toContainText('Airport');
-    await expect(open.locator('tr[data-et-row]').first()).toBeVisible();
-  });
-
-  test('keeps a row edited to join another stop, and can end up empty', async ({
-    page,
-  }) => {
-    await to(page, 0).click();
-    await page.locator('#option-picker-search').fill('70001 Forest Hills');
-    await page.locator('#option-picker-results').getByText('70001').click();
-    await expect(to(page, 0)).toContainText('70001 · ');
-    await expect(rows(page)).toHaveCount(2);
-
-    for (const left of [1, 0]) {
-      await rows(page).first().locator('.editable-table-delete').click();
-      await page.getByRole('button', { name: 'Delete', exact: true }).click();
-      await expect(rows(page)).toHaveCount(left);
-    }
-    await expect(table(page)).toContainText('No transfers between these stops');
-    await expect(
-      page.getByRole('button', { name: 'Show all transfers' })
-    ).toBeVisible();
-  });
-});
-
-test('a click on a transfer line opens its connection', async ({
-  page,
-}, testInfo) => {
-  await openFeed(page, testInfo, fixturePath(FEEDS.mbtaDemo));
+/** Click the middle of the line between the two stops, on the map. */
+async function clickTransfer(page: Page): Promise<void> {
   await go(page, `stop=${BOWDOIN}`);
-
   const middle = await page.evaluate(
     (ids) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -107,29 +37,61 @@ test('a click on a transfer line opens its connection', async ({
   );
   const { x, y } = await projectToPage(page, middle);
   await page.mouse.click(x, y);
+  await expect(marked(page)).toHaveCount(2);
+}
 
-  await expect(rows(page)).toHaveCount(2);
-  await expect(from(page, 0)).toContainText(BOWDOIN);
-  await expect(to(page, 0)).toContainText(BERTH);
-  await expect(from(page, 1)).toContainText(BERTH);
-  await expect(to(page, 1)).toContainText(BOWDOIN);
-  const fields = await rows(page)
-    .first()
-    .locator('[data-field]')
-    .evaluateAll((cells) =>
-      cells.map((cell) => (cell as HTMLElement).dataset.field)
-    );
-  expect(fields.slice(0, 5)).toEqual([
-    'from_stop_id',
-    'to_stop_id',
-    'transfer_type',
-    'min_transfer_time',
-    'from_route_id',
-  ]);
+test.beforeEach(async ({ page }, testInfo) => {
+  await openFeed(page, testInfo, fixturePath(FEEDS.mbtaDemo));
+  await clickTransfer(page);
+});
+
+test('a transfer line opens the full list at its rows', async ({ page }) => {
+  await expect(page.locator('#transfers-search')).toBeVisible();
+  await expect(page.locator('#transfers-groups details[open]')).toHaveCount(1);
+  await expect(marked(page).first()).toBeInViewport();
+  for (const [row, from, to] of [
+    [0, BOWDOIN, BERTH],
+    [1, BERTH, BOWDOIN],
+  ] as const) {
+    const ends = [
+      await cell(page, row, 'from_stop_id').getAttribute('data-value'),
+      await cell(page, row, 'to_stop_id').getAttribute('data-value'),
+    ];
+    expect([
+      [from, to],
+      [to, from],
+    ]).toContainEqual(ends);
+  }
+  await expect(cell(page, 0, 'from_stop_id')).toContainText('Airport');
 
   await page.keyboard.press('Escape');
-  await expect(table(page)).toHaveCount(0);
+  await expect(page.locator('#transfers-groups')).toHaveCount(0);
   await expect
     .poll(() => page.evaluate(() => window.location.hash))
     .toBe(`#stop=${BOWDOIN}`);
+});
+
+test('the rows stay marked after an edit', async ({ page }) => {
+  await cell(page, 0, 'min_transfer_time').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('123');
+  await page.keyboard.press('Enter');
+  await expect(marked(page).first()).toContainText('123');
+  await expect(marked(page)).toHaveCount(2);
+});
+
+test('an id opens its object, and the rest of the cell its editor', async ({
+  page,
+}) => {
+  const berth = marked(page).getByRole('link', { name: BERTH, exact: true });
+  await berth.first().click();
+  await expect(page.locator('#transfers-groups')).toHaveCount(0);
+  await expect(page.locator('#option-picker-search')).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.location.hash))
+    .toBe(`#stop=${BERTH}`);
+
+  await clickTransfer(page);
+  await cell(page, 0, 'from_stop_id').getByText('Airport').first().click();
+  await expect(page.locator('#option-picker-search')).toBeVisible();
 });
