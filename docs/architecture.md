@@ -551,8 +551,8 @@ Service Calendar window and on the feed page, with its day cells in
 `service-calendar-cell.ts`. Where two months fit beside the list of services
 (`yearFits`) it is a year next to that list; with less room it is one month
 over it. The list (`service-calendar-services.ts`) has every service of the
-feed, those without trips and those that never run too, and says so of them. A
-selected day narrows it to the services whose dates include that day. In diff
+feed, those without trips and those that never run too, and says so of them, most
+trips first and then by `service_id`. A selected day narrows it to the services whose dates include that day. In diff
 mode the services only the reference has, or that no longer run on that day,
 follow struck. Redraws replace the parts around the list and leave its rows to
 `mountLazyList`.
@@ -591,6 +591,12 @@ form above has only the fields the calendar does not show. In diff mode the
 old pattern, the old start and end and each `calendar_dates` row that differs
 can be reverted there, also when the rows differ and the days do not.
 `e2e/service-page.spec.ts` covers the page.
+
+A new service is asked for its `service_id` only (`new-service-modal.ts`) and
+starts with no active weekday. Its dates come from `defaultServiceRange`: each
+from `feed_info`, else the first or last service day, else today and a year on,
+never a start after the end. `tests/default-service-range.test.ts` and
+`e2e/new-service.spec.ts` hold this.
 
 ## Check issues
 
@@ -683,6 +689,14 @@ links to the opposite one. In add-pathway mode the list has the stops that can
 be an endpoint. What a click means is web-common's `map/station-click` and is
 tested there; `src/modules/map-click-chooser.ts` adds the marks of diff mode, held
 by `tests/map-click-chooser.test.ts`.
+
+## Keyboard shortcuts
+
+`src/modules/shortcut-list.ts` holds the commands, web-common's
+`ui/keyboard-shortcuts.ts` runs them. None runs while a modal is open, so keys
+keep their browser defaults there (type-ahead in a select, find in page). The
+exception is undo and redo in the timetable, a modal that edits the feed, and
+only while no other modal covers it. `tests/shortcut-list.test.ts` holds this.
 
 ## Localization
 

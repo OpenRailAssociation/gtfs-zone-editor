@@ -86,15 +86,8 @@ export interface EntityFormOptions {
   fields: EntityFormField[];
   /** HTML shown after the fields, for anything a plain field cannot express. */
   extraBody?: string;
-  /** Extra classes for the modal box, for a form that wants a narrower one. */
-  boxClassName?: string;
-  /**
-   * Draft keys no field renders, seeded before the fields' own values. Set
-   * them through `setDraftValue` with the draft id `onMount` receives.
-   */
-  draft?: Record<string, unknown>;
   /** Runs once the form is in the DOM, after the first input is focused. */
-  onMount?: (close: () => void, draftId: string) => void;
+  onMount?: (close: () => void) => void;
   /**
    * Returns an error message to show inline, or null to accept the values.
    *
@@ -106,14 +99,10 @@ export interface EntityFormOptions {
   ) => string | null | Promise<string | null>;
   /**
    * Writes the entity. Throwing here leaves the form open with the message.
-   * `draft` is the whole draft record, `draft` keys included.
    *
    * Omitted by callers that only want the collected values back.
    */
-  onCreate?: (
-    values: Record<string, string>,
-    draft: Record<string, unknown>
-  ) => Promise<void>;
+  onCreate?: (values: Record<string, string>) => Promise<void>;
 }
 
 const ERROR_ID = 'entity-form-error';
@@ -319,12 +308,12 @@ export async function promptNewEntity(
     rendered.push(await renderField(field, draftId));
   }
 
-  openDraft(draftId, {
-    ...options.draft,
-    ...Object.fromEntries(
+  openDraft(
+    draftId,
+    Object.fromEntries(
       fields.filter(isDraftField).map((f) => [f.field, f.value ?? ''])
-    ),
-  });
+    )
+  );
   const body = `
     <div class="space-y-3" data-entity-form="${draftId}">
       ${options.intro ?? ''}
@@ -339,7 +328,6 @@ export async function promptNewEntity(
     body,
     escapeAction: 1,
     enterAction: 0,
-    boxClassName: options.boxClassName,
     onMount: (close) => {
       const form = document.querySelector(`[data-entity-form="${draftId}"]`);
       const first = fields[0];
@@ -360,7 +348,7 @@ export async function promptNewEntity(
           input?.focus();
         }
       }
-      options.onMount?.(close, draftId);
+      options.onMount?.(close);
     },
     actions: [
       {
@@ -401,7 +389,7 @@ export async function promptNewEntity(
             return true;
           }
           try {
-            await options.onCreate?.(values, readDraft(draftId).values);
+            await options.onCreate?.(values);
           } catch (error) {
             console.error('[entity-form-modal] create failed', error);
             showError(

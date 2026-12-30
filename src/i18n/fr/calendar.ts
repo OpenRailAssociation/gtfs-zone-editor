@@ -198,8 +198,5 @@ export const calendar: Translation<typeof en> = {
   'newSvc.title': 'Nouveau service',
   'newSvc.idHasExceptions':
     '`calendar_dates` contient déjà des exceptions pour le service « {id} »',
-  'newSvc.needsDates':
-    "Un service a besoin d'une date de début et d'une date de fin.",
-  'newSvc.endBeforeStart': 'La date de fin est antérieure à la date de début.',
   'newSvc.created': 'Service {id} créé',
 };

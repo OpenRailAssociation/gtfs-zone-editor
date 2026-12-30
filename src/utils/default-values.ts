@@ -4,18 +4,17 @@
  */
 
 import type { EditorFeed } from '../feed/editor-feed';
-import { toGtfsDateLocal, todayGtfsDate } from './gtfs-date';
+import { parseGtfsDate, toGtfsDate, todayGtfsDate } from './gtfs-date';
 import { feedBounds } from './feed-bounds';
+import type { ServiceWindow } from './service-window';
 
 type Values = Record<string, string>;
 
-/**
- * Get date one year from now in YYYYMMDD format
- */
-function getOneYearFromNowYYYYMMDD(): string {
-  const future = new Date();
-  future.setFullYear(future.getFullYear() + 1);
-  return toGtfsDateLocal(future);
+/** The GTFS date `years` after `date`. */
+function addYears(date: string, years: number): string {
+  const moved = parseGtfsDate(date)!;
+  moved.setUTCFullYear(moved.getUTCFullYear() + years);
+  return toGtfsDate(moved);
 }
 
 /**
@@ -42,15 +41,33 @@ export interface ServiceRange {
 }
 
 /**
- * The date range a new service starts with: the feed_info bounds, each
- * falling back to today and today +1 year.
+ * The date range a new service starts with: the feed_info bounds, each date
+ * falling back to that edge of `window`, then to today and a year from today.
+ * A fallback that would put the start after the end is passed over; with none
+ * left the range is the year at the known date.
  */
-export function defaultServiceRange(feed: EditorFeed): ServiceRange {
+export function defaultServiceRange(
+  feed: EditorFeed,
+  window: ServiceWindow = {}
+): ServiceRange {
   const bounds = feedBounds(feed);
-  return {
-    start: bounds.start ?? todayGtfsDate(),
-    end: bounds.end ?? getOneYearFromNowYYYYMMDD(),
-  };
+  const isDate = (date: string | undefined): date is string =>
+    date !== undefined && parseGtfsDate(date) !== null;
+  const feedStart = isDate(bounds.start) ? bounds.start : undefined;
+  const feedEnd = isDate(bounds.end) ? bounds.end : undefined;
+  const today = todayGtfsDate();
+
+  const start =
+    feedStart ??
+    [window.start, today]
+      .filter(isDate)
+      .find((date) => feedEnd === undefined || date <= feedEnd) ??
+    addYears(feedEnd!, -1);
+  const end =
+    [feedEnd, window.end, addYears(today, 1)]
+      .filter(isDate)
+      .find((date) => date >= start) ?? addYears(start, 1);
+  return { start, end };
 }
 
 /**
