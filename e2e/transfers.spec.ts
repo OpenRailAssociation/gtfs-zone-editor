@@ -2,16 +2,20 @@
  * The transfers modal opened on one connection, on the MBTA demo feed: it
  * lists only the rows between the two stops, both ways, each naming its
  * platform; a row edited to join another stop stays until the modal closes;
- * and the full list is one button away.
+ * and the full list is one button away. A click on a transfer line of the open
+ * stop leads there too, and closing leaves the stop page as it was.
  */
 
 import { expect, test, type Page } from '@playwright/test';
 import { FEEDS, fixturePath } from 'gtfs-zone-web-common/testing/helpers.js';
-import { openFeed } from './editor';
+import { go, openFeed, projectToPage } from './editor';
 
 /** The two Blue Line platforms of Airport, which share its name. */
 const BOWDOIN = '70047';
 const WONDERLAND = '70048';
+
+/** A bus berth of Airport, far enough away for a line to be drawn to it. */
+const BERTH = '7096';
 
 const table = (page: Page) =>
   page.locator('[data-et-table="transfers-connection"]');
@@ -81,4 +85,51 @@ test.describe('transfers of one connection', () => {
       page.getByRole('button', { name: 'Show all transfers' })
     ).toBeVisible();
   });
+});
+
+test('a click on a transfer line opens its connection', async ({
+  page,
+}, testInfo) => {
+  await openFeed(page, testInfo, fixturePath(FEEDS.mbtaDemo));
+  await go(page, `stop=${BOWDOIN}`);
+
+  const middle = await page.evaluate(
+    (ids) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { feed } = (window as any).gtfsEditor;
+      const [a, b] = ids.map((id) => feed.byKey('stops', id));
+      return [
+        (Number(a.stop_lon) + Number(b.stop_lon)) / 2,
+        (Number(a.stop_lat) + Number(b.stop_lat)) / 2,
+      ] as [number, number];
+    },
+    [BOWDOIN, BERTH]
+  );
+  const { x, y } = await projectToPage(page, middle);
+  await page.mouse.click(x, y);
+
+  await expect(rows(page)).toHaveCount(2);
+  await expect(from(page, 0)).toContainText(BOWDOIN);
+  await expect(to(page, 0)).toContainText(BERTH);
+  await expect(from(page, 1)).toContainText(BERTH);
+  await expect(to(page, 1)).toContainText(BOWDOIN);
+  const fields = await rows(page)
+    .first()
+    .locator('[data-field]')
+    .evaluateAll((cells) =>
+      cells.map((cell) => (cell as HTMLElement).dataset.field)
+    );
+  expect(fields.slice(0, 5)).toEqual([
+    'from_stop_id',
+    'to_stop_id',
+    'transfer_type',
+    'min_transfer_time',
+    'from_route_id',
+  ]);
+
+  await page.keyboard.press('Escape');
+  await expect(table(page)).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.location.hash))
+    .toBe(`#stop=${BOWDOIN}`);
 });
