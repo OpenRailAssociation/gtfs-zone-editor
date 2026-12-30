@@ -8,7 +8,10 @@
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
 import type { OptionPickerItem } from 'gtfs-zone-web-common/ui/option-picker';
-import type { EditableTableColumnOverride } from '../modules/editable-table';
+import type {
+  EditableTableColumnOverride,
+  EditableTableConfig,
+} from '../modules/editable-table';
 import type { EditorFeed, FeedRow } from '../feed/editor-feed';
 import { removedEntities } from '../modules/page-diff';
 import { t } from '../i18n/messages';
@@ -122,15 +125,26 @@ function transferStopOptions(feed: EditorFeed): OptionPickerItem[] {
   });
 }
 
-/** How every transfers table shows and picks the stops of its rows. */
+/**
+ * How every transfers table shows and picks the stops of its rows. The type and
+ * time come before the routes and trips, which are mostly empty.
+ */
 export function transferStopColumns(
   feed: EditorFeed,
   widthClass: string
-): Record<string, EditableTableColumnOverride> {
+): Pick<EditableTableConfig, 'columnOverrides' | 'leadingFields'> {
   const column: EditableTableColumnOverride = {
     widthClass,
     labelsHtml: (ids) => transferStopLabels(feed, ids),
     options: () => Promise.resolve(transferStopOptions(feed)),
   };
-  return { from_stop_id: column, to_stop_id: column };
+  return {
+    columnOverrides: { from_stop_id: column, to_stop_id: column },
+    leadingFields: [
+      'from_stop_id',
+      'to_stop_id',
+      'transfer_type',
+      'min_transfer_time',
+    ],
+  };
 }

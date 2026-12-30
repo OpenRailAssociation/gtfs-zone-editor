@@ -513,7 +513,7 @@ export class StopViewController {
       rows,
       deps,
       emptyMessage: t('view.noTransfers'),
-      columnOverrides: transferStopColumns(feed, 'min-w-48'),
+      ...transferStopColumns(feed, 'min-w-48'),
       validateRow: validateTransferRow,
       // Hovering a row lights the stop at the other end and its edge, the same
       // read as hovering a stop in the timetable's stop column.

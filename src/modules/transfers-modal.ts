@@ -264,7 +264,7 @@ async function showConnection(
     deps,
     hideNewRow: true,
     emptyMessage: t('transfers.connectionEmpty'),
-    columnOverrides: transferStopColumns(feed, STOP_WIDTH),
+    ...transferStopColumns(feed, STOP_WIDTH),
     validateRow: validateTransferRow,
     diffRemovedFilter: (row) => isConnectionTransfer(row, connection),
     onDelete: () => redraw(),
@@ -451,7 +451,7 @@ async function showList(
       rows,
       deps,
       hideNewRow: true,
-      columnOverrides: transferStopColumns(deps.feed, STOP_WIDTH),
+      ...transferStopColumns(deps.feed, STOP_WIDTH),
       validateRow: validateTransferRow,
       diffRemovedFilter: (r) =>
         groupKeyFor(r.from_stop_id ?? '', stops) === group.key,
@@ -563,7 +563,7 @@ async function showList(
     tableName: GTFS_TABLES.TRANSFERS,
     rows: [],
     deps,
-    columnOverrides: transferStopColumns(deps.feed, STOP_WIDTH),
+    ...transferStopColumns(deps.feed, STOP_WIDTH),
     validateRow: validateTransferRow,
     // The new row's table holds no rows, so it lists no removed ones either.
     diffRemovedFilter: () => false,

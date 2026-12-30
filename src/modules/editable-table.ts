@@ -193,6 +193,11 @@ export interface EditableTableConfig {
   tableName: string;
   /** Columns to show, in order. Defaults to every field, in spec order. */
   fields?: string[];
+  /**
+   * Columns to show first, in order; the others follow in theirs. Unlike
+   * `fields` this hides nothing, and new records keep the spec's order.
+   */
+  leadingFields?: string[];
   /** Rows as last rendered. Re-assign before each re-render. */
   rows: Record<string, unknown>[];
   /** Row key, defaulting to the table's spec primary key. */
@@ -986,10 +991,12 @@ export async function renderEditableTable(
   const diff = await loadTableDiff(config);
   // A column only the reference has values in still shows, so its removed
   // values have somewhere to be; a host pinning its columns decided otherwise.
-  const fields = columnFields(config);
+  const shown = columnFields(config);
   if (diff && !config.fields) {
-    fields.push(...diff.removedColumns.filter((f) => !fields.includes(f)));
+    shown.push(...diff.removedColumns.filter((f) => !shown.includes(f)));
   }
+  const leading = (config.leadingFields ?? []).filter((f) => shown.includes(f));
+  const fields = [...leading, ...shown.filter((f) => !leading.includes(f))];
   const labels = await foreignLabelMaps(
     config,
     fields,
