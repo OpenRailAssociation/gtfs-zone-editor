@@ -31,7 +31,7 @@ export const help: Translation<typeof en> = {
   'help.new.feedInfo': 'Renseigner les informations du flux',
   'help.new.agency': 'Ajouter une agence',
   'help.new.services': 'Ajouter quelques services',
-  'help.new.servicesText': 'Les jours où le service circule.',
+  'help.new.servicesText': 'Les jours où le service est actif.',
   'help.new.routes': "Ajouter des lignes à l'agence",
   'help.new.trip': 'Relier une ligne à un service',
   'help.new.tripText': 'En créant un voyage.',
@@ -103,7 +103,7 @@ export const help: Translation<typeof en> = {
     'Quand un problème a plusieurs corrections, choisissez-la en bas. Le bouton dit ce qu’il fait et sur combien de lignes, et seules les lignes sélectionnées changent.',
   'help.check.undo': 'Annuler reprend toute la correction',
   'help.check.undoText':
-    'Une correction est une seule modification, quel que soit le nombre de lignes : une fois la vérification fermée, Annuler dans la barre de navigation, ou Ctrl+Z, la défait entièrement.',
+    'Une correction est une seule modification, quel que soit le nombre de lignes : Annuler dans la barre de navigation, ou Ctrl+Z, la défait entièrement.',
   'help.check.markers': 'Suivre les marqueurs « ! »',
   'help.check.markersText':
     'Un « ! » à côté d’un champ signale un problème sur cette ligne ; survolez-le pour les détails, cliquez pour ouvrir la vérification sur cette ligne. « Retour à la vérification » dans le panneau latéral ramène à la liste.',

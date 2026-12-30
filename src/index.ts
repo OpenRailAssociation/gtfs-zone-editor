@@ -90,6 +90,7 @@ import {
 } from './modules/check-modal';
 import { openStorage, showStorageModal } from './modules/storage-modal';
 import { showLocalizationModal } from './modules/localization-modal';
+import { guardLanguageMenu, takeReopenFeed } from './modules/reload-setting';
 import { deepRunCount } from './modules/check-deep';
 import { ShapesManager } from './modules/shapes-manager';
 import { DOCK_ICONS, NAVBAR_ACTIONS } from './modules/navbar-action-list';
@@ -327,6 +328,7 @@ export class GTFSEditor {
       const navbarActions = document.getElementById('navbar-actions');
       if (navbarActions) {
         renderNavbarActions(navbarActions, NAVBAR_ACTIONS);
+        guardLanguageMenu(navbarActions, this.feed);
       }
       renderDockIcons(DOCK_ICONS);
       // The theme is set before the map, whose Auto basemap follows it.
@@ -736,14 +738,19 @@ export class GTFSEditor {
    * expensive half of startup, and it is the wrong feed as often as it is the
    * right one. The load modal comes first, led by "Your feeds". A deep link
    * into an object already states which feed is wanted, so it skips the
-   * modal and opens the active feed. A `#load=` link always shows the modal,
+   * modal and opens the active feed, and so does the reload after a change of
+   * language or units. A `#load=` link always shows the modal,
    * with the link as its top card.
    */
   private async bootFeed(): Promise<BootOutcome> {
     const loadUrl = takeLoadCommand();
+    const reopen = takeReopenFeed();
 
     if (loadUrl) {
       console.log('[boot] #load offered in the modal:', loadUrl);
+    } else if (reopen) {
+      console.log('[boot] skipped modal: reload after a changed setting');
+      return this.restoreStoredFeed();
     } else {
       const deepLink = this.pageStateManager.pendingStateFromURL();
       if (deepLink.type !== 'home' || deepLink.modal) {

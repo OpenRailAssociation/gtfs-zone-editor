@@ -26,7 +26,7 @@ export const help = {
   'help.new.feedInfo': 'Fill in the feed information',
   'help.new.agency': 'Add an agency',
   'help.new.services': 'Add a few services',
-  'help.new.servicesText': 'The days the service runs.',
+  'help.new.servicesText': 'The days the service is active.',
   'help.new.routes': 'Add routes under the agency',
   'help.new.trip': 'Connect a route to a service',
   'help.new.tripText': 'Do this by creating a trip.',
@@ -97,7 +97,7 @@ export const help = {
     'When an issue has more than one fix, pick it at the bottom. The button says what it does and to how many rows, and only the selected rows change.',
   'help.check.undo': 'Undo takes back the whole fix',
   'help.check.undoText':
-    'A fix is one edit however many rows it touches, so once Check is closed, Undo in the navbar, or Ctrl+Z, reverts all of it.',
+    'A fix is one edit however many rows it touches, so Undo in the navbar, or Ctrl+Z, reverts all of it.',
   'help.check.markers': 'Follow the "!" markers',
   'help.check.markersText':
     'A "!" beside a field marks an issue on that row; hover it for details, click it to open Check on that row. "Back to Check" in the sidebar returns to the list.',

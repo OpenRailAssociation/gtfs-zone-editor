@@ -32,7 +32,7 @@ export const help: Translation<typeof en> = {
   'help.new.feedInfo': 'Feed-Informationen ausfüllen',
   'help.new.agency': 'Verkehrsunternehmen hinzufügen',
   'help.new.services': 'Einige Services hinzufügen',
-  'help.new.servicesText': 'Die Tage, an denen der Service verkehrt.',
+  'help.new.servicesText': 'Die Tage, an denen der Service aktiv ist.',
   'help.new.routes': 'Linien unter dem Verkehrsunternehmen hinzufügen',
   'help.new.trip': 'Eine Linie mit einem Service verbinden',
   'help.new.tripText': 'Dazu legen Sie eine Fahrt an.',
@@ -107,7 +107,7 @@ export const help: Translation<typeof en> = {
     'Hat ein Problem mehrere Korrekturen, wählen Sie unten eine aus. Die Schaltfläche sagt, was sie tut und an wie vielen Zeilen, und nur die ausgewählten Zeilen ändern sich.',
   'help.check.undo': 'Rückgängig nimmt die ganze Korrektur zurück',
   'help.check.undoText':
-    'Eine Korrektur ist eine einzige Änderung, egal wie viele Zeilen sie berührt: Nach dem Schließen der Prüfung macht Rückgängig in der Navigationsleiste oder Strg+Z sie vollständig rückgängig.',
+    'Eine Korrektur ist eine einzige Änderung, egal wie viele Zeilen sie berührt: Rückgängig in der Navigationsleiste oder Strg+Z macht sie vollständig rückgängig.',
   'help.check.markers': 'Den „!“-Markierungen folgen',
   'help.check.markersText':
     'Ein „!“ neben einem Feld markiert ein Problem in dieser Zeile; mit der Maus darüber zeigt es Details, ein Klick öffnet die Prüfung auf dieser Zeile. „Zurück zur Prüfung“ in der Seitenleiste führt zur Liste zurück.',
