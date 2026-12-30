@@ -93,6 +93,17 @@ test.describe('service calendar', () => {
     await expect(page).toHaveURL(/service=Spring/);
   });
 
+  test('the list has the services with the most trips first', async ({
+    page,
+  }) => {
+    const box = await openCalendar(page);
+    const trips = (
+      await rows(box).locator('td:last-child').allTextContents()
+    ).map((text) => Number(text.replaceAll(',', '')));
+    expect(trips.length).toBeGreaterThan(1);
+    expect(trips).toEqual([...trips].sort((a, b) => b - a));
+  });
+
   test('the search narrows the list, on a day too', async ({ page }) => {
     const box = await openCalendar(page);
     const search = box.getByRole('searchbox', { name: 'Search services' });

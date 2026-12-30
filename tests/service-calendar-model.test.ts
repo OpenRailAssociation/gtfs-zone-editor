@@ -258,6 +258,43 @@ describe('services and days that differ, drawn', () => {
     expect(renderServiceRow(at, 'LIVE', monday)).not.toContain('line-through');
   });
 
+  it('lists most trips first then by id, removed services last', async () => {
+    const { listedServices } =
+      await import('../src/modules/service-calendar-services');
+    const withTrips = (side: ServiceCalendar, trips: [string, number][]) => ({
+      services: side.services,
+      trips: new Map(trips),
+    });
+    const at = await model.loadCalendarModel({
+      ...feed,
+      serviceCalendar: async (side?: string) =>
+        side === 'reference'
+          ? withTrips(REFERENCE, [
+              ['LIVE', 99],
+              ['DATES', 50],
+              ['GONE', 60],
+            ])
+          : withTrips(LIVE, [
+              ['PADDED', 10],
+              ['NEW', 10],
+              ['LIVE', 9],
+            ]),
+    } as unknown as EditorFeed);
+    expect(listedServices(at, null)).toEqual([
+      'NEW',
+      'PADDED',
+      'LIVE',
+      'GONE',
+      'DATES',
+    ]);
+    expect(listedServices(at, epochDay('20260112'))).toEqual([
+      'NEW',
+      'PADDED',
+      'LIVE',
+      'GONE',
+    ]);
+  });
+
   it('says why a service never runs, and lists one no file defines', async () => {
     const { listedServices, renderServiceRow } =
       await import('../src/modules/service-calendar-services');
@@ -273,7 +310,7 @@ describe('services and days that differ, drawn', () => {
         trips: new Map([...trips, ['EMPTY', 0], ['UNDEFINED', 2]]),
       }),
     } as unknown as EditorFeed);
-    expect(listedServices(at, null)).toEqual(['EMPTY', 'UNDEFINED']);
+    expect(listedServices(at, null)).toEqual(['UNDEFINED', 'EMPTY']);
     expect(renderServiceRow(at, 'EMPTY', null)).toContain('No trips use it');
     expect(renderServiceRow(at, 'EMPTY', null)).toContain('it has no dates');
     expect(renderServiceRow(at, 'UNDEFINED', null)).toContain('not defined in');

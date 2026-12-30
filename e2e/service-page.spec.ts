@@ -126,6 +126,8 @@ test.describe('service page', () => {
     const friday = cell(page, '2026-10-09');
     await expect(friday).toHaveAttribute('title', /Click to remove service$/);
     await friday.click();
+    // The title is held elsewhere while the pointer rests on the day.
+    await page.mouse.move(0, 0);
     await expect(friday).toHaveAttribute('title', /Click to add service$/);
     await bound(page, 'End').click();
     await expect(cell(page, '2026-12-11')).not.toHaveAttribute(

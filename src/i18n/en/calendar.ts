@@ -195,7 +195,5 @@ export const calendar = {
   'newSvc.title': 'New service',
   'newSvc.idHasExceptions':
     '`calendar_dates` already has exceptions for service "{id}"',
-  'newSvc.needsDates': 'A service needs both a start and an end date.',
-  'newSvc.endBeforeStart': 'The end date is before the start date.',
   'newSvc.created': 'Created service {id}',
 } as const;

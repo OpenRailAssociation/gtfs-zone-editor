@@ -93,6 +93,7 @@ export function editorShortcuts(host: ShortcutHost): ShortcutCommand[] {
     {
       keys: 'ctrl+z',
       description: t('shortcut.undo'),
+      allowInModal: isTimetable,
       handler: (e) => {
         e?.preventDefault();
         return host.feed?.isOpen && host.feed.canUndo
@@ -103,6 +104,7 @@ export function editorShortcuts(host: ShortcutHost): ShortcutCommand[] {
     {
       keys: 'ctrl+shift+z',
       description: t('shortcut.redo'),
+      allowInModal: isTimetable,
       handler: (e) => {
         e?.preventDefault();
         return host.feed?.isOpen && host.feed.canRedo
@@ -111,6 +113,11 @@ export function editorShortcuts(host: ShortcutHost): ShortcutCommand[] {
       },
     },
   ];
+}
+
+/** The timetable is a modal that edits the feed, so undo belongs in it. */
+function isTimetable(topModal: HTMLElement): boolean {
+  return topModal.querySelector('#schedule-view') !== null;
 }
 
 function focusMapSearch(): void {
