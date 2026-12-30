@@ -51,6 +51,41 @@ function bindUnits(feed: EditorFeed): void {
   });
 }
 
+/**
+ * Draw the picker's `html`. The focused select is kept with its new value while
+ * its options are the same: a closed select changes on each letter typed, and
+ * in a new element the next letter would start another search.
+ */
+function redrawPicker(root: HTMLElement, html: string): void {
+  const next = document.createElement('div');
+  next.innerHTML = html;
+  const active = document.activeElement;
+  const focused =
+    active instanceof HTMLSelectElement && root.contains(active)
+      ? active
+      : null;
+  const twin =
+    focused &&
+    next.querySelector<HTMLSelectElement>(`#${CSS.escape(focused.id)}`);
+  if (focused && twin?.textContent === focused.textContent) {
+    const parts = '[data-holiday-picker] > p, fieldset';
+    const drawn = next.querySelectorAll(parts);
+    root.querySelectorAll(parts).forEach((part, i) => {
+      if (!part.contains(focused)) {
+        part.replaceWith(drawn[i]);
+      }
+    });
+    focused.value = twin.value;
+    return;
+  }
+  root.replaceChildren(...next.childNodes);
+  if (focused) {
+    (twin ?? root.querySelector<HTMLElement>('[data-holiday-country]'))?.focus({
+      preventScroll: true,
+    });
+  }
+}
+
 function mountHolidays(feed: EditorFeed): void {
   const root = document.querySelector<HTMLElement>(
     '[data-localization-holidays]'
@@ -67,16 +102,7 @@ function mountHolidays(feed: EditorFeed): void {
     if (!root.isConnected) {
       return;
     }
-    const active = document.activeElement as HTMLElement | null;
-    const focus = root.contains(active) ? active?.dataset.focus : undefined;
-    root.innerHTML = picker.render();
-    if (focus !== undefined) {
-      (
-        root.querySelector<HTMLElement>(
-          `[data-focus="${CSS.escape(focus)}"]`
-        ) ?? root.querySelector<HTMLElement>('[data-holiday-country]')
-      )?.focus({ preventScroll: true });
-    }
+    redrawPicker(root, picker.render());
   };
   draw();
   picker.bind(root);
