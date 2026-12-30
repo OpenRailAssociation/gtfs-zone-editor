@@ -217,7 +217,7 @@ export class HolidayRegionPicker {
     if (!calendar) {
       return this.failed
         ? `<p class="flex flex-wrap items-center gap-2 text-sm" role="status">${escapeHtml(t('cal.holiday.failed'))}
-            <button type="button" class="btn btn-xs" data-holiday-retry data-focus="holiday-retry">${escapeHtml(t('cal.holiday.retry'))}</button></p>`
+            <button type="button" class="btn btn-xs" data-holiday-retry>${escapeHtml(t('cal.holiday.retry'))}</button></p>`
         : `<p class="flex items-center gap-2 text-sm opacity-70" role="status"><span class="loading loading-spinner loading-xs"></span>${escapeHtml(t('cal.holiday.loading'))}</p>`;
     }
     const region = this.region();
@@ -259,7 +259,7 @@ export class HolidayRegionPicker {
         <p class="text-sm${region ? ' opacity-70' : ''}">${escapeHtml(this.explanation(calendar))}${region?.state === null && states.length > 0 ? ` ${escapeHtml(t('cal.holiday.allStates'))}` : ''}</p>
         <div class="flex flex-wrap items-end gap-2">
           <fieldset class="fieldset min-w-0 flex-1 basis-44"><label class="label" for="${this.id}-country">${escapeHtml(t('cal.holiday.country'))}</label>
-            <select id="${this.id}-country" class="select select-bordered w-full" data-holiday-country data-focus="holiday-country">
+            <select id="${this.id}-country" class="select select-bordered w-full" data-holiday-country>
               <option value=""${chosen === null ? ' selected' : ''}>${escapeHtml(automatic)}</option>
               ${shared.length > 0 ? `${options(shared, chosen)}<option disabled>${'\u2500'.repeat(8)}</option>` : ''}
               ${options(
@@ -269,7 +269,7 @@ export class HolidayRegionPicker {
             </select>
           </fieldset>
           <fieldset class="fieldset min-w-0 flex-1 basis-44"${noStates ? ` title="${escapeHtml(noStates)}"` : ''}><label class="label" for="${this.id}-state">${escapeHtml(t('cal.holiday.state'))}</label>
-            <select id="${this.id}-state" class="select select-bordered w-full" data-holiday-state data-focus="holiday-state"${noStates ? ' disabled' : ''}>
+            <select id="${this.id}-state" class="select select-bordered w-full" data-holiday-state${noStates ? ' disabled' : ''}>
               <option value="">${escapeHtml(t('cal.holiday.wholeCountry'))}</option>
               ${options(states, region?.state ?? null)}
             </select>

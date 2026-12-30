@@ -150,7 +150,7 @@ export class ServiceCalendarView {
     this.model = model;
   }
 
-  /** The summary line: services, those running today, and the dates. */
+  /** The summary line: services, those active today, and the dates. */
   summary(): string {
     const { types } = this.need();
     const today = types.byDate.get(todayDay())?.services.length ?? 0;

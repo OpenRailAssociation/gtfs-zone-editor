@@ -50,7 +50,7 @@ test.describe('localization', () => {
   }) => {
     await go(page, WEEKDAY);
     await cell(page, '2026-10-17').click();
-    await expect(cell(page, '2026-10-17')).toContainText('Added');
+    await expect(cell(page, '2026-10-17')).toContainText('Service added');
     await openLocalization(page);
     const units = modal(page).getByLabel('Units');
     await expect(units).toHaveValue('metric');
@@ -61,7 +61,7 @@ test.describe('localization', () => {
     await expect(units).toHaveValue('imperial', { timeout: 60_000 });
     await close(page).click();
     await expect(modal(page)).toHaveCount(0);
-    await expect(cell(page, '2026-10-17')).toContainText('Added');
+    await expect(cell(page, '2026-10-17')).toContainText('Service added');
     await expect(page.locator('#undo-btn')).toBeEnabled();
     await go(page, 'shape=010154');
     await expect(page.locator('#panel-content')).toContainText(/\d mi \(/);
@@ -150,6 +150,21 @@ test.describe('localization', () => {
 
     await page.reload();
     await expect(country(page)).toHaveValue('', { timeout: 60_000 });
+  });
+
+  test('letters typed in the country select search on after a change', async ({
+    page,
+  }) => {
+    await openLocalization(page);
+    await country(page).focus();
+    const select = await country(page).elementHandle();
+    await page.keyboard.press('d');
+    await expect(modal(page)).toContainText('Denmark, chosen for this feed');
+    // The browser keeps the letters with the element.
+    expect(await select?.evaluate((e) => e === document.activeElement)).toBe(
+      true
+    );
+    await expect(country(page)).toHaveValue('DK');
   });
 
   test('43 localization', async ({ page }) => {

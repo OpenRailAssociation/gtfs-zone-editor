@@ -114,7 +114,7 @@ export interface MonthOptions {
 }
 
 const CELL_CLASS =
-  'flex min-w-0 cursor-pointer flex-col items-stretch justify-start gap-px rounded border text-left break-words hyphens-auto @min-[440px]/month:hyphens-manual focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary';
+  'flex min-w-0 cursor-pointer flex-col items-stretch justify-start gap-px rounded border text-left break-words hyphens-auto @min-[760px]/month:hyphens-manual focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary';
 const SIZE_CLASS =
   'min-h-14 px-px py-0.5 text-[10px] leading-3 tracking-tight @min-[440px]/month:min-h-16 @min-[440px]/month:p-1 @min-[440px]/month:tracking-normal @min-[440px]/month:text-[11px] @min-[440px]/month:leading-3.5 @min-[760px]/month:min-h-20 @min-[760px]/month:p-1.5 @min-[760px]/month:text-xs @min-[760px]/month:leading-4';
 
@@ -281,7 +281,7 @@ export function diffMark(state: 'added' | 'removed', words: string): string {
 
 /** What the cells' looks mean. `mark` is trusted HTML, `text` plain. */
 export function renderKey(items: { mark: string; text: string }[]): string {
-  return `<ul class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-x-5 gap-y-2 text-xs">${items
+  return `<ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-5 gap-y-2 text-xs">${items
     .map(
       ({ mark, text }) =>
         `<li class="flex items-start gap-2">${mark}<span>${escapeHtml(text)}</span></li>`
