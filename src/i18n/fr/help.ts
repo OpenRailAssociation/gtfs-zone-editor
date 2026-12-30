@@ -31,7 +31,7 @@ export const help: Translation<typeof en> = {
   'help.new.feedInfo': 'Renseigner les informations du flux',
   'help.new.agency': 'Ajouter une agence',
   'help.new.services': 'Ajouter quelques services',
-  'help.new.servicesText': 'Les jours où le service circule.',
+  'help.new.servicesText': 'Les jours où le service est actif.',
   'help.new.routes': "Ajouter des lignes à l'agence",
   'help.new.trip': 'Relier une ligne à un service',
   'help.new.tripText': 'En créant un voyage.',

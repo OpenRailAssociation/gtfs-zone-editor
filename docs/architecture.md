@@ -551,9 +551,9 @@ Service Calendar window and on the feed page, with its day cells in
 `service-calendar-cell.ts`. Where two months fit beside the list of services
 (`yearFits`) it is a year next to that list; with less room it is one month
 over it. The list (`service-calendar-services.ts`) has every service of the
-feed, those without trips and those that never run too, and says so of them. A
+feed, those without trips and those that are never active too, and says so of them. A
 selected day narrows it to the services whose dates include that day. In diff
-mode the services only the reference has, or that no longer run on that day,
+mode the services only the reference has, or that are no longer active on that day,
 follow struck. Redraws replace the parts around the list and leave its rows to
 `mountLazyList`.
 `loadCalendarModel` gathers what it draws: the day types, each service's routes
@@ -572,8 +572,8 @@ nothing of services. `e2e/service-calendar.spec.ts` covers the whole.
 ### Editing a service's days
 
 `ServiceDaysView` (`src/modules/service-days-view.ts`) draws one service on
-its page, on the same grid, with each day a switch: the year, or one month
-where two do not fit side by side (`yearFits`). `setDayOps`
+its page, on the same grid, one month at a time at every width, with each
+day a switch. `setDayOps`
 (`src/utils/service-day-edit.ts`) turns a day on or off by writing or deleting
 its `calendar_dates` row, never the `calendar` row, and leaves the date with
 the one row it needs: none when the weekly pattern already says so, never one
@@ -585,8 +585,8 @@ the page, which asks the worker for all it needs at once: a read that waits for
 the one before also waits for whatever the worker or the map does in between.
 
 The calendar is also where the `calendar` row is edited: the weekday names over
-the days are switches of the weekly pattern, and Starts and Ends take the next
-day selected. A service without the row gets one with its first weekday. The
+the days are switches of the weekly pattern, and the Change Start Date
+and Change End Date buttons take the next day selected. A service without the row gets one with its first weekday. The
 form above has only the fields the calendar does not show. In diff mode the
 old pattern, the old start and end and each `calendar_dates` row that differs
 can be reverted there, also when the rows differ and the days do not.

@@ -1,7 +1,6 @@
 /**
- * The days one service runs, on its page: a year of months, or one month where
- * the page is narrow. A day is a switch that adds the service or takes it away
- * (`setDayOps`), a weekday over the days one for the weekly pattern, and the
+ * The days one service is active, on its page, one month at a time. A day is a
+ * switch that adds the service or takes it away (`setDayOps`), a weekday over the days one for the weekly pattern, and the
  * start and end date are set by picking a day. In diff mode the days it gained
  * or lost are marked, and what changed in the feed can be reverted.
  *
@@ -28,30 +27,19 @@ import {
   dayAfterKey,
   diffMark,
   focusCell,
-  monthEnd,
   monthStart,
-  monthsBetween,
   renderKey,
   renderMonth,
   swatch,
   todayDay,
-  watchWidth,
-  yearFits,
   yearOf,
-  YEAR_CLASS,
   type CellTone,
   type DayCell,
 } from '../utils/calendar-grid';
-import {
-  renderChangeSteps,
-  renderMonthNav,
-  renderYears,
-} from '../utils/calendar-nav';
+import { renderChangeSteps, renderMonthNav } from '../utils/calendar-nav';
 import {
   datesWords,
   dateWords,
-  monthWords,
-  NAME_CLASS,
   ownDaysWords,
   weekdaysWords,
 } from '../utils/calendar-words';
@@ -185,8 +173,6 @@ export class ServiceDaysView {
   private readonly holidays: HolidayRegionPicker;
 
   private month: EpochDay = monthStart(todayDay());
-  /** A year of months is drawn, as there is room for it. */
-  private all = false;
   /** The day last selected or moved to, which Tab lands on again. */
   private cursor: EpochDay | null = null;
   /** The date the next selected day sets. */
@@ -260,28 +246,7 @@ export class ServiceDaysView {
     const { id } = this;
     root.addEventListener('click', (event) => this.onDaysClick(event, id));
     root.addEventListener('keydown', (event) => this.onKeydown(event));
-    root.addEventListener('change', (event) => {
-      const target = event.target as HTMLElement;
-      if (
-        target instanceof HTMLSelectElement &&
-        target.dataset.cal === 'years'
-      ) {
-        this.goToYear(Number(target.value));
-      }
-    });
-    watchWidth(root, () => this.fit());
     void this.holidays.load();
-  }
-
-  /** Draw a year or a month, by the room there is. */
-  private fit(): void {
-    const width =
-      this.daysRoot?.querySelector('[data-cal-months]')?.clientWidth ?? 0;
-    const all = yearFits(width);
-    if (width > 0 && all !== this.all) {
-      this.all = all;
-      this.redrawDays();
-    }
   }
 
   private redrawDays(): void {
@@ -327,9 +292,9 @@ export class ServiceDaysView {
       )}
       ${say(escapeHtml(t('svc.selectDay')), '', 'text-xs opacity-70')}
       <div class="card bg-base-100 shadow-lg"><div class="card-body block space-y-4 p-4 max-sm:px-1 max-sm:py-2">
-        ${this.renderControls()}
+        ${renderMonthNav(this.month, this.bounds(), 'centered')}
         ${this.renderBounds()}
-        <div data-cal-months>${this.all ? this.renderMonths() : this.renderGrid(this.month)}</div>
+        ${this.renderGrid()}
         ${this.renderLegend()}
       </div></div>`;
   }
@@ -381,14 +346,12 @@ export class ServiceDaysView {
           ]
             .filter(Boolean)
             .join(', ');
-    const { first, last } = this.screen();
+    const { cursor, month } = this;
     const from =
-      this.cursor !== null && first <= this.cursor && this.cursor <= last
-        ? this.cursor
-        : null;
+      cursor !== null && monthStart(cursor) === month ? cursor : null;
     return `<div class="flex flex-wrap items-center gap-2 rounded border border-warning/60 bg-warning/10 px-3 py-2 text-sm" data-service-day-changes>
       <span class="flex-1 basis-48">${escapeHtml(text)}</span>
-      ${renderChangeSteps(days, first, from)}
+      ${renderChangeSteps(days, month, from)}
     </div>`;
   }
 
@@ -480,8 +443,8 @@ export class ServiceDaysView {
     ).join('');
     return `<div class="space-y-2">
       <div class="flex flex-wrap items-start gap-2">
-        ${bound('start_date', t('svc.cell.starts'))}
-        ${bound('end_date', t('svc.cell.ends'))}
+        ${bound('start_date', t('svc.changeStart'))}
+        ${bound('end_date', t('svc.changeEnd'))}
         ${markers === '' ? '' : `<span class="flex items-center gap-1 text-sm">${escapeHtml(t('svc.weekdays'))}${markers}</span>`}
       </div>
       ${
@@ -507,59 +470,30 @@ export class ServiceDaysView {
     };
   }
 
-  /** The dates drawn. */
-  private screen(): DateRange {
-    if (!this.all) {
-      return { first: this.month, last: monthEnd(this.month) };
-    }
-    const year = yearOf(this.month);
-    return { first: epochDay(`${year}0101`), last: epochDay(`${year}1231`) };
-  }
-
-  private renderControls(): string {
-    if (!this.all) {
-      return renderMonthNav(this.month, this.bounds(), true);
-    }
-    const { first, last } = this.bounds();
-    return renderYears(yearOf(first), yearOf(last), yearOf(this.month));
-  }
-
-  private renderMonths(): string {
-    const { first, last } = this.screen();
-    return `<div class="${YEAR_CLASS}">${monthsBetween(first, last)
-      .map(
-        (month) => `<section class="space-y-1" data-cal-month="${month}">
-        <h3 class="text-sm font-semibold"><span class="${NAME_CLASS}">${escapeHtml(monthWords(month))}</span></h3>
-        ${this.renderGrid(month)}
-      </section>`
-      )
-      .join('')}</div>`;
-  }
-
-  private renderGrid(month: EpochDay): string {
-    const { first, last } = this.screen();
+  private renderGrid(): string {
+    const { month } = this;
     const today = todayDay();
     const tabStop =
       [this.cursor, today].find(
-        (day) => day !== null && first <= day && day <= last
-      ) ?? first;
+        (day) => day !== null && monthStart(day) === month
+      ) ?? month;
     return renderMonth(month, {
       today,
       tabStop,
-      weekday: (weekday, name) => this.weekday(month, weekday, name),
+      weekday: (weekday, name) => this.weekday(weekday, name),
       cell: (day) => this.cell(day),
     });
   }
 
   /** A weekday over its days: a switch of the weekly pattern. */
-  private weekday(month: EpochDay, weekday: number, name: string): string {
+  private weekday(weekday: number, name: string): string {
     const day = WEEKDAY_COLUMNS[(weekday + 6) % 7];
     const on = Number(this.calendarRow()?.[day]) === 1;
     const diff = fieldDiff('calendar', this.id, day);
     const title = t(on ? 'svc.weekdayOff' : 'svc.weekdayOn', {
       day: weekdayName(weekday, 'long'),
     });
-    return `<button type="button" class="btn btn-xs min-w-0 gap-0.5 px-0 ${on ? 'btn-primary' : 'btn-outline border-base-content/25'}" data-cal="weekday" data-value="${day}" data-focus="weekday-${month}-${day}" aria-pressed="${on}" aria-label="${escapeHtml(weekdayName(weekday, 'long'))}" title="${escapeHtml(title)}">${diff ? diffDot(diff.state, diff.formatting) : ''}${escapeHtml(name)}</button>`;
+    return `<button type="button" class="btn btn-xs min-w-0 gap-0.5 px-0 ${on ? 'btn-primary' : 'btn-outline border-base-content/25'}" data-cal="weekday" data-value="${day}" data-focus="weekday-${day}" aria-pressed="${on}" aria-label="${escapeHtml(weekdayName(weekday, 'long'))}" title="${escapeHtml(title)}">${diff ? diffDot(diff.state, diff.formatting) : ''}${escapeHtml(name)}</button>`;
   }
 
   private cell(day: EpochDay): DayCell {
@@ -607,13 +541,18 @@ export class ServiceDaysView {
       }
     }
     if (pattern) {
-      for (const [at, field, word] of [
-        [service!.first, 'start_date', t('svc.cell.starts')],
-        [service!.last, 'end_date', t('svc.cell.ends')],
+      for (const [at, field, word, action] of [
+        [
+          service!.first,
+          'start_date',
+          t('svc.cell.starts'),
+          t('svc.changeStart'),
+        ],
+        [service!.last, 'end_date', t('svc.cell.ends'), t('svc.changeEnd')],
       ] as const) {
         if (day === at) {
           lines.push(
-            `<span class="block w-fit font-semibold underline decoration-dotted" data-bound="${field}">${escapeHtml(word)}</span>`
+            `<span class="block w-fit font-semibold underline decoration-dotted" data-bound="${field}"${this.picking ? '' : ` title="${escapeHtml(action)}"`}>${escapeHtml(word)}</span>`
           );
           spoken.push(word);
         }
@@ -641,6 +580,9 @@ export class ServiceDaysView {
       tone,
       body: lines.join(''),
       label: `${dateWords(day)}: ${spoken.join('. ')}`,
+      hint: this.picking
+        ? undefined
+        : t(runs ? 'svc.clickRemove' : 'svc.clickAdd'),
       pressed: runs,
     };
   }
@@ -711,9 +653,6 @@ export class ServiceDaysView {
       case 'today':
         this.goTo(todayDay());
         return;
-      case 'year':
-        this.goToYear(value);
-        return;
       case 'date':
         this.cursor = value;
         this.goTo(value);
@@ -758,10 +697,6 @@ export class ServiceDaysView {
     const { first, last } = this.bounds();
     this.month = monthStart(Math.max(first, Math.min(last, day)));
     this.redrawDays();
-  }
-
-  private goToYear(year: number): void {
-    this.goTo(epochDay(`${year}${gtfsDateOfDay(this.month).slice(4, 6)}01`));
   }
 
   /** Let the next selected day be the start or end, from the one it has. */
@@ -869,7 +804,7 @@ export class ServiceDaysView {
         })
       );
       console.log(
-        `[ServiceDaysView] ${id} ${runs ? 'runs' : 'does not run'} on ${gtfsDateOfDay(day)}`
+        `[ServiceDaysView] ${id} ${runs ? 'active' : 'inactive'} on ${gtfsDateOfDay(day)}`
       );
     });
   }
