@@ -1371,8 +1371,7 @@ export class PageContentRenderer {
     // Add service selection dropdown listener
     this.addServiceSelectionListener(container);
 
-    // "No services found" empty state: create one here rather than sending the
-    // user to the Feed page's inline input.
+    // "No services found" empty state: create one here, then open its page.
     container
       .querySelector('.create-service-link')
       ?.addEventListener('click', () => {
@@ -1400,6 +1399,7 @@ export class PageContentRenderer {
     const service_id = await showNewServiceModal(this.dependencies.feed);
     if (service_id !== null) {
       this.dependencies.onEntityCreated?.();
+      this.dependencies.onServiceClick?.(service_id);
     }
   }
 

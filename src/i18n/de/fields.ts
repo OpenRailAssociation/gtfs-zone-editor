@@ -109,13 +109,6 @@ export const fields: Translation<typeof en> = {
   'rename.renameId': '{id} umbenennen',
   'rename.readOnly':
     'Umbenennen nicht möglich: Diese Seite kann nicht in den Feed schreiben',
-  'weekday.sun': 'So',
-  'weekday.mon': 'Mo',
-  'weekday.tue': 'Di',
-  'weekday.wed': 'Mi',
-  'weekday.thu': 'Do',
-  'weekday.fri': 'Fr',
-  'weekday.sat': 'Sa',
   'table.deleteRows': '{count} Zeilen löschen',
   'table.deleteRow': 'Zeile löschen',
   'table.new': '+ Neu',
