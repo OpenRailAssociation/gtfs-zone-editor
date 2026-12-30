@@ -693,10 +693,10 @@ by `tests/map-click-chooser.test.ts`.
 ## Keyboard shortcuts
 
 `src/modules/shortcut-list.ts` holds the commands, web-common's
-`ui/keyboard-shortcuts.ts` runs them. None runs while a modal is open, so keys
-keep their browser defaults there (type-ahead in a select, find in page). The
-exception is undo and redo in the timetable, a modal that edits the feed, and
-only while no other modal covers it. `tests/shortcut-list.test.ts` holds this.
+`ui/keyboard-shortcuts.ts` runs them. While a modal is open only undo and redo
+run, so other keys keep their browser defaults there (type-ahead in a select,
+find in page). In a text field undo is the browser's own.
+`tests/shortcut-list.test.ts` holds this.
 
 ## Localization
 
