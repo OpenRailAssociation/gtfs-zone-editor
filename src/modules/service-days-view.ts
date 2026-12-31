@@ -37,7 +37,7 @@ import {
   type CellTone,
   type DayCell,
 } from '../utils/calendar-grid';
-import { renderChangeSteps, renderMonthNav } from '../utils/calendar-nav';
+import { renderMonthNav } from '../utils/calendar-nav';
 import {
   datesWords,
   dateWords,
@@ -64,7 +64,7 @@ import {
 } from '../utils/service-calendar';
 import { serviceDays } from '../utils/service-day-changes';
 import {
-  hasPattern,
+  hasRange,
   patternRunsOn,
   serviceRunsOn,
   setDayOps,
@@ -135,7 +135,7 @@ function daysModel(
   }
   const ends = [
     ...(days.length > 0 ? [days[0], days[days.length - 1]] : []),
-    ...(service && hasPattern(service) ? [service.first, service.last] : []),
+    ...(hasRange(service) ? [service.first, service.last] : []),
   ];
   const changed = [...(changes?.keys() ?? [])];
   if (changed.length > 0) {
@@ -277,29 +277,17 @@ export class ServiceDaysView {
   }
 
   private daysHtml(): string {
-    const { service, changes } = this.need();
-    const type = ownTypeOf(this.need().live, this.id);
-    const outside = hasPattern(service)
-      ? [...service!.added].filter(
-          (day) => day < service!.first || day > service!.last
-        ).length
-      : 0;
-    const say = (html: string, mark: string, classes = 'text-sm') =>
-      `<p class="${classes}" ${mark}>${html}</p>`;
+    const { live, changes } = this.need();
+    const type = ownTypeOf(live, this.id);
+    const say = (html: string, classes: string) =>
+      `<p class="${classes}">${html}</p>`;
     return `
       <h2 class="text-lg font-semibold">${escapeHtml(t(changes ? 'diff.serviceDates.title' : 'svc.days'))}</h2>
       ${changes ? this.renderChanges(changes) : ''}
       ${this.renderOldPattern()}
       ${this.renderChangedDates()}
-      ${say(
-        `${this.runsSentence(type)}${
-          outside > 0
-            ? ` <strong class="font-semibold">${escapeHtml(t('svc.addedOutside', { count: outside }))}</strong>`
-            : ''
-        }`,
-        'data-service-runs'
-      )}
-      ${say(escapeHtml(t('svc.selectDay')), '', 'text-xs opacity-70')}
+      ${say(this.runsSentence(type), 'text-sm')}
+      ${say(escapeHtml(t('svc.selectDay')), 'text-xs opacity-70')}
       <div class="@container/card card bg-base-100 shadow-lg"><div class="card-body block space-y-4 p-4 max-sm:px-1 max-sm:py-2 @max-[20rem]/card:px-1">
         ${renderMonthNav(this.month, this.bounds(), 'centered')}
         ${this.renderBounds()}
@@ -338,7 +326,7 @@ export class ServiceDaysView {
     }
   }
 
-  /** How many days changed, with steps from one to the next. */
+  /** How many days changed. */
   private renderChanges(changes: NonNullable<DaysModel['changes']>): string {
     const days = [...changes.keys()];
     const gained = days.filter((day) => changes.get(day) === 'added').length;
@@ -356,13 +344,7 @@ export class ServiceDaysView {
           ]
             .filter(Boolean)
             .join(', ');
-    const { cursor, month } = this;
-    const from =
-      cursor !== null && monthStart(cursor) === month ? cursor : null;
-    return `<div class="flex flex-wrap items-center gap-2 rounded border border-warning/60 bg-warning/10 px-3 py-2 text-sm" data-service-day-changes>
-      <span class="flex-1 basis-48">${escapeHtml(text)}</span>
-      ${renderChangeSteps(days, month, from)}
-    </div>`;
+    return `<p class="rounded border border-warning/60 bg-warning/10 px-3 py-2 text-sm" data-service-day-changes>${escapeHtml(text)}</p>`;
   }
 
   /** Every added or removed date that differs, each with its revert. */
@@ -537,7 +519,6 @@ export class ServiceDaysView {
 
   private cell(day: EpochDay, issues: RowIssue[]): DayCell {
     const { service, changes } = this.need();
-    const pattern = hasPattern(service);
     const inPattern = patternRunsOn(service, day);
     const runs = serviceRunsOn(service, day);
     const lines: string[] = [];
@@ -549,7 +530,7 @@ export class ServiceDaysView {
       );
       spoken.push(words);
     };
-    if (runs && pattern && !inPattern) {
+    if (runs && !inPattern) {
       tone = 'added';
       say(
         t('svc.cell.added'),
@@ -572,24 +553,24 @@ export class ServiceDaysView {
       );
     } else {
       spoken.push(t('svc.say.idle'));
-      if (pattern && (day < service!.first || day > service!.last)) {
+      if (hasRange(service) && (day < service.first || day > service.last)) {
         tone = 'beyond';
         spoken.push(
-          t(day < service!.first ? 'svc.say.beforeStart' : 'svc.say.afterEnd')
+          t(day < service.first ? 'svc.say.beforeStart' : 'svc.say.afterEnd')
         );
       }
     }
-    if (pattern) {
+    if (hasRange(service)) {
       for (const [at, field, word, short, action] of [
         [
-          service!.first,
+          service.first,
           'start_date',
           t('svc.cell.starts'),
           t('svc.cell.startsShort'),
           t('svc.changeStart'),
         ],
         [
-          service!.last,
+          service.last,
           'end_date',
           t('svc.cell.ends'),
           t('svc.cell.endsShort'),
@@ -641,21 +622,12 @@ export class ServiceDaysView {
   }
 
   private renderLegend(): string {
-    const { service, changes } = this.need();
-    const pattern = hasPattern(service);
     return renderKey([
-      {
-        mark: swatch('runs'),
-        text: t(pattern ? 'svc.key.runs' : 'svc.key.runsListed'),
-      },
-      ...(pattern
-        ? [
-            { mark: swatch('added'), text: t('svc.key.added') },
-            { mark: swatch('removed'), text: t('svc.key.removed') },
-            { mark: swatch('beyond'), text: t('svc.key.beyond') },
-          ]
-        : []),
-      ...(changes
+      { mark: swatch('runs'), text: t('svc.key.runs') },
+      { mark: swatch('added'), text: t('svc.key.added') },
+      { mark: swatch('removed'), text: t('svc.key.removed') },
+      { mark: swatch('beyond'), text: t('svc.key.beyond') },
+      ...(this.need().changes
         ? [
             {
               mark: `<span class="flex h-5 w-6.5 shrink-0 items-center justify-center gap-1">${diffDot('added', false)}${diffDot('removed', false)}</span>`,

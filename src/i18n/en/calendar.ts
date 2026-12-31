@@ -11,10 +11,6 @@ export const calendar = {
   'svc.neverRuns': 'No active days yet.',
   'svc.notDefined':
     'No active days: neither `calendar.txt` nor `calendar_dates.txt` defines {id}.',
-  'svc.addedOutside_one':
-    '{count} added date is before the start date or after the end date.',
-  'svc.addedOutside_other':
-    '{count} added dates are before the start date or after the end date.',
   'svc.selectDay':
     'Select a day to add or remove service, or a weekday above the days to change the weekly pattern.',
   'svc.sameAsReference': 'The same days as in the reference.',
@@ -56,7 +52,6 @@ export const calendar = {
   'svc.say.beforeStart': 'Before the start date',
   'svc.say.afterEnd': 'After the end date',
   'svc.key.runs': 'Active, from the weekly pattern',
-  'svc.key.runsListed': 'Active, on a date listed for this service',
   'svc.key.added':
     'Service added: active although the weekly pattern does not include the day',
   'svc.key.removed': 'Service removed: in the weekly pattern but inactive',
@@ -194,8 +189,6 @@ export const calendar = {
   'cal.diff.days_other':
     'Compared with {name}: the services of {count} days changed, {range}.',
   'cal.diff.daysHere': '{count} in {period}.',
-  'cal.diff.previous': 'Previous change',
-  'cal.diff.next': 'Next change',
   'newSvc.title': 'New service',
   'newSvc.idHasExceptions':
     '`calendar_dates` already has exceptions for service "{id}"',

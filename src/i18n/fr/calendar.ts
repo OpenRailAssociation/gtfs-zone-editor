@@ -14,10 +14,6 @@ export const calendar: Translation<typeof en> = {
   'svc.neverRuns': 'Aucun jour actif pour le moment.',
   'svc.notDefined':
     'Aucun jour actif : ni `calendar.txt` ni `calendar_dates.txt` ne définit {id}.',
-  'svc.addedOutside_one':
-    '{count} date ajoutée est avant la date de début ou après la date de fin.',
-  'svc.addedOutside_other':
-    '{count} dates ajoutées sont avant la date de début ou après la date de fin.',
   'svc.selectDay':
     'Sélectionnez un jour pour ajouter ou retirer le service, ou un jour de la semaine au-dessus des dates pour modifier le rythme hebdomadaire.',
   'svc.sameAsReference': 'Les mêmes jours que dans la référence.',
@@ -62,7 +58,6 @@ export const calendar: Translation<typeof en> = {
   'svc.say.beforeStart': 'Avant la date de début',
   'svc.say.afterEnd': 'Après la date de fin',
   'svc.key.runs': 'Actif, selon les jours de la semaine',
-  'svc.key.runsListed': 'Actif, à une date indiquée pour ce service',
   'svc.key.added': 'Service ajouté : actif en plus des jours de la semaine',
   'svc.key.removed':
     'Service retiré : fait partie des jours de la semaine mais inactif',
@@ -202,8 +197,6 @@ export const calendar: Translation<typeof en> = {
   'cal.diff.days_other':
     'Par rapport à {name} : les services de {count} jours ont changé, {range}.',
   'cal.diff.daysHere': '{count} sur la période {period}.',
-  'cal.diff.previous': 'Changement précédent',
-  'cal.diff.next': 'Changement suivant',
   'newSvc.title': 'Nouveau service',
   'newSvc.idHasExceptions':
     '`calendar_dates` contient déjà des exceptions pour le service « {id} »',

@@ -216,7 +216,7 @@ test.describe('service calendar', () => {
     await expect(row).toContainText('No longer active on this day');
     await expect(row.locator('[data-diff-dot="removed"]')).toBeVisible();
     await expect(row.getByRole('link')).toHaveClass(/line-through/);
-    await box.getByRole('button', { name: 'Next change' }).click();
+    await cell(box, '2026-10-17').click();
     await expect(heading(box)).toContainText('Services on Sat, Oct 17, 2026');
     await expect(row).toContainText('Now active on this day');
     await expect(row.locator('[data-diff-dot="added"]')).toBeVisible();

@@ -588,9 +588,17 @@ the one before also waits for whatever the worker or the map does in between.
 The calendar is also where the `calendar` row is edited: the weekday names over
 the days are switches of the weekly pattern, and the Change Start Date
 and Change End Date buttons take the next day selected. A service without the row gets one with its first weekday. The
-form above has only the fields the calendar does not show. In diff mode the
-old pattern, the old start and end and each `calendar_dates` row that differs
-can be reverted there, also when the rows differ and the days do not.
+form above has only the fields the calendar does not show.
+
+Every service is drawn the same way, whether or not it has an active weekday:
+a day active through `calendar_dates` and not through the weekly pattern is
+"Service added", the start and end date are marked and the days beyond them
+shaded, and the key is the same. One only in `calendar_dates` has no start or
+end to mark. `tests/service-days-view.test.ts` holds this.
+
+In diff mode the old pattern, the old start and end and each `calendar_dates`
+row that differs can be reverted there, also when the rows differ and the days
+do not.
 `e2e/service-page.spec.ts` covers the page.
 
 A new service is asked for its `service_id` only (`new-service-modal.ts`) and

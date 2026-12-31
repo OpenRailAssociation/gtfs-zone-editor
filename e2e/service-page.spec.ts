@@ -114,9 +114,6 @@ test.describe('service page', () => {
     await expect(cell(page, '2026-12-11')).toContainText('End Date');
     await cell(page, '2026-12-20').click();
     await expect(cell(page, '2026-12-20')).toContainText('Service added');
-    await expect(days(page).locator('[data-service-runs]')).toContainText(
-      'before the start date or after the end date'
-    );
     for (let i = 0; i < 12; i++) {
       await next.click();
     }
@@ -155,6 +152,40 @@ test.describe('service page', () => {
     await expect(cell(page, '2026-10-16')).toHaveAttribute(
       'aria-pressed',
       'true'
+    );
+  });
+
+  test('without an active weekday the page looks the same', async ({
+    page,
+  }) => {
+    test.slow();
+    const key = days(page).getByRole('list').last();
+    const words = await key.innerText();
+    await cell(page, '2026-10-17').click();
+    for (const name of [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+    ]) {
+      await weekday(page, name).click();
+      await expect(weekday(page, name)).toHaveAttribute(
+        'aria-pressed',
+        'false'
+      );
+    }
+    await expect(cell(page, '2026-10-17')).toContainText('Service added');
+    await expect(cell(page, '2026-10-16')).toHaveAttribute(
+      'title',
+      /Click to add service$/
+    );
+    expect(await key.innerText()).toBe(words);
+    await days(page).getByRole('button', { name: 'Previous month' }).click();
+    await expect(cell(page, '2026-09-22')).toContainText('Start Date');
+    await expect(cell(page, '2026-09-21')).toHaveAttribute(
+      'aria-label',
+      /Before the start date/
     );
   });
 
