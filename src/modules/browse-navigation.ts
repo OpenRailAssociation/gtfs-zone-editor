@@ -27,6 +27,7 @@ import {
 import type { EditorFeed } from '../feed/editor-feed';
 import { followRenameInState } from '../utils/follow-rename';
 import { t } from '../i18n/messages';
+import { afterLiveEditor } from '../utils/inline-edit';
 import { renderBackToCheckChip } from './check-modal';
 
 /** The page beneath any modal, as a comparable string. */
@@ -280,6 +281,20 @@ export class BrowseNavigation {
       if (pageKey(getCurrentPageState()) !== pageKey(pageState)) {
         console.log(
           `[BrowseNavigation] stale render for ${pageState.type}, discarding`
+        );
+        return;
+      }
+
+      if (
+        isSamePage &&
+        afterLiveEditor(this.container, () => {
+          if (seq === this.renderSeq) {
+            void this.render();
+          }
+        })
+      ) {
+        console.log(
+          `[BrowseNavigation] render of ${pageState.type} waits for the open field`
         );
         return;
       }
