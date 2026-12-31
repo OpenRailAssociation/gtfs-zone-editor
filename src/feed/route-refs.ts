@@ -10,40 +10,21 @@
 
 import type { EditorFeed, FeedEditEvent } from './editor-feed';
 import type { RouteRefs } from './feed-worker-api';
+import { writesColumns, type ColumnSources } from './patch-build';
 
 const EMPTY: RouteRefs = { stops: [], zones: [], groups: [] };
-const SOURCE_TABLES = ['trips', 'stop_times', 'routes'];
-/** The columns the build reads: an update of others leaves it as it was. */
-const SOURCE_COLUMNS: Record<string, string[]> = {
+/** What the build reads: an update of other columns leaves it as it was. */
+const SOURCES: ColumnSources = {
   trips: ['trip_id', 'route_id'],
   stop_times: ['trip_id', 'stop_id', 'location_id', 'location_group_id'],
+  routes: 'all',
 };
 
-/**
- * Whether an edit or history move can change the index. One without a patch
- * (a jump) counts by its tables alone.
- */
+/** Whether an edit or history move can change the index. */
 export function changesRouteRefs(
   e: Pick<FeedEditEvent, 'tables' | 'patch'>
 ): boolean {
-  if (!e.tables.some((t) => SOURCE_TABLES.includes(t))) {
-    return false;
-  }
-  if (!e.patch || e.patch.op === 'file') {
-    return true;
-  }
-  const ops = e.patch.op === 'batch' ? e.patch.ops : [e.patch];
-  return ops.some((op) => {
-    const { table } = op.source;
-    if (op.op !== 'update' || !('changes' in op.forward)) {
-      return SOURCE_TABLES.includes(table);
-    }
-    const { changes } = op.forward;
-    return (
-      SOURCE_COLUMNS[table]?.some((col) => col in changes) ??
-      SOURCE_TABLES.includes(table)
-    );
-  });
+  return writesColumns(e, SOURCES);
 }
 
 /** Whether the same routes stop at the same stops in both builds. */

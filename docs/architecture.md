@@ -84,8 +84,11 @@ editor changed is always replaced. Cells render without their tooltips and
 without the "more" button, which `ScheduleController.dressTimeCell` adds to the
 cell under the pointer or holding focus.
 
-`RouteRefsIndex` is built again only for edits writing a column it reads.
-`tests/timetable-markup.test.ts` and `tests/route-refs.test.ts` hold this.
+`RouteRefsIndex` is built again only for edits writing a column it reads
+(`writesColumns` in `src/feed/patch-build.ts`), and so are the places of the
+stops without coordinates (`movesStops` in `src/utils/stop-positions.ts`).
+`tests/timetable-markup.test.ts`, `tests/route-refs.test.ts` and
+`tests/stop-positions.test.ts` hold this.
 
 ## Redraws and the open field
 
