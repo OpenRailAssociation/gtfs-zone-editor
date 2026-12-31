@@ -1,8 +1,8 @@
 /**
  * Stops on the map: a station's tile feature carries the lines of everything
- * inside it and the station it belongs to, with names and badges only in the
- * tiles that draw them. The stops are indexed again when an edit changes which
- * routes stop where, and not when it only retimes a trip.
+ * inside it, with names and badges only in the tiles that draw them. The stops
+ * are indexed again when an edit changes which routes stop where, and not when
+ * it only retimes a trip.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#map-stops
  */
 
@@ -49,7 +49,6 @@ describe('stop tiles', () => {
 
   it('gives a station the colours of the lines at its platforms', () => {
     expect(text(10)).toContain('003DA5-DA291C');
-    expect(text(10)).toContain('station_id');
   });
 
   it('leaves names and badges out of the tiles that do not draw them', () => {

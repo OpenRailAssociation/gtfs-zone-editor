@@ -650,11 +650,14 @@ other deletes the added dates. `tests/added-outside.test.ts` holds this.
 Stops and stations are drawn by web-common's `StopMarkerLayers`, which owns
 every size, colour and zoom; the editor only gives it data and states.
 `MapTiles.buildStops` cuts the data in the feed worker: a stop carries its
-kind, the colours and badges of the lines that serve it, and the `station_id`
-the expanded station is filtered by. Names and badges are only in the tiles
-that draw them. The lines come from `routes.txt` and `stop_times.txt`, so the
-stops are indexed again after an edit to `stops` or `routes`, and after an edit
-to `trips` or `stop_times` that changes which routes stop where
+kind and the colours and badges of the lines that serve it. Names and badges
+are only in the tiles that draw them. An open station takes no other stop off
+the map: like any open stop it spotlights the lines that serve it, those of its
+platforms, and what they do not serve is dimmed.
+
+The lines come from `routes.txt` and `stop_times.txt`, so the stops are
+indexed again after an edit to `stops` or `routes`, and after an edit to
+`trips` or `stop_times` that changes which routes stop where
 (`RouteRefsIndex.onServiceChange`). A retimed trip indexes nothing.
 `tests/map-stops.test.ts` holds this.
 
@@ -703,7 +706,8 @@ more connections share, two bowed pathways less than 10 px apart, pathways at th
 where they cross, or stops drawn on the very same spot.
 web-common's `station-choice` then opens the option picker over them, and
 a pick takes the same path as a click on that object. Otherwise the nearest
-pathway counts, and a stop comes before a pathway only where its marker is hit.
+pathway counts, and a stop comes before a pathway or a route label only where
+its marker is hit.
 
 A pathway published as one row per direction is one line and one entry in the
 picker (web-common's `gtfs/pathway-connections.ts`; opposite escalators and

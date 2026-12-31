@@ -1,5 +1,8 @@
 import { Map as MapLibreMap } from 'maplibre-gl';
-import type { ExpressionSpecification } from 'maplibre-gl';
+import type {
+  ExpressionSpecification,
+  LineLayerSpecification,
+} from 'maplibre-gl';
 import type { EditorFeed } from '../feed/editor-feed';
 import { CONFIG } from '../config';
 import { mapGround } from 'gtfs-zone-web-common/map/basemap-control';
@@ -27,7 +30,6 @@ import {
   routeCasingColor,
   routeMatch,
   routeSortKeyExpression,
-  routeSpotlightOpacity,
   zoomWidth,
 } from 'gtfs-zone-web-common/map/layer-specs';
 import {
@@ -42,6 +44,33 @@ import { FADED } from 'gtfs-zone-web-common/marks/tokens';
 
 const ROUTE_LINE_WIDTH = zoomWidth(ROUTE_WIDTH_STOPS, null, 1);
 const ROUTE_CASING_WIDTH = zoomWidth(ROUTE_CASING_WIDTH_STOPS, null, 1);
+
+/** The spotlighted routes, drawn again over the dimmed base layers. */
+const ROUTES_SPOTLIGHT_CASING_LAYER = 'routes-spotlight-casing';
+const ROUTES_SPOTLIGHT_LAYER = 'routes-spotlight';
+
+const spotlightWidth = (stops: Array<[number, number]>) =>
+  zoomWidth(
+    stops.map(([zoom, width]) => [zoom, width * ROUTE_SPOTLIGHT_BUMP]),
+    null,
+    1
+  );
+
+const routeLineLayer = (
+  id: string,
+  paint: LineLayerSpecification['paint']
+): LineLayerSpecification => ({
+  id,
+  type: 'line',
+  source: ROUTES_SOURCE,
+  'source-layer': ROUTES_SOURCE_LAYER,
+  paint,
+  layout: {
+    'line-cap': 'round',
+    'line-join': 'round',
+    'line-sort-key': ['get', 'sortKey'],
+  },
+});
 
 /**
  * Draws every route's distinct lines as vector tiles cut in the feed worker
@@ -90,38 +119,34 @@ export class RouteRenderer {
       maxzoom: CONFIG.MAP_ROUTES_MAXZOOM,
     });
 
-    this.map.addLayer({
-      id: ROUTES_CASING_LAYER,
-      type: 'line',
-      source: ROUTES_SOURCE,
-      'source-layer': ROUTES_SOURCE_LAYER,
-      paint: {
-        'line-color': routeCasingColor(mapGround(this.map)),
+    const casingColor = routeCasingColor(mapGround(this.map));
+    this.map.addLayer(
+      routeLineLayer(ROUTES_CASING_LAYER, {
+        'line-color': casingColor,
         'line-width': ROUTE_CASING_WIDTH,
-        'line-opacity': 1,
-      },
-      layout: {
-        'line-cap': 'round',
-        'line-join': 'round',
-        'line-sort-key': ['get', 'sortKey'],
-      },
-    });
-
-    this.map.addLayer({
-      id: ROUTES_BACKGROUND_LAYER,
-      type: 'line',
-      source: ROUTES_SOURCE,
-      'source-layer': ROUTES_SOURCE_LAYER,
-      paint: {
+      })
+    );
+    this.map.addLayer(
+      routeLineLayer(ROUTES_BACKGROUND_LAYER, {
         'line-color': ['get', 'color'],
         'line-width': ROUTE_LINE_WIDTH,
-        'line-opacity': 1,
-      },
-      layout: {
-        'line-cap': 'round',
-        'line-join': 'round',
-        'line-sort-key': ['get', 'sortKey'],
-      },
+      })
+    );
+
+    // Start filtered to nothing; applySpotlight owns the filter.
+    this.map.addLayer({
+      ...routeLineLayer(ROUTES_SPOTLIGHT_CASING_LAYER, {
+        'line-color': casingColor,
+        'line-width': spotlightWidth(ROUTE_CASING_WIDTH_STOPS),
+      }),
+      filter: NO_ROUTE_FILTER,
+    });
+    this.map.addLayer({
+      ...routeLineLayer(ROUTES_SPOTLIGHT_LAYER, {
+        'line-color': ['get', 'color'],
+        'line-width': spotlightWidth(ROUTE_WIDTH_STOPS),
+      }),
+      filter: NO_ROUTE_FILTER,
     });
 
     // Direction chevrons for the single spotlighted route. Above the ribbon so
@@ -170,24 +195,15 @@ export class RouteRenderer {
       },
     });
 
-    this.map.addLayer({
-      id: ROUTES_CLICKAREA_LAYER,
-      type: 'line',
-      source: ROUTES_SOURCE,
-      'source-layer': ROUTES_SOURCE_LAYER,
-      paint: {
+    // Sorted as the drawn layers are, so queryRenderedFeatures()[0] resolves to
+    // whichever route visually reads as on top.
+    this.map.addLayer(
+      routeLineLayer(ROUTES_CLICKAREA_LAYER, {
         'line-color': 'transparent',
         'line-width': ROUTE_HIT_WIDTH,
         'line-opacity': 0,
-      },
-      layout: {
-        'line-cap': 'round',
-        'line-join': 'round',
-        // Sorted identically to the drawn layers so queryRenderedFeatures()[0]
-        // resolves to whichever route visually reads as on top.
-        'line-sort-key': ['get', 'sortKey'],
-      },
-    });
+      })
+    );
 
     // Every route's name until some are spotlighted; applySpotlight owns the
     // filter.
@@ -266,42 +282,37 @@ export class RouteRenderer {
   }
 
   /**
-   * Spotlight the given routes (or reset with null): non-matching routes dim
-   * to FADED opacity, matching routes get a width bump.
+   * Fade the base layers as a whole: a per-line opacity would add up where
+   * lines overlap, and busy corridors would hardly dim.
+   */
+  private setBaseOpacity(opacity: number): void {
+    for (const id of [ROUTES_CASING_LAYER, ROUTES_BACKGROUND_LAYER]) {
+      this.map.setPaintProperty(id, 'line-layer-opacity', opacity);
+    }
+  }
+
+  /**
+   * Spotlight the given routes (or reset with null): the base layers dim to
+   * FADED opacity, and the matching routes are drawn over them, wider.
    */
   private applySpotlight(route_ids: string[] | null): void {
     if (!this.map.getLayer(ROUTES_BACKGROUND_LAYER)) {
       return;
     }
     const match = routeMatch(route_ids);
-    const opacity = routeSpotlightOpacity(match, FADED);
-    this.map.setPaintProperty(ROUTES_BACKGROUND_LAYER, 'line-opacity', opacity);
-    this.map.setPaintProperty(ROUTES_CASING_LAYER, 'line-opacity', opacity);
-    this.map.setPaintProperty(
-      ROUTES_BACKGROUND_LAYER,
-      'line-width',
-      zoomWidth(ROUTE_WIDTH_STOPS, match, ROUTE_SPOTLIGHT_BUMP)
-    );
-    this.map.setPaintProperty(
-      ROUTES_CASING_LAYER,
-      'line-width',
-      zoomWidth(ROUTE_CASING_WIDTH_STOPS, match, ROUTE_SPOTLIGHT_BUMP)
-    );
+    this.setBaseOpacity(match ? FADED : 1);
+    for (const id of [ROUTES_SPOTLIGHT_CASING_LAYER, ROUTES_SPOTLIGHT_LAYER]) {
+      this.map.setFilter(id, match ?? NO_ROUTE_FILTER);
+    }
 
-    // Lift the spotlighted routes above everything else. line-sort-key is a
-    // layout property, so it cannot read feature-state, but the same literal
-    // route_id match used for opacity works here unchanged. Layout changes
-    // force a tile re-layout, which is fine once per selection but must never
-    // be driven from hover.
-    const sortKey = routeSortKeyExpression(match, CONFIG.SPOTLIGHT_SORT_KEY);
-    for (const id of [
-      ROUTES_CASING_LAYER,
-      ROUTES_BACKGROUND_LAYER,
-      ROUTES_CLICKAREA_LAYER,
-    ]) {
-      if (this.map.getLayer(id)) {
-        this.map.setLayoutProperty(id, 'line-sort-key', sortKey);
-      }
+    // Filters and layout changes force a tile re-layout, which is fine once
+    // per selection but must never be driven from hover.
+    if (this.map.getLayer(ROUTES_CLICKAREA_LAYER)) {
+      this.map.setLayoutProperty(
+        ROUTES_CLICKAREA_LAYER,
+        'line-sort-key',
+        routeSortKeyExpression(match, CONFIG.SPOTLIGHT_SORT_KEY)
+      );
     }
 
     // Direction arrows only when exactly one route is spotlighted: a stop click
@@ -352,9 +363,7 @@ export class RouteRenderer {
       return;
     }
     this.applySpotlight(null);
-    for (const id of [ROUTES_BACKGROUND_LAYER, ROUTES_CASING_LAYER]) {
-      this.map.setPaintProperty(id, 'line-opacity', FADED);
-    }
+    this.setBaseOpacity(FADED);
     if (this.map.getLayer(ROUTE_LABELS_LAYER)) {
       this.map.setFilter(ROUTE_LABELS_LAYER, routeLabelFilter([]));
     }
@@ -379,17 +388,17 @@ export class RouteRenderer {
   public destroy(): void {
     this.clearRoutes();
 
-    if (this.map.getLayer(ROUTES_CLICKAREA_LAYER)) {
-      this.map.removeLayer(ROUTES_CLICKAREA_LAYER);
-    }
-    if (this.map.getLayer(ROUTES_DIRECTION_LAYER)) {
-      this.map.removeLayer(ROUTES_DIRECTION_LAYER);
-    }
-    if (this.map.getLayer(ROUTES_BACKGROUND_LAYER)) {
-      this.map.removeLayer(ROUTES_BACKGROUND_LAYER);
-    }
-    if (this.map.getLayer(ROUTES_CASING_LAYER)) {
-      this.map.removeLayer(ROUTES_CASING_LAYER);
+    for (const id of [
+      ROUTES_CLICKAREA_LAYER,
+      ROUTES_DIRECTION_LAYER,
+      ROUTES_SPOTLIGHT_LAYER,
+      ROUTES_SPOTLIGHT_CASING_LAYER,
+      ROUTES_BACKGROUND_LAYER,
+      ROUTES_CASING_LAYER,
+    ]) {
+      if (this.map.getLayer(id)) {
+        this.map.removeLayer(id);
+      }
     }
     if (this.map.getSource(ROUTES_SOURCE)) {
       this.map.removeSource(ROUTES_SOURCE);

@@ -150,8 +150,6 @@ export class LayerManager {
   private stopsBuildSeq = 0;
 
   private readonly stops: StopMarkerLayers;
-  private stopsFilter: FilterSpecification | null = null;
-  private movedStopId: string | null = null;
   /** Stops of the route spotlight; empty without one. */
   private routeStops: readonly string[] = [];
   /** Of the open station, and those lit whatever is spotlit. */
@@ -588,33 +586,16 @@ export class LayerManager {
     }
   }
 
-  /**
-   * Set or reset the filter on the stops layers.
-   * Pass null to clear it (every stop, children faded in by zoom).
-   * Pass an array filter expression to apply a custom filter (e.g., station-expanded view).
-   */
-  public setStopsFilter(filter: FilterSpecification | null): void {
-    this.stopsFilter = filter;
-    this.applyStopsFilter();
-  }
-
   /** Leave out the stop that the move mode draws itself; null for none. */
   public setMovedStop(stop_id: string | null): void {
-    this.movedStopId = stop_id;
-    this.applyStopsFilter();
-  }
-
-  private applyStopsFilter(): void {
-    const filters = [
-      ...(this.stopsFilter ? [this.stopsFilter] : []),
-      ...(this.movedStopId === null
-        ? []
-        : [['!=', ['get', 'stop_id'], this.movedStopId]]),
-    ];
     this.stops.setFilter(
-      filters.length > 0
-        ? (['all', ...filters] as unknown as FilterSpecification)
-        : null
+      stop_id === null
+        ? null
+        : ([
+            '!=',
+            ['get', 'stop_id'],
+            stop_id,
+          ] as unknown as FilterSpecification)
     );
   }
 

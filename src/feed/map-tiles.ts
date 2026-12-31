@@ -65,9 +65,6 @@ function lazyFeatures(
   });
 }
 
-/** What a stop is indexed with: its marker, and the station it is part of. */
-type IndexedStop = StopFeatureProperties & { station_id: string };
-
 const LINE_COLUMNS = [
   'route_id',
   'route_short_name',
@@ -99,13 +96,10 @@ function stopTile(tile: GeoJSONVTTile, z: number): GeoJSONVTTile {
   return {
     ...tile,
     features: tile.features.map((feature) => {
-      const stop = feature.tags as unknown as IndexedStop;
+      const stop = feature.tags as unknown as StopFeatureProperties;
       return {
         ...feature,
-        tags: {
-          ...stopTileProperties(stop, z, CONFIG.MAP_STOPS_MAXZOOM),
-          station_id: stop.station_id,
-        },
+        tags: stopTileProperties(stop, z, CONFIG.MAP_STOPS_MAXZOOM),
       };
     }),
   } as unknown as GeoJSONVTTile;
@@ -190,33 +184,7 @@ export class MapTiles {
       store.hasTable(table) ? store.rows(table).map((r) => r.row) : [];
     const stops = rows('stops') as unknown as Stops[];
     const pathways = rows('pathways') as unknown as Pathways[];
-    const byId = new Map<string, Stops>();
-    for (const s of stops) {
-      byId.set(String(s.stop_id), s);
-    }
     const resolve = buildStopCoordResolver(stops, pathways);
-
-    // The station a stop belongs to: itself for a station, else the nearest
-    // location_type=1 ancestor, else ''.
-    const stationOf = (stop: Stops): string => {
-      if (locationType(stop) === 1) {
-        return String(stop.stop_id);
-      }
-      let current = stop;
-      for (let i = 0; i < 5; i++) {
-        const parent = current.parent_station
-          ? byId.get(String(current.parent_station))
-          : undefined;
-        if (!parent) {
-          return '';
-        }
-        if (locationType(parent) === 1) {
-          return String(parent.stop_id);
-        }
-        current = parent;
-      }
-      return '';
-    };
 
     const columns = {
       ids: stops.map((s) => String(s.stop_id)),
@@ -246,12 +214,11 @@ export class MapTiles {
         return null;
       }
       drawn++;
-      const properties: IndexedStop = {
+      const properties: StopFeatureProperties = {
         ...markers[i],
         stop_id: columns.ids[i],
         name: names[i],
         unlocated: hasValidCoords(stop) ? undefined : true,
-        station_id: stationOf(stop),
       };
       return {
         type: 'Feature',
