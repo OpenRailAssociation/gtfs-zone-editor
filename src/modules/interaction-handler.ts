@@ -204,7 +204,7 @@ export class InteractionHandler {
           : null;
       this.hoverTransfer(at && this.transferAt(at));
       const targets =
-        at && this.getExpandedStationId?.() ? clickTargetsAt(this.map, at) : [];
+        at && this.getExpandedStationId?.() ? this.navigationTargetsAt(at) : [];
       const key = targets.map((x) => `${x.table}|${x.key}`).join();
       if (key !== this.hoveredKey) {
         this.hoveredKey = key;
@@ -251,6 +251,18 @@ export class InteractionHandler {
       from_stop_id: String(properties.from_stop_id),
       to_stop_id: String(properties.to_stop_id),
     };
+  }
+
+  /**
+   * The stops, or else the pathways, that a navigation click at `point` means.
+   * The click area around a stop reaches over the route labels beside it, so a
+   * stop goes before a label only where its marker is hit.
+   */
+  private navigationTargetsAt(point: Point): ClickTarget[] {
+    const { targets, isNear } = stationTargetsAt(this.map, point);
+    const isOnLabel =
+      isNear && this.queryFeaturesOnLayers(point, ['routes-label']).length > 0;
+    return isOnLabel ? [] : targets;
   }
 
   /** From a point to a transfer's straight line, or to its ring. */
@@ -334,7 +346,7 @@ export class InteractionHandler {
     }
     // Stops come first and then pathways, but a changed line drawn over both
     // is on top of them.
-    const targets = clickTargetsAt(this.map, e.point);
+    const targets = this.navigationTargetsAt(e.point);
     if (targets.length > 0) {
       void this.openTargets(targets);
       return;

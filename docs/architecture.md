@@ -703,7 +703,8 @@ more connections share, two bowed pathways less than 10 px apart, pathways at th
 where they cross, or stops drawn on the very same spot.
 web-common's `station-choice` then opens the option picker over them, and
 a pick takes the same path as a click on that object. Otherwise the nearest
-pathway counts, and a stop comes before a pathway only where its marker is hit.
+pathway counts, and a stop comes before a pathway or a route label only where
+its marker is hit.
 
 A pathway published as one row per direction is one line and one entry in the
 picker (web-common's `gtfs/pathway-connections.ts`; opposite escalators and
