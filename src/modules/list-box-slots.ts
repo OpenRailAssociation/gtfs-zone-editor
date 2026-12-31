@@ -4,8 +4,9 @@
  * `slot` returns a placeholder during the render and records the box's
  * options; `mount` fills every placeholder once the page is in the DOM. A box
  * re-rendered under the same key keeps its search, rows and scroll: the
- * snapshot is taken in `slot`, while the old page is still attached. Row clicks
- * are delegated to the box, so rows a lazy list appends later work too.
+ * snapshot is taken in `slot`, while the old page is still attached. Another
+ * feed's box starts fresh, as keys collide across feeds. Row clicks are
+ * delegated to the box, so rows a lazy list appends later work too.
  */
 
 import {
@@ -32,6 +33,10 @@ interface PendingBox {
 export class ListBoxSlots {
   private pending = new Map<string, PendingBox>();
   private mounted = new Map<string, ListBox>();
+  /** The feed generation the mounted boxes were drawn from. */
+  private mountedGeneration = -1;
+
+  constructor(private readonly feedGeneration: () => number) {}
 
   /** A placeholder for a box; `key` names the list and its owner object. */
   slot<T>(
@@ -42,7 +47,10 @@ export class ListBoxSlots {
     this.pending.set(key, {
       options: options as ListBoxOptions<unknown>,
       click,
-      snapshot: this.mounted.get(key)?.snapshot(),
+      snapshot:
+        this.mountedGeneration === this.feedGeneration()
+          ? this.mounted.get(key)?.snapshot()
+          : undefined,
     });
     return `<div data-list-box-slot="${escapeHtml(key)}"></div>`;
   }
@@ -53,6 +61,7 @@ export class ListBoxSlots {
       box.destroy();
     }
     this.mounted.clear();
+    this.mountedGeneration = this.feedGeneration();
     for (const [key, { options, click, snapshot }] of this.pending) {
       const target = container.querySelector<HTMLElement>(
         `[data-list-box-slot="${CSS.escape(key)}"]`

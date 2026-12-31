@@ -1028,6 +1028,10 @@ export class Editor {
     const freshSave = saveButton.cloneNode(true) as HTMLElement;
     saveButton.replaceWith(freshSave);
     freshSave.addEventListener('click', async () => {
+      if (this.currentFile !== fileName) {
+        console.warn(`[Editor] ${fileName} is no longer open, not saved`);
+        return;
+      }
       await this.feed!.editFile(fileName, textarea.value);
       if (status) {
         status.textContent = t('files.saved', { name: fileName });
@@ -1055,16 +1059,22 @@ export class Editor {
     this.closeOverlayTable();
   }
 
-  clearEditor() {
+  /**
+   * Close the open file without saving: its rows are of a feed that is no
+   * longer open, so a pending cell must not reach the next one.
+   */
+  clearEditor(): void {
+    if (this.pendingUpdates.size > 0) {
+      console.warn(
+        `[Editor] feed replaced, ${this.pendingUpdates.size} unsaved cell updates dropped`
+      );
+    }
+    this.pendingUpdates.clear();
+    this.pendingBeforeRows.clear();
     this.currentFile = null;
     this.closeGrid();
     this.closeOverlayTable();
-
-    // Clear table view
-    if (this.clusterize) {
-      this.clusterize.destroy();
-      this.clusterize = null;
-    }
+    this.dropGrid();
     this.tableData = null;
   }
 

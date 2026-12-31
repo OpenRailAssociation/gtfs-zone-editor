@@ -538,6 +538,12 @@ open, its log replayed. Use the pull side (`feed.feedGeneration` as part of
 the memo key) for anything recomputable synchronously; use `onFeedReplaced`
 only when the invalidation needs imperative or async work.
 
+Nothing begun on one feed may be written to or shown on the next. The first
+`onFeedReplaced` listener (`src/index.ts`) drops the published Check issues,
+the live inline editor, the raw grid's pending cells and the modals the URL
+does not name, before any listener that redraws. A load saves what is being
+typed into the open feed before releasing it.
+
 ## Service calendar
 
 `EditorFeed.serviceCalendar(side)` gives every service's dates and trip count

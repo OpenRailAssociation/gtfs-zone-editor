@@ -36,6 +36,11 @@ const OPERATION = 'feed-load';
 let inFlight = false;
 let sessionNoticeShown = false;
 
+/** Whether a load, a restore or a reference build is running. */
+export function feedLoadInFlight(): boolean {
+  return inFlight;
+}
+
 function progressStatus(label: string, p: LoadProgress): string {
   if (p.stage === 'index') {
     return t('parse.buildingIndexes');
