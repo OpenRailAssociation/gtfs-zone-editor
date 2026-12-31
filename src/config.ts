@@ -100,8 +100,8 @@ export const CONFIG = {
   MAP_TILE_TOLERANCE: 0.5,
   MAP_TILE_BUFFER: 64,
 
-  // Map spotlight: line-sort-key applied to the focused route so it paints
-  // above every other route. Far above any natural key (max ~90999).
+  // Map spotlight: line-sort-key of the focused route in the click area, so it wins
+  // a click over every other route. Far above any natural key (max ~90999).
   SPOTLIGHT_SORT_KEY: 1_000_000,
 
   // Which day a week starts on in the calendar input and the service calendar, 0 for
