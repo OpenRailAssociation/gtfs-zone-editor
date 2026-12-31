@@ -184,10 +184,11 @@ export function hasLiveEditor(): boolean {
 }
 
 /**
- * Close the live editor without committing, for a caller that has captured its
- * text with `getLiveEditorState` and reopens it after a re-render. Chrome fires
- * `blur` on a focused input the re-render removes, which would otherwise commit
- * the half-typed text.
+ * Close the live editor without committing: when the feed under it is
+ * replaced, or for a caller that has captured its text with
+ * `getLiveEditorState` and reopens it after a re-render. Chrome fires `blur` on
+ * a focused input the re-render removes, which would otherwise commit the
+ * half-typed text.
  */
 export function discardLiveEditor(): void {
   liveCancel?.();
@@ -469,7 +470,7 @@ export interface InlineMenuOptions {
   onPick: (value: string, label: string) => void;
 }
 
-/** Class on the floating menu, so a second open can clear the first. */
+/** Class on the floating menu. */
 const MENU_CLASS = 'inline-enum-menu';
 
 function renderMenuRow(row: InlineMenuOption, currentValue: string): string {
@@ -529,6 +530,14 @@ async function pickFromModal(options: InlineMenuOptions): Promise<void> {
   }
 }
 
+/** Closes the open menu without picking; null when none is open. */
+let closeMenu: (() => void) | null = null;
+
+/** Close the open menu, if there is one, without picking. */
+export function closeInlineMenu(): void {
+  closeMenu?.();
+}
+
 export function hasInlineMenu(): boolean {
   return document.querySelector(`.${MENU_CLASS}`) !== null;
 }
@@ -544,7 +553,7 @@ export function openInlineMenu(
   span: HTMLElement,
   options: InlineMenuOptions
 ): void {
-  document.querySelectorAll(`.${MENU_CLASS}`).forEach((el) => el.remove());
+  closeInlineMenu();
   if (options.options.length > CONFIG.ENUM_MODAL_THRESHOLD) {
     void pickFromModal(options);
     return;
@@ -562,6 +571,7 @@ export function openInlineMenu(
   document.body.appendChild(menu);
 
   const close = (): void => {
+    closeMenu = null;
     menu.remove();
     document.removeEventListener('mousedown', onOutside, true);
     document.removeEventListener('keydown', onKeydown, true);
@@ -601,6 +611,7 @@ export function openInlineMenu(
     pick(row.dataset.value ?? '');
   });
 
+  closeMenu = close;
   document.addEventListener('mousedown', onOutside, true);
   document.addEventListener('keydown', onKeydown, true);
 }

@@ -409,7 +409,10 @@ export async function showCheckModal(
    * its scroll position holds.
    */
   const renderLevel1 = (root: HTMLElement): void => {
-    const list = renderIssueList(getFeedIssueGroups().map(feedIssueListRow));
+    // An empty list says no issues were found, which only a pass can tell.
+    const list = feedIssuesFromLoadedFeed()
+      ? renderIssueList(getFeedIssueGroups().map(feedIssueListRow))
+      : '';
     const existing = root.querySelector('[data-check-issues]');
     if (existing) {
       existing.innerHTML = list;

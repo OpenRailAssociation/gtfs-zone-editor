@@ -71,6 +71,8 @@ export class BrowseNavigation {
   private container: HTMLElement | null = null;
   private isLoading: boolean = false;
   private lastRenderedPageState: PageState | null = null;
+  /** The feed generation the panel was last drawn from. */
+  private lastRenderedGeneration: number | null = null;
   /**
    * The page the map was last pointed at. Set when a render starts, unlike
    * `lastRenderedPageState`, so a page left before it drew still counts.
@@ -233,6 +235,8 @@ export class BrowseNavigation {
     }
 
     const seq = ++this.renderSeq;
+    const wasOpen = this.feed.isOpen;
+    const generation = this.feed.feedGeneration;
     try {
       // Capture scroll position before rebuild
       const contentDiv = this.container.querySelector<HTMLElement>('.content');
@@ -246,6 +250,7 @@ export class BrowseNavigation {
 
       const isSamePage =
         this.lastRenderedPageState !== null &&
+        this.lastRenderedGeneration === generation &&
         pageKey(this.lastRenderedPageState) === pageKey(pageState);
 
       // Get breadcrumbs from PageStateManager
@@ -309,6 +314,7 @@ export class BrowseNavigation {
       );
 
       this.lastRenderedPageState = pageState;
+      this.lastRenderedGeneration = generation;
       if (isSamePage) {
         const newContent =
           this.container.querySelector<HTMLElement>('.content');
@@ -327,6 +333,15 @@ export class BrowseNavigation {
         this.restoreFocus(savedFocus);
       }
     } catch (error) {
+      // A load released the feed under this render; the refresh after the
+      // load draws the page.
+      if (
+        wasOpen &&
+        (!this.feed.isOpen || this.feed.feedGeneration !== generation)
+      ) {
+        console.log('[BrowseNavigation] feed closed mid-render, discarding');
+        return;
+      }
       console.error('Error rendering browse navigation:', error);
       this.renderErrorState();
     }

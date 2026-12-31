@@ -605,6 +605,8 @@ export class MapController {
       return;
     }
     this.stopMove?.end();
+    // Add-pathway mode holds a stop of the previous feed.
+    this.setMapMode(MapMode.NAVIGATE);
     this.focusedObject = { type: 'none' };
     this.focusedShape = null;
     this.shapeSeq++;

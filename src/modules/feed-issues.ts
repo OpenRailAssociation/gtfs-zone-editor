@@ -2048,6 +2048,22 @@ function publishFeedIssues(
   }
 }
 
+/**
+ * Forget the published issues: they name rows of a feed that is no longer
+ * open. Until a pass publishes, `feedIssuesFromLoadedFeed` is false, which
+ * the badge and Check show as a pass under way rather than as no issues.
+ */
+export function clearFeedIssues(): void {
+  currentGroups = [];
+  groupsByKey.clear();
+  indexRowIssues([]);
+  publishedSource = undefined;
+  validatedKey = null;
+  publishedGeneration = null;
+  console.log('[FeedIssues] cleared');
+  progressChanged();
+}
+
 export function setFeedIssueRevalidator(next: FeedIssueRevalidator): void {
   revalidator = next;
 }

@@ -194,13 +194,14 @@ export class PageContentRenderer {
   private homeCalendar: ServiceCalendarView | null = null;
 
   // List boxes of the page being rendered, mounted in addEventListeners.
-  private listBoxes = new ListBoxSlots();
+  private listBoxes: ListBoxSlots;
 
   constructor(dependencies: ContentRendererDependencies) {
     this.dependencies = dependencies;
 
     // Initialize StopViewController with current dependencies
     const feed = dependencies.feed;
+    this.listBoxes = new ListBoxSlots(() => feed.feedGeneration);
     const stopViewDependencies: StopViewDependencies = {
       feed,
       onStopClick: dependencies.onStopClick,

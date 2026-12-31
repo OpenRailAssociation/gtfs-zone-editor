@@ -14,6 +14,7 @@ import {
 import { searchPlaces } from 'gtfs-zone-web-common/map/place-search';
 import { GTFSValidator } from './modules/gtfs-validator';
 import {
+  clearFeedIssues,
   onFeedIssuesPublished,
   rowIssueSignature,
   scheduleFeedIssuePass,
@@ -34,6 +35,7 @@ import {
 import { PageStateManager } from './modules/page-state-manager';
 import { openModal } from './modules/navigation-actions';
 import {
+  closeTransientModals,
   createModalRouter,
   getModalRouter,
 } from 'gtfs-zone-web-common/ui/modal-router';
@@ -131,6 +133,7 @@ import { batch, deleteOp, insertOp, updateOp } from './feed/patch-build';
 import { checkStoredFormat, resetFeedStorage } from './feed/feed-boot';
 import { RouteRefsIndex } from './feed/route-refs';
 import { deleteDatabaseWithTimeout } from './utils/idb-request';
+import { closeInlineMenu, discardLiveEditor } from './utils/inline-edit';
 import { READING_MODAL_BOX } from './utils/modal-box';
 
 // Reference anchors resolve against the schedule reference, and the three
@@ -191,6 +194,16 @@ export class GTFSEditor {
   private browseRefreshDeferred = false;
 
   constructor() {
+    // Registered before every listener that redraws: a redraw reads the
+    // issues, and one that removes a live editor's input commits it.
+    this.feed.onFeedReplaced(() => {
+      clearFeedIssues();
+      discardLiveEditor();
+      closeInlineMenu();
+      this.editor.clearEditor();
+      // A modal the URL names stays: a boot link may have opened it.
+      closeTransientModals();
+    });
     bindExtensionColumns(this.feed);
     bindFeedActiveRange(this.feed);
     this.mapController = new MapController();
@@ -452,8 +465,7 @@ export class GTFSEditor {
         this.updateUndoRedoState();
       });
 
-      // Every feed-scoped reset, in one place. Fires once the new feed is
-      // fully adopted.
+      // The feed-scoped resets that need the modules initialized above.
       this.feed.onFeedReplaced(() => {
         this.refreshRouteColors();
         // The new feed renders the home panel itself.
