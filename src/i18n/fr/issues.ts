@@ -173,6 +173,29 @@ export const issues: Translation<typeof en> = {
     'Raccourcir {services} aux dates du flux ? `start_date` et `end_date` y sont ramenés, avec suppression au-delà : {exceptions}. Une seule annulation suffit pour revenir en arrière.',
   'issues.trimTo': 'Raccourcir : {range}',
   'issues.trimToDelete': 'Raccourcir : {range}, supprimer {exceptions}',
+  'issues.addedOutside':
+    'dont des dates ajoutées sont hors des dates de début et de fin du service',
+  'issues.addedOutsideNote':
+    "Ces services ont des lignes `calendar_dates` qui ajoutent le service avant `start_date` ou après `end_date` dans `calendar`. C'est valide et ces jours sont actifs, mais une date ajoutée loin des autres est souvent une erreur. Étendre déplace `start_date` et `end_date` jusqu'aux dates ajoutées et adapte `calendar_dates` pour que les mêmes jours restent actifs. Supprimer rend les dates ajoutées inactives.",
+  'issues.addedDates_one': '{count} date ajoutée',
+  'issues.addedDates_other': '{count} dates ajoutées',
+  'issues.movedDates_one': '{count} date de début ou de fin',
+  'issues.movedDates_other': '{count} dates de début et de fin',
+  'issues.extendOrDeleteAdded': 'Étendre : {range}, ou supprimer {dates}',
+  'issues.extendService': 'Étendre aux dates ajoutées',
+  'issues.extendServiceApply_one': 'Étendre {count} service',
+  'issues.extendServiceApply_other': 'Étendre {count} services',
+  'issues.extendServiceConfirm':
+    'Étendre {services} aux dates ajoutées ? Déplacé : {moved} ; ajouté : {added} ; supprimé : {deleted}. Les mêmes jours restent actifs. Une seule annulation suffit pour revenir en arrière.',
+  'issues.deleteAdded': 'Supprimer les dates ajoutées',
+  'issues.deleteAddedApply_one':
+    'Supprimer les dates ajoutées de {count} service',
+  'issues.deleteAddedApply_other':
+    'Supprimer les dates ajoutées de {count} services',
+  'issues.deleteAddedConfirm_one':
+    'Supprimer {dates} de {services} ? {count} jour devient inactif. Une seule annulation suffit pour revenir en arrière.',
+  'issues.deleteAddedConfirm_other':
+    'Supprimer {dates} de {services} ? {count} jours deviennent inactifs. Une seule annulation suffit pour revenir en arrière.',
   'issues.feedBeyondWindow':
     'dont les dates du flux dépassent les services de plus de 14 jours',
   'issues.unusableTrip': 'avec un seul stop_time',
@@ -411,6 +434,7 @@ export const issues: Translation<typeof en> = {
   'check.pass.redundantExceptions': 'exceptions redondantes',
   'check.pass.feedInfoWindow': 'dates du flux',
   'check.pass.serviceDates': 'dates de service',
+  'check.pass.addedDates': 'dates ajoutées',
   'check.pass.duplicateShapes': 'tracés en double',
   'check.pass.duplicateServices': 'services en double',
   'check.pass.duplicateStops': 'arrêts en double',

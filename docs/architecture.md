@@ -631,6 +631,11 @@ dates, once per service. Its fix (`src/utils/service-trim.ts`) moves the
 service's dates to the feed's and deletes the exceptions beyond them, and is
 only offered where the service keeps an active day and a start before its end.
 `tests/service-feed-dates.test.ts` holds this.
+`added_date_outside_service_dates` is another: a service with added dates
+outside the range of its own `calendar` row, once per service. It has two fixes
+(`src/utils/added-outside.ts`): one moves `start_date` and `end_date` to the
+added dates and edits the exceptions so that the same days stay active, the
+other deletes the added dates. `tests/added-outside.test.ts` holds this.
 
 ## Map stops
 
