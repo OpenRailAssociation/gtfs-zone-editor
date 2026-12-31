@@ -84,6 +84,11 @@ export const fields: Translation<typeof en> = {
   'fix.trimServicesLabel': '{services} auf die Feed-Daten kürzen',
   'fix.trimmedServices': '{services} gekürzt',
   'fix.trimmedServicesRows': '{services} gekürzt, {exceptions} gelöscht',
+  'fix.extendServicesLabel': '{services} auf die hinzugefügten Daten erweitern',
+  'fix.extendedServices':
+    '{services} erweitert, {added} hinzugefügt, {deleted} gelöscht',
+  'fix.deleteAddedLabel':
+    'Hinzugefügte Daten außerhalb der Daten von {services} löschen',
   'fix.mergeLabel': '{count} doppelte IDs aus `{file}` zusammenführen',
   'fix.moveNetworksLabel':
     '`network_id` von {count} Linien nach `route_networks` verschieben',

@@ -162,6 +162,27 @@ export const issues = {
     'Trim {services} to the feed dates? This moves `start_date` and `end_date` and deletes {exceptions} beyond them. This is one undo step.',
   'issues.trimTo': 'Trim to {range}',
   'issues.trimToDelete': 'Trim to {range}, delete {exceptions}',
+  'issues.addedOutside':
+    'with added dates outside their own start and end date',
+  'issues.addedOutsideNote':
+    'These services have `calendar_dates` rows that add service before `start_date` or after `end_date` in `calendar`. This is valid, and the days are active, but an added date far from the others is often a mistake. Extending moves `start_date` and `end_date` to the added dates and changes `calendar_dates` so that the same days stay active. Deleting makes the added dates inactive.',
+  'issues.addedDates_one': '{count} added date',
+  'issues.addedDates_other': '{count} added dates',
+  'issues.movedDates_one': '{count} start or end date',
+  'issues.movedDates_other': '{count} start and end dates',
+  'issues.extendOrDeleteAdded': 'Extend to {range}, or delete {dates}',
+  'issues.extendService': 'Extend to added dates',
+  'issues.extendServiceApply_one': 'Extend {count} service',
+  'issues.extendServiceApply_other': 'Extend {count} services',
+  'issues.extendServiceConfirm':
+    'Extend {services} to the added dates? This moves {moved}, adds {added} and deletes {deleted}. The same days stay active. This is one undo step.',
+  'issues.deleteAdded': 'Delete added dates',
+  'issues.deleteAddedApply_one': 'Delete added dates of {count} service',
+  'issues.deleteAddedApply_other': 'Delete added dates of {count} services',
+  'issues.deleteAddedConfirm_one':
+    'Delete {dates} from {services}? {count} day becomes inactive. This is one undo step.',
+  'issues.deleteAddedConfirm_other':
+    'Delete {dates} from {services}? {count} days become inactive. This is one undo step.',
   'issues.feedBeyondWindow':
     'whose feed dates reach more than 14 days past the services',
   'issues.unusableTrip': 'with only one stop_time',
@@ -390,6 +411,7 @@ export const issues = {
   'check.pass.redundantExceptions': 'redundant exceptions',
   'check.pass.feedInfoWindow': 'feed dates',
   'check.pass.serviceDates': 'service dates',
+  'check.pass.addedDates': 'added dates',
   'check.pass.duplicateShapes': 'duplicate shapes',
   'check.pass.duplicateServices': 'duplicate services',
   'check.pass.duplicateStops': 'duplicate stops',

@@ -80,6 +80,10 @@ export const fields = {
   'fix.trimServicesLabel': 'Trim {services} to the feed dates',
   'fix.trimmedServices': 'Trimmed {services}',
   'fix.trimmedServicesRows': 'Trimmed {services}, deleted {exceptions}',
+  'fix.extendServicesLabel': 'Extend {services} to the added dates',
+  'fix.extendedServices':
+    'Extended {services}, added {added}, deleted {deleted}',
+  'fix.deleteAddedLabel': 'Delete added dates outside the dates of {services}',
   'fix.mergeLabel': 'Merge {count} duplicate `{file}` ids',
   'fix.moveNetworksLabel':
     'Move `network_id` of {count} routes into `route_networks`',

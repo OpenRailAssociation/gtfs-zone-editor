@@ -357,6 +357,7 @@ above. The `editor` codes have no matching notice:
 | `unused_row` | info | unused services, routes, agencies and levels (shapes, stations and stops report as `unused_shape`, `unused_station` and `stop_without_stop_time`) |
 | `redundant_exception` | info | calendar_dates rows that repeat the calendar |
 | `service_outside_feed_dates` | info | a service active before `feed_start_date` or after `feed_end_date`, whose fix trims the service; `service_window_outside_feed_period` is the other way, once for the feed, and widens the feed dates |
+| `added_date_outside_service_dates` | info | a service with `exception_type` 1 dates before its own `start_date` or after its `end_date`; one fix extends those dates and keeps the same days active, the other deletes the added dates |
 | `duplicate_shape` | info | identical shapes |
 | `duplicate_service` | info | services that run on the same dates |
 | `duplicate_stop` | info | stops with the same name close together |
