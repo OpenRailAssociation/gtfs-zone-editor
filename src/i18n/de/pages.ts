@@ -18,7 +18,6 @@ export const pages: Translation<typeof en> = {
   'page.servicesActiveToday': '{count} heute in Betrieb',
   'page.filterServices': 'Nach `service_id` filtern',
   'page.noServiceMatch': 'Keine `service_id` enthält „{filter}“.',
-  'page.noFeedOpen': 'Kein Feed geöffnet.',
   'page.noServices': 'Keine Services in den GTFS-Daten gefunden.',
   'page.feedInfo': 'Feed-Informationen',
   'page.timetable': 'Fahrplan',

@@ -13,7 +13,6 @@ export const pages = {
   'page.servicesActiveToday': '{count} running today',
   'page.filterServices': 'Filter by `service_id`',
   'page.noServiceMatch': 'No `service_id` contains "{filter}".',
-  'page.noFeedOpen': 'No feed is open.',
   'page.noServices': 'No services found in GTFS data.',
   'page.feedInfo': 'Feed Information',
   'page.timetable': 'Timetable',

@@ -4,7 +4,7 @@ import type { shell as en } from '../en/shell';
 /** App shell, navbar and keyboard shortcuts, in German. */
 export const shell: Translation<typeof en> = {
   'app.title':
-    'edit.gtfs.zone - Schneller, kostenloser Open-Source-GTFS-Editor',
+    'Kostenloser GTFS-Editor: Haltestellen, Fahrpläne, Wege | gtfs.zone',
   'app.initFailed':
     'Die Anwendung konnte nicht initialisiert werden. Bitte laden Sie die Seite neu und versuchen Sie es erneut.',
   'shell.pointer': 'Zeiger',

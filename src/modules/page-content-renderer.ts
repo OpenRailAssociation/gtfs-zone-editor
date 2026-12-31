@@ -185,6 +185,7 @@ export interface ContentRendererDependencies {
     direction_id?: string
   ) => void;
   onEntityCreated?: () => void;
+  onLoadClick: () => void;
 }
 
 /**
@@ -445,7 +446,13 @@ export class PageContentRenderer {
     if (!feed.isOpen) {
       console.log('[PageContentRenderer] renderHome: no feed open');
       this.homeServices = null;
-      return `<div class="p-4"><div class="text-center py-6 opacity-70">${t('page.noFeedOpen')}</div></div>`;
+      return `
+        <div class="p-4 space-y-6">
+          ${introHtml()}
+          <div class="text-center">
+            <button type="button" class="btn btn-sm btn-primary" data-load-feed>${t('help.welcome.load')}</button>
+          </div>
+        </div>`;
     }
     const t0 = performance.now();
     const agencies = feed.table('agency');
@@ -1165,6 +1172,10 @@ export class PageContentRenderer {
     installGuideButtons(container);
 
     this.listBoxes.mount(container);
+
+    container
+      .querySelector('[data-load-feed]')
+      ?.addEventListener('click', () => this.dependencies.onLoadClick());
 
     // Route card clicks
     const routeCards = container.querySelectorAll('.route-card');
