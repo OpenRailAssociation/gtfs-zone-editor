@@ -32,8 +32,9 @@ export interface FeedState {
   baseBytes: number;
   /**
    * OPFS file holding the feed as first imported, the diff reference; ''
-   * in session mode. Equals `baseName` until the first compaction, and is
-   * never deleted while the feed is stored.
+   * in session mode, and in a feed whose import was not kept. Equals
+   * `baseName` until the first compaction, and is never deleted while the
+   * feed is stored.
    */
   referenceName: string;
   /** Size of the reference file in bytes; 0 in session mode. */
@@ -74,6 +75,27 @@ export interface FeedState {
 /** True when the feed has edits, including ones since undone. */
 export function hasEdits(state: FeedState): boolean {
   return state.headVersion > 0 || state.bridgeLength > 0;
+}
+
+/**
+ * `state` with its diff reference named. v0.50 and earlier stored none, and
+ * deleted the imported base on compaction. The base is still the import while
+ * it stands at version 0 with no bridge; otherwise the import is gone.
+ */
+export function withImportReference(state: FeedState): FeedState {
+  if (state.referenceName !== undefined) {
+    return state;
+  }
+  const kept = state.anchorVersion === 0 && state.bridgeLength === 0;
+  console.log(
+    `[FeedLog] ${state.id} names no reference: ${kept ? `using its base ${state.baseName}` : 'its import was not kept'}`
+  );
+  return {
+    ...state,
+    referenceName: kept ? state.baseName : '',
+    referenceBytes: kept ? state.baseBytes : 0,
+    compare: state.compare ?? null,
+  };
 }
 
 /** Bytes of the feed's OPFS files, counting each file once. */

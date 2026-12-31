@@ -141,6 +141,12 @@ previous compare file; the import's reference file is never deleted by a
 swap. Edits, undo and the base are untouched. `feedFiles` and `storedBytes`
 count the compare file, so the sweep and eviction keep it and deleting the
 feed deletes it.
+
+v0.50 and earlier stored no `referenceName` and deleted the imported base on
+compaction. Opening such a feed names its base as the reference while that is
+still the import (`withImportReference` in `src/feed/feed-log.ts`). Once
+compacted it has none: `openReference()` throws `NO_IMPORT_MESSAGE` until a
+compare file is set, and the notice offers "Compare with...".
 `tests/reference-file.test.ts` holds this.
 
 ## Diff reference store

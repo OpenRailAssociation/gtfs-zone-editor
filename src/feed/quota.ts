@@ -12,3 +12,7 @@ export const QUOTA_MESSAGE =
  */
 export const MEMORY_MESSAGE =
   'The browser ran out of memory while loading the reference feed.';
+
+/** The marker for a stored feed whose import was not kept, see `withImportReference`. */
+export const NO_IMPORT_MESSAGE =
+  'The feed as imported was not kept, so there is nothing to compare with.';

@@ -635,6 +635,11 @@ export class EditorFeed {
     }
   }
 
+  /** False when an earlier version did not keep the feed as imported. */
+  get hasImportReference(): boolean {
+    return Boolean(this.feedState?.referenceName);
+  }
+
   /** Label of the reference compared with; null when it is the import. */
   get referenceLabel(): string | null {
     return this.feedState?.compare?.label ?? null;
