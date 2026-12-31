@@ -180,6 +180,29 @@ export const issues: Translation<typeof en> = {
     '{services} auf die Feed-Daten kürzen? `start_date` und `end_date` werden verschoben, darüber hinaus gelöscht: {exceptions}. Ein einziges Rückgängigmachen stellt alles wieder her.',
   'issues.trimTo': 'Kürzen auf {range}',
   'issues.trimToDelete': 'Kürzen auf {range}, {exceptions} löschen',
+  'issues.addedOutside':
+    'mit hinzugefügten Daten außerhalb des eigenen Start- und Enddatums',
+  'issues.addedOutsideNote':
+    'Diese Services haben `calendar_dates`-Zeilen, die den Service vor `start_date` oder nach `end_date` aus `calendar` hinzufügen. Das ist gültig und die Tage sind aktiv, aber ein hinzugefügtes Datum weit weg von den anderen ist oft ein Fehler. Erweitern verschiebt `start_date` und `end_date` bis zu den hinzugefügten Daten und passt `calendar_dates` an, sodass dieselben Tage aktiv bleiben. Löschen macht die hinzugefügten Daten inaktiv.',
+  'issues.addedDates_one': '{count} hinzugefügtes Datum',
+  'issues.addedDates_other': '{count} hinzugefügte Daten',
+  'issues.movedDates_one': '{count} Start- oder Enddatum',
+  'issues.movedDates_other': '{count} Start- und Enddaten',
+  'issues.extendOrDeleteAdded': 'Erweitern auf {range} oder {dates} löschen',
+  'issues.extendService': 'Auf hinzugefügte Daten erweitern',
+  'issues.extendServiceApply_one': '{count} Service erweitern',
+  'issues.extendServiceApply_other': '{count} Services erweitern',
+  'issues.extendServiceConfirm':
+    '{services} auf die hinzugefügten Daten erweitern? Verschoben: {moved}; hinzugefügt: {added}; gelöscht: {deleted}. Dieselben Tage bleiben aktiv. Ein einziges Rückgängigmachen stellt alles wieder her.',
+  'issues.deleteAdded': 'Hinzugefügte Daten löschen',
+  'issues.deleteAddedApply_one':
+    'Hinzugefügte Daten von {count} Service löschen',
+  'issues.deleteAddedApply_other':
+    'Hinzugefügte Daten von {count} Services löschen',
+  'issues.deleteAddedConfirm_one':
+    '{dates} aus {services} löschen? {count} Tag wird inaktiv. Ein einziges Rückgängigmachen stellt alles wieder her.',
+  'issues.deleteAddedConfirm_other':
+    '{dates} aus {services} löschen? {count} Tage werden inaktiv. Ein einziges Rückgängigmachen stellt alles wieder her.',
   'issues.feedBeyondWindow':
     'deren Feed-Daten mehr als 14 Tage über die Services hinausreichen',
   'issues.unusableTrip': 'mit nur einer stop_time',
@@ -416,6 +439,7 @@ export const issues: Translation<typeof en> = {
   'check.pass.redundantExceptions': 'überflüssige Ausnahmen',
   'check.pass.feedInfoWindow': 'Feed-Zeitraum',
   'check.pass.serviceDates': 'Betriebstage',
+  'check.pass.addedDates': 'hinzugefügte Daten',
   'check.pass.duplicateShapes': 'doppelte Linienverläufe',
   'check.pass.duplicateServices': 'doppelte Betriebskalender',
   'check.pass.duplicateStops': 'doppelte Haltestellen',

@@ -111,6 +111,7 @@ import {
   unreachableLocations,
   unreachableProblem,
 } from '../utils/pathway-rules';
+import { addedOutsideProblem } from '../utils/added-outside';
 import { isRedundantException } from '../utils/redundant-exceptions';
 import {
   elevatorEndpoints,
@@ -217,10 +218,15 @@ export interface ValidationEntity {
    */
   concerns?: { fields: string[]; dates: string[] };
   /**
-   * A cleanup's proposal: the value it writes, rows it deletes with it, and
-   * for a merge the ids merged into the row.
+   * A cleanup's proposal: the value it writes, rows it deletes and inserts
+   * with it, and for a merge the ids merged into the row.
    */
-  cleanup?: { after: string; removes?: number; members?: string[] };
+  cleanup?: {
+    after: string;
+    removes?: number;
+    adds?: number;
+    members?: string[];
+  };
   /** The full message, shown in place of `field: value` (deep pass issues). */
   detail?: string;
   /** The message by key and raw values, shown in place of `field: value`. */
@@ -2935,6 +2941,7 @@ const PASSES: [string, (c: Sweep) => Pass | void][] = [
   ['redundantExceptions', redundantExceptions],
   ['feedInfoWindow', feedInfoWindow],
   ['serviceDates', serviceDates],
+  ['addedDates', addedDates],
   ['duplicateShapes', duplicateShapes],
   ['duplicateServices', duplicateServices],
   ['duplicateStops', duplicateStops],
@@ -3465,6 +3472,58 @@ function* serviceDates(c: Sweep): Pass {
             removes: problem.trim.removes,
           },
         }),
+      }
+    );
+  }
+}
+
+/**
+ * added_date_outside_service_dates: once per service with a usable `calendar`
+ * range and an added date outside it (`addedOutsideProblem`).
+ */
+function* addedDates(c: Sweep): Pass {
+  const calendars = new Map<string, { row: Row; index: number }>();
+  allRows(c.s, 'calendar').forEach((row, index) => {
+    const id = row.service_id ?? '';
+    if (id !== '' && !calendars.has(id)) {
+      calendars.set(id, { row, index });
+    }
+  });
+  if (calendars.size === 0) {
+    return;
+  }
+  const exceptions = new Map<string, Row[]>();
+  yield* eachRow(c.s, 'calendar_dates', (row) => {
+    const id = row.service_id ?? '';
+    const list = exceptions.get(id);
+    if (list) {
+      list.push(row);
+    } else if (calendars.has(id)) {
+      exceptions.set(id, [row]);
+    }
+  });
+  for (const [id, { row, index }] of calendars) {
+    const problem = addedOutsideProblem(row, exceptions.get(id) ?? []);
+    if (!problem) {
+      continue;
+    }
+    c.push(
+      'info',
+      `Service '${id}' has ${problem.dates.length} added dates outside its start and end date`,
+      'added_date_outside_service_dates',
+      GTFS_TABLES.CALENDAR,
+      index + 1,
+      {
+        file: GTFS_TABLES.CALENDAR,
+        id: rowId('calendar', row),
+        field: 'service_id',
+        value: problem.range.join(' '),
+        concerns: { fields: [], dates: problem.dates },
+        cleanup: {
+          after: problem.extended.join(' '),
+          adds: problem.adds,
+          removes: problem.removes,
+        },
       }
     );
   }

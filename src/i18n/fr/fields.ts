@@ -84,6 +84,11 @@ export const fields: Translation<typeof en> = {
   'fix.trimServicesLabel': 'Raccourcir {services} aux dates du flux',
   'fix.trimmedServices': 'Raccourci : {services}',
   'fix.trimmedServicesRows': 'Raccourci : {services}, supprimé : {exceptions}',
+  'fix.extendServicesLabel': 'Étendre {services} aux dates ajoutées',
+  'fix.extendedServices':
+    'Étendu : {services}, ajouté : {added}, supprimé : {deleted}',
+  'fix.deleteAddedLabel':
+    'Supprimer les dates ajoutées hors des dates de {services}',
   'fix.mergeLabel': 'Fusionner {count} identifiants en double de `{file}`',
   'fix.moveNetworksLabel':
     'Déplacer `network_id` de {count} lignes dans `route_networks`',

@@ -65,6 +65,12 @@ import {
   deleteRedundantExceptions,
   describeRedundantDelete,
 } from '../utils/redundant-exceptions-delete';
+import {
+  deleteAddedOutside,
+  describeDeleteAdded,
+  describeExtend,
+  extendToAddedDates,
+} from '../utils/added-outside';
 import { describeServiceTrim, trimServices } from '../utils/service-trim';
 import { calendarDateKeyService } from '../utils/gtfs-primary-keys';
 import { describeMerge, mergeDuplicates } from '../utils/merge-duplicates';
@@ -1369,6 +1375,79 @@ const ISSUE_KINDS: Record<IssueCode, IssueKind> = {
           },
           run: async (entities, deps) =>
             describeServiceTrim(await trimServices(entities, deps.feed)),
+        },
+      ],
+    },
+  },
+  added_date_outside_service_dates: {
+    label: rowsLabel(tHtml('issues.addedOutside')),
+    note: () => tHtml('issues.addedOutsideNote'),
+    detail: (entity) =>
+      collapsedList(
+        (entity.concerns?.dates ?? []).map(formatGtfsDate),
+        CONFIG.ISSUE_DETAIL_DATES
+      ),
+    fix: {
+      preview: (entities) =>
+        entities.map((entity) => {
+          const [start, end] = (entity.cleanup?.after ?? '').split(' ');
+          return {
+            text: t('issues.extendOrDeleteAdded', {
+              range: formatGtfsDateRange(start, end),
+              dates: t('issues.addedDates', {
+                count: entity.concerns?.dates.length ?? 0,
+              }),
+            }),
+          };
+        }),
+      actions: [
+        {
+          id: 'extend-to-added-dates',
+          label: t('issues.extendService'),
+          apply: (selected) =>
+            t('issues.extendServiceApply', { count: selected.length }),
+          confirm: (entities) => {
+            const total = (count: (entity: ValidationEntity) => number) =>
+              entities.reduce((sum, entity) => sum + count(entity), 0);
+            return tHtml('issues.extendServiceConfirm', {
+              services: t('count.services', { count: entities.length }),
+              moved: t('issues.movedDates', {
+                count: total(({ value, cleanup }) => {
+                  const after = (cleanup?.after ?? '').split(' ');
+                  return value.split(' ').filter((date, i) => date !== after[i])
+                    .length;
+                }),
+              }),
+              added: t('count.exceptions', {
+                count: total(({ cleanup }) => cleanup?.adds ?? 0),
+              }),
+              deleted: t('count.exceptions', {
+                count: total(({ cleanup }) => cleanup?.removes ?? 0),
+              }),
+            });
+          },
+          run: async (entities, deps) =>
+            describeExtend(await extendToAddedDates(entities, deps.feed)),
+        },
+        {
+          id: 'delete-added-dates',
+          label: t('issues.deleteAdded'),
+          apply: (selected) =>
+            t('issues.deleteAddedApply', { count: selected.length }),
+          destructive: true,
+          confirm: (entities) => {
+            const count = entities.reduce(
+              (sum, entity) => sum + (entity.concerns?.dates.length ?? 0),
+              0
+            );
+            return tHtml('issues.deleteAddedConfirm', {
+              count,
+              dates: t('issues.addedDates', { count }),
+              services: t('count.services', { count: entities.length }),
+            });
+          },
+          run: async (entities, deps) =>
+            describeDeleteAdded(await deleteAddedOutside(entities, deps.feed)),
         },
       ],
     },

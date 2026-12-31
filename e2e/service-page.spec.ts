@@ -4,7 +4,8 @@
  * weekday over the days changes the weekly pattern, the start and end date are
  * picked in the calendar, it shows one month at every width, and in diff mode
  * the changed days are marked and can be reverted. A service active past the
- * feed's dates is marked there, and its fix in Check trims it.
+ * feed's dates is marked there, and its fix in Check trims it. So is an added
+ * date outside the service's own dates, with a fix to extend them and one to delete it.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#editing-a-services-days
  */
 
@@ -216,7 +217,8 @@ test.describe('service page', () => {
       'aria-label',
       /Has an issue in Check/
     );
-    await marker.last().click();
+    // The end date's; the added date is also outside the service's own dates.
+    await marker.first().click();
     const check = page.locator('.modal-open, dialog[open]');
     await expect(check).toContainText(
       'whose service is active outside the feed dates'
@@ -244,6 +246,47 @@ test.describe('service page', () => {
     await page.locator('#undo-btn').click();
     await expect(bound(page, 'End')).toContainText('Thu, Jan 28, 2027');
     await expect(marker).toHaveCount(2, { timeout: 30_000 });
+  });
+
+  test('an added date before the start is marked, and both its fixes undo', async ({
+    page,
+  }) => {
+    // Each edit waits for the whole feed to be checked again.
+    test.slow();
+    const added = cell(page, '2026-09-17');
+    const dates = days(page).locator('[data-service-date-issues]');
+    await days(page).getByRole('button', { name: 'Previous month' }).click();
+    await added.click();
+    await expect(added).toHaveAttribute('aria-label', /Has an issue in Check/, {
+      timeout: 30_000,
+    });
+    await expect(dates).toContainText('Thu, Sep 17, 2026');
+    await dates.locator('[data-field-issue-marker]').first().click();
+    const check = page.locator('.modal-open, dialog[open]');
+    const issue = check.getByText(
+      'Extend to Sep 17 - Dec 11, 2026, or delete 1 added date'
+    );
+    await expect(issue).toBeVisible();
+    await screenshot(page, '44 check-added-date-outside');
+
+    const run = async (name: string, confirm: string) => {
+      await check.getByRole('button', { name }).click();
+      const modal = page.locator('.modal-open, dialog[open]').last();
+      await expect(modal).toContainText(confirm);
+      await modal.getByRole('button', { name }).click();
+      await expect(issue).toHaveCount(0, { timeout: 30_000 });
+    };
+    await run(
+      'Extend 1 service',
+      'moves 1 start or end date, adds 2 exceptions and deletes 1 exception'
+    );
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(issue).toHaveCount(1, { timeout: 30_000 });
+    await check.getByRole('radio', { name: 'Delete added dates' }).click();
+    await issue.click();
+    await run('Delete added dates of 1 service', '1 day becomes inactive');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(issue).toHaveCount(1, { timeout: 30_000 });
   });
 
   test('a timetable row opens the timetable, its button the route', async ({
