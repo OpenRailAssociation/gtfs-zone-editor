@@ -54,6 +54,7 @@ import { t } from '../i18n/messages';
 import type { PageState } from '../types/page-state';
 import { flushInlineEdits } from '../utils/inline-edit';
 import { stationIdOfPathway, stationIdOfStop } from '../utils/station-rows';
+import { movesStops } from '../utils/stop-positions';
 import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
 
 // Map interaction modes
@@ -350,11 +351,10 @@ export class MapController {
     if (touched.has('stops') || touched.has('routes')) {
       this.layerManager.updateStopsData();
     }
-    if (touched.has('stops')) {
+    if (movesStops(e)) {
       this.layerManager.invalidateCoordResolver();
-      this.layerManager.refreshStationInternals();
-    } else if (touched.has('pathways')) {
-      this.layerManager.invalidateCoordResolver();
+    }
+    if (touched.has('stops') || touched.has('pathways')) {
       this.layerManager.refreshStationInternals();
     }
     if (

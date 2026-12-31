@@ -35,6 +35,15 @@ async function clickTransfer(page: Page): Promise<void> {
     },
     [BOWDOIN, BERTH]
   );
+  // The lines come after the page and the map have settled.
+  await page.waitForFunction(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { map } = (window as any).gtfsEditor.mapController;
+    const layers = ['transfer-edges-clickarea'];
+    return (
+      map.getLayer(layers[0]) && map.queryRenderedFeatures({ layers }).length
+    );
+  });
   const { x, y } = await projectToPage(page, middle);
   await page.mouse.click(x, y);
   await expect(marked(page)).toHaveCount(2);
