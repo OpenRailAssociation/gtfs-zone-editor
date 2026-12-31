@@ -157,6 +157,40 @@ test.describe('service page', () => {
     );
   });
 
+  test('without an active weekday the page looks the same', async ({
+    page,
+  }) => {
+    test.slow();
+    const key = days(page).getByRole('list').last();
+    const words = await key.innerText();
+    await cell(page, '2026-10-17').click();
+    for (const name of [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+    ]) {
+      await weekday(page, name).click();
+      await expect(weekday(page, name)).toHaveAttribute(
+        'aria-pressed',
+        'false'
+      );
+    }
+    await expect(cell(page, '2026-10-17')).toContainText('Service added');
+    await expect(cell(page, '2026-10-16')).toHaveAttribute(
+      'title',
+      /Click to add service$/
+    );
+    expect(await key.innerText()).toBe(words);
+    await days(page).getByRole('button', { name: 'Previous month' }).click();
+    await expect(cell(page, '2026-09-22')).toContainText('Start Date');
+    await expect(cell(page, '2026-09-21')).toHaveAttribute(
+      'aria-label',
+      /Before the start date/
+    );
+  });
+
   test('the start and end are picked in the calendar', async ({ page }) => {
     await expect(bound(page, 'Start')).toContainText('Tue, Sep 22, 2026');
     await bound(page, 'End').click();

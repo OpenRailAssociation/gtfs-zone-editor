@@ -62,7 +62,6 @@ export const calendar: Translation<typeof en> = {
   'svc.say.beforeStart': 'Avant la date de début',
   'svc.say.afterEnd': 'Après la date de fin',
   'svc.key.runs': 'Actif, selon les jours de la semaine',
-  'svc.key.runsListed': 'Actif, à une date indiquée pour ce service',
   'svc.key.added': 'Service ajouté : actif en plus des jours de la semaine',
   'svc.key.removed':
     'Service retiré : fait partie des jours de la semaine mais inactif',
@@ -202,8 +201,6 @@ export const calendar: Translation<typeof en> = {
   'cal.diff.days_other':
     'Par rapport à {name} : les services de {count} jours ont changé, {range}.',
   'cal.diff.daysHere': '{count} sur la période {period}.',
-  'cal.diff.previous': 'Changement précédent',
-  'cal.diff.next': 'Changement suivant',
   'newSvc.title': 'Nouveau service',
   'newSvc.idHasExceptions':
     '`calendar_dates` contient déjà des exceptions pour le service « {id} »',

@@ -52,7 +52,6 @@ import {
 } from '../utils/calendar-words';
 import {
   hasYears,
-  renderChangeSteps,
   renderMonthNav,
   renderYears,
   yearScreen,
@@ -460,10 +459,6 @@ export class ServiceCalendarView {
       case 'year':
         this.goToYear(Number(value));
         return;
-      case 'date':
-        this.selectDay(Number(value));
-        this.showMonth();
-        return;
       case 'all':
         this.selectDay(null);
         return;
@@ -700,7 +695,7 @@ export class ServiceCalendarView {
     </div>`;
   }
 
-  /** In diff mode: how many days changed, and steps from one to the next. */
+  /** In diff mode: how many days changed. */
   private renderDiffBar(): string {
     const { diff } = this.need();
     if (!diff) {
@@ -731,10 +726,7 @@ export class ServiceCalendarView {
           ]
             .filter(Boolean)
             .join(' ');
-    return `<div class="flex flex-wrap items-center gap-2 rounded border border-warning/60 bg-warning/10 px-3 py-2 text-sm" data-cal-diff>
-      <span class="flex-1 basis-60">${escapeHtml(text)}</span>
-      ${renderChangeSteps(days, first, this.day)}
-    </div>`;
+    return `<p class="rounded border border-warning/60 bg-warning/10 px-3 py-2 text-sm" data-cal-diff>${escapeHtml(text)}</p>`;
   }
 
   // ===== Over the list =====

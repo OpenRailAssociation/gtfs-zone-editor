@@ -17,13 +17,11 @@ import { deleteOp, insertOp, updateOp } from '../feed/patch-build';
 import type { SingleGTFSPatch } from '../types/patch';
 import { gtfsDateOfDay } from './gtfs-date';
 
-/** Whether `service` has a week that repeats: a usable range and a weekday. */
-export function hasPattern(service: ServiceDates | undefined): boolean {
-  return (
-    service !== undefined &&
-    service.first <= service.last &&
-    service.weekdays.includes(true)
-  );
+/** Whether `service` has a calendar.txt row with a usable start and end. */
+export function hasRange(
+  service: ServiceDates | undefined
+): service is ServiceDates {
+  return service !== undefined && service.first <= service.last;
 }
 
 /** Whether calendar.txt alone runs `service` on `day`. */
