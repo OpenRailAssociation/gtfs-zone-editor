@@ -23,7 +23,7 @@ export const CONFIG = {
   // Long lists (top-bar modals): rows a lazy list appends per
   // page as it scrolls.
   MODAL_LIST_ROWS: 50,
-  // Timetable browser: routes, each with the timeline of its services, a page
+  // Timetable browser: routes, each with the rows of its services, a page
   // appends.
   TIMETABLE_BROWSER_ROUTES: 25,
   // Timetable opened on a trip: how long its column highlight holds before
