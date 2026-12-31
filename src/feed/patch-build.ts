@@ -214,3 +214,35 @@ export function touchedKeys(
   }
   return into;
 }
+
+/** Per table, the columns a derived value reads. */
+export type ColumnSources = Record<string, readonly string[] | 'all'>;
+
+/**
+ * Whether an edit or history move can change what is derived from `sources`:
+ * a row of theirs added or removed, or one of the columns written. One without
+ * a patch (a jump) counts by its tables alone.
+ */
+export function writesColumns(
+  e: { tables: string[]; patch?: FeedPatch },
+  sources: ColumnSources
+): boolean {
+  if (!e.tables.some((table) => table in sources)) {
+    return false;
+  }
+  if (!e.patch || e.patch.op === 'file') {
+    return true;
+  }
+  const ops = e.patch.op === 'batch' ? e.patch.ops : [e.patch];
+  return ops.some((op) => {
+    const columns = sources[op.source.table];
+    if (columns === undefined) {
+      return false;
+    }
+    if (columns === 'all' || op.op !== 'update' || !('changes' in op.forward)) {
+      return true;
+    }
+    const { changes } = op.forward;
+    return columns.some((col) => col in changes);
+  });
+}
