@@ -650,11 +650,14 @@ other deletes the added dates. `tests/added-outside.test.ts` holds this.
 Stops and stations are drawn by web-common's `StopMarkerLayers`, which owns
 every size, colour and zoom; the editor only gives it data and states.
 `MapTiles.buildStops` cuts the data in the feed worker: a stop carries its
-kind, the colours and badges of the lines that serve it, and the `station_id`
-the expanded station is filtered by. Names and badges are only in the tiles
-that draw them. The lines come from `routes.txt` and `stop_times.txt`, so the
-stops are indexed again after an edit to `stops` or `routes`, and after an edit
-to `trips` or `stop_times` that changes which routes stop where
+kind and the colours and badges of the lines that serve it. Names and badges
+are only in the tiles that draw them. An open station takes no other stop off
+the map: like any open stop it spotlights the lines that serve it, those of its
+platforms, and what they do not serve is dimmed.
+
+The lines come from `routes.txt` and `stop_times.txt`, so the stops are
+indexed again after an edit to `stops` or `routes`, and after an edit to
+`trips` or `stop_times` that changes which routes stop where
 (`RouteRefsIndex.onServiceChange`). A retimed trip indexes nothing.
 `tests/map-stops.test.ts` holds this.
 

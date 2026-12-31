@@ -159,9 +159,6 @@ export class MapController {
   private placeMarker: SearchPlaceMarker | null = null;
   // Sole owner of the route spotlight (line dimming + revealed stops). Null when cleared.
   private spotlightRouteIds: string[] | null = null;
-  // Identity of the stops filter currently on the map, so applyStopsFilter can
-  // skip a repaint when nothing about it changed. '' is the default filter.
-  private appliedStopsFilterKey = '';
   // The map update in flight and the feed generation it is drawing, so a second
   // call for the same feed joins it instead of racing it.
   private mapUpdateInFlight: MapUpdate | null = null;
@@ -614,9 +611,7 @@ export class MapController {
     this.focusedTransfers = { stop_id: '', rows: [] };
     this.transferSeq++;
     this.spotlightRouteIds = null;
-    this.appliedStopsFilterKey = '';
     this.placeMarker?.clear();
-    this.layerManager?.setStopsFilter(null);
     this.layerManager?.clearHighlights();
     this.layerManager?.clearAllLayers();
     this.routeRenderer?.clearRoutes();
@@ -633,8 +628,6 @@ export class MapController {
       this.focusedShape = null;
       this.shapeSeq++;
       this.spotlightRouteIds = null;
-      this.appliedStopsFilterKey = '';
-      this.layerManager?.setStopsFilter(null);
       this.layerManager?.clearHighlights();
     }
 
@@ -691,10 +684,7 @@ export class MapController {
    */
   private restoreFocus(): void {
     const obj = this.focusedObject;
-    const counterparts =
-      obj.type === 'stop' ? this.transferCounterparts(obj.id) : [];
-    this.appliedStopsFilterKey = '';
-    this.applyFocusedObject(obj, counterparts, false);
+    this.applyFocusedObject(obj, false);
     // Applying none would also drop the stops a location group page revealed.
     if (this.spotlightRouteIds) {
       this.applySpotlight(this.spotlightRouteIds);
@@ -916,45 +906,9 @@ export class MapController {
   }
 
   /**
-   * Narrow the stops layers to the expanded station, and always admit the stops
-   * that have to stay drawn on top of whatever else is showing (the focused
-   * stop's transfer counterparts, which are child platforms often enough that
-   * the default filter would drop them and leave their edge pointing at
-   * nothing). Skipped when the filter is already the one on the map, since
-   * setting it lays out every stop tile again.
-   */
-  private applyStopsFilter(
-    station_id: string | null,
-    keepVisible: string[]
-  ): void {
-    const key = `${station_id ?? ''}|${[...keepVisible].sort().join(',')}`;
-    if (key === this.appliedStopsFilterKey) {
-      return;
-    }
-    this.appliedStopsFilterKey = key;
-
-    // With no station expanded every stop is in, children faded in by zoom
-    // and the kept ones exempt.
-    if (station_id === null) {
-      this.layerManager?.setStopsFilter(null);
-      return;
-    }
-    this.layerManager?.setStopsFilter([
-      'any',
-      ['==', ['get', 'stop_id'], station_id],
-      ['==', ['get', 'station_id'], station_id],
-      ['in', ['get', 'stop_id'], ['literal', keepVisible]],
-    ] as unknown as import('maplibre-gl').FilterSpecification);
-  }
-
-  /**
    * Set the focused object and apply any station expand/collapse side effects.
    */
-  private applyFocusedObject(
-    obj: FocusedObject,
-    keepVisible: string[] = [],
-    moveCamera = true
-  ): void {
+  private applyFocusedObject(obj: FocusedObject, moveCamera = true): void {
     if (obj.type !== 'stop' || obj.id !== this.stopMove?.stopId) {
       this.stopMove?.end();
     }
@@ -967,12 +921,6 @@ export class MapController {
     const newStation = this.deriveExpandedStation();
     this.layerManager?.setFocusedStop(obj.type === 'stop' ? obj.id : null);
     this.layerManager?.setFocusedZone(obj.type === 'zone' ? obj.id : null);
-
-    // The filter depends on the focused stop, not only on the station: moving
-    // between two platforms of one station changes which transfer counterparts
-    // have to be admitted, so it is recomputed on every call.
-    this.applyStopsFilter(newStation, keepVisible);
-
     this.layerManager?.setExpandedStation(newStation);
     this.layerManager?.setFocusedPathway(
       obj.type === 'pathway' ? obj.id : null
@@ -1074,8 +1022,8 @@ export class MapController {
 
   /**
    * A station plus every stop below it. The mirror of `withAncestors`: the
-   * station filter draws the whole subtree, so the whole subtree has to survive
-   * the route spotlight's dim, not only the platforms a route happens to serve.
+   * whole subtree of an open station has to survive the route spotlight's dim,
+   * not only the platforms a route happens to serve.
    */
   private stationMembers(station_id: string): string[] {
     const stops = this.feed?.isOpen ? this.feed.table('stops') : [];
@@ -1106,6 +1054,14 @@ export class MapController {
       }
     }
     return [...members];
+  }
+
+  /** The routes at a stop or anywhere below it: trips stop at a station's platforms. */
+  private routesServing(stop_id: string): string[] {
+    const route_ids = this.stationMembers(stop_id).flatMap(
+      (id) => this.routeRefs?.routesAtStop(id) ?? []
+    );
+    return [...new Set(route_ids)];
   }
 
   /**
@@ -1217,11 +1173,7 @@ export class MapController {
     if (!feed?.isOpen || !routeRefs) {
       return null;
     }
-    const route_ids = new Set(
-      this.stationMembers(station_id).flatMap((id) =>
-        routeRefs.routesAtStop(id)
-      )
-    );
+    const route_ids = new Set(this.routesServing(station_id));
     return stationMarker(
       feed.table('routes').filter(({ route_id }) => route_ids.has(route_id))
     );
@@ -1304,22 +1256,14 @@ export class MapController {
   private drawStop(stop_id: string, moveCamera: boolean): void {
     this.layerManager?.clearHighlights();
 
-    // Computed before the filter is applied so the stops admitted by it and the
-    // edges drawn below are the same set.
-    const counterparts = this.transferCounterparts(stop_id);
-    this.applyFocusedObject(
-      { type: 'stop', id: stop_id },
-      counterparts,
-      moveCamera
-    );
+    this.applyFocusedObject({ type: 'stop', id: stop_id }, moveCamera);
 
     // Transfers of this stop only. Cleared by layerManager.clearHighlights(),
     // which every other highlight* call runs first.
     this.layerManager?.showTransferEdges(stop_id, this.transfersOf(stop_id));
 
     // Get routes that serve this stop and spotlight them (line + their stops)
-    const route_ids = this.routeRefs?.routesAtStop(stop_id) ?? [];
-    this.applySpotlight(route_ids.length > 0 ? route_ids : null);
+    this.applySpotlight(this.routesServing(stop_id));
 
     // The station's stops and the transfer endpoints stay visible whatever the
     // spotlight dims. After
@@ -1327,7 +1271,7 @@ export class MapController {
     const station = this.getExpandedStationId();
     this.layerManager?.setKeptStops(
       station ? this.stationMembers(station) : [],
-      counterparts
+      this.transferCounterparts(stop_id)
     );
 
     // For child stops and stations, applyFocusedObject already flew to the
@@ -1349,11 +1293,7 @@ export class MapController {
     this.layerManager?.clearHighlights();
     this.applySpotlight(null);
 
-    this.applyFocusedObject(
-      { type: 'pathway', id: pathway_id },
-      [],
-      moveCamera
-    );
+    this.applyFocusedObject({ type: 'pathway', id: pathway_id }, moveCamera);
 
     console.log(`Highlighted pathway: ${pathway_id}`);
   }
@@ -2070,7 +2010,6 @@ export class MapController {
     this.pageStateManager = null;
     this.callbacks = {};
     this.focusedObject = { type: 'none' };
-    this.appliedStopsFilterKey = '';
     this.isInitialized = false;
 
     console.log('MapController destroyed');
