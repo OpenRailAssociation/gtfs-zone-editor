@@ -17,7 +17,12 @@ import {
   wireAutoZoomControl,
 } from 'gtfs-zone-web-common/map/auto-zoom';
 import type { EditorFeed } from '../feed/editor-feed';
-import { createEmptyFeed, loadFeed, restoreFeed } from '../feed/feed-loader';
+import {
+  createEmptyFeed,
+  feedLoadInFlight,
+  loadFeed,
+  restoreFeed,
+} from '../feed/feed-loader';
 import {
   deleteStoredFeed,
   listStoredFeeds,
@@ -389,8 +394,46 @@ export class UIController {
     this.updateMapToolButtonState();
   }
 
+  /**
+   * Save what is still being typed into the open feed, before a load releases
+   * it: after the load the text would be dropped.
+   */
+  private async savePendingEdits(): Promise<void> {
+    if (!this.feed?.isOpen) {
+      return;
+    }
+    await flushInlineEdits();
+    await this.editor?.saveCurrentFileChanges();
+  }
+
+  /**
+   * After a load that failed or was cancelled: redraw the feed that was
+   * reopened, or open another when none was. `before` is the feed that was
+   * open when the load started.
+   */
+  private async recoverFromFailedLoad(before: {
+    id: string | null;
+    generation: number;
+  }): Promise<void> {
+    const feed = this.feed!;
+    if (!feed.isOpen) {
+      await this.openFallbackFeed();
+    } else if (feed.feedGeneration !== before.generation) {
+      // An open modal still shows rows read before the feed was reopened.
+      await getPageStateManager().clearModal();
+      await this.refreshAfterFeedSwap({
+        navigateHome: feed.feedId !== before.id,
+      });
+    }
+  }
+
+  private openFeedMark(): { id: string | null; generation: number } {
+    return { id: this.feed!.feedId, generation: this.feed!.feedGeneration };
+  }
+
   /** `refresh: false` leaves the post-load refresh to the caller (boot). */
   async loadGTFSFile(file: File, { navigateHome = true, refresh = true } = {}) {
+    const before = this.openFeedMark();
     try {
       console.log('Loading GTFS file:', file.name);
 
@@ -401,6 +444,7 @@ export class UIController {
         throw new Error(t('load.notZip'));
       }
 
+      await this.savePendingEdits();
       await loadFeed(this.feed!, { file }, file.name);
       const unknownFiles = (await categorizeFiles(this.feed!)).additional;
       if (unknownFiles.length > 0) {
@@ -423,9 +467,11 @@ export class UIController {
 
       console.timeEnd('[GTFS] loadGTFSFile total');
     } catch (error) {
-      // A cancelled load leaves whatever feed was already loaded untouched.
       if (error instanceof LoadCancelledError) {
         notify.info(t('common.loadCancelled'));
+        if (refresh) {
+          await this.recoverFromFailedLoad(before);
+        }
         return;
       }
       console.error('Error loading GTFS file:', error);
@@ -447,6 +493,9 @@ export class UIController {
           },
         ],
       });
+      if (refresh) {
+        await this.recoverFromFailedLoad(before);
+      }
     }
   }
 
@@ -601,6 +650,7 @@ export class UIController {
    */
   async switchToStoredFeed(id: string, { navigateHome = true } = {}) {
     try {
+      await this.savePendingEdits();
       await restoreFeed(this.feed!, id);
       await this.refreshAfterFeedSwap({ navigateHome });
       notify.success(t('load.openedStored', { name: this.feed!.label }));
@@ -622,6 +672,10 @@ export class UIController {
 
   /** Reopen the active feed, or start an empty one when that fails. */
   private async openFallbackFeed() {
+    if (feedLoadInFlight()) {
+      console.log('[UIController] another load is running, no fallback needed');
+      return;
+    }
     try {
       if (await restoreFeed(this.feed!)) {
         await this.refreshAfterFeedSwap({ navigateHome: true });
@@ -734,9 +788,11 @@ export class UIController {
       label?: string;
     } = {}
   ) {
+    const before = this.openFeedMark();
     try {
       console.log('Loading GTFS from URL:', url);
 
+      await this.savePendingEdits();
       await loadFeed(this.feed!, { url }, label, sourceUrl);
       const unknownFiles = (await categorizeFiles(this.feed!)).additional;
       if (unknownFiles.length > 0) {
@@ -754,9 +810,11 @@ export class UIController {
 
       notify.success(t('load.loadedUrl'));
     } catch (error) {
-      // A cancelled load leaves whatever feed was already loaded untouched.
       if (error instanceof LoadCancelledError) {
         notify.info(t('common.loadCancelled'));
+        if (refresh) {
+          await this.recoverFromFailedLoad(before);
+        }
         return;
       }
       console.error('Error loading GTFS from URL:', error);
@@ -771,6 +829,9 @@ export class UIController {
           },
         ],
       });
+      if (refresh) {
+        await this.recoverFromFailedLoad(before);
+      }
     }
   }
 
@@ -1225,9 +1286,10 @@ export class UIController {
     if (!(await this.confirmReplaceFeed())) {
       return;
     }
+    const before = this.openFeedMark();
     try {
+      await this.savePendingEdits();
       await createEmptyFeed(this.feed!, t('load.newEmpty'));
-      this.editor!.clearEditor();
       await this.refreshAfterFeedSwap({ navigateHome: true });
       this.showFileList();
 
@@ -1241,6 +1303,7 @@ export class UIController {
       notify.error(
         t('load.emptyFailed', { message: (error as Error).message })
       );
+      await this.recoverFromFailedLoad(before);
     }
   }
 
