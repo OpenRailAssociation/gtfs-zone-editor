@@ -5,7 +5,8 @@
  * options; `mount` fills every placeholder once the page is in the DOM. A box
  * re-rendered under the same key keeps its search, rows and scroll: the
  * snapshot is taken in `slot`, while the old page is still attached. Another
- * feed's box starts fresh, as keys collide across feeds. Row clicks are delegated to the box, so rows a lazy list appends later work too.
+ * feed's box starts fresh, as keys collide across feeds. Row clicks are
+ * delegated to the box, so rows a lazy list appends later work too.
  */
 
 import {
