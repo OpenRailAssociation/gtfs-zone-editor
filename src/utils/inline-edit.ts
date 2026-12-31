@@ -183,6 +183,22 @@ export function hasLiveEditor(): boolean {
   return liveInput !== null;
 }
 
+/** What waits for the live editor to close. */
+let afterClose: (() => void)[] = [];
+
+/**
+ * Run `fn` once the live editor inside `root` has closed, committed or not.
+ * False, with nothing queued, when there is none. For a redraw of `root`:
+ * removing the focused input blurs it, which commits the half-typed value.
+ */
+export function afterLiveEditor(root: HTMLElement, fn: () => void): boolean {
+  if (!liveInput || !root.contains(liveInput)) {
+    return false;
+  }
+  afterClose.push(fn);
+  return true;
+}
+
 /**
  * Close the live editor without committing, for a caller that has captured its
  * text with `getLiveEditorState` and reopens it after a re-render. Chrome fires
@@ -344,6 +360,9 @@ export function openInlineEditor(
       liveInput = null;
       liveCommit = null;
       liveCancel = null;
+      const waiting = afterClose;
+      afterClose = [];
+      waiting.forEach((fn) => queueMicrotask(fn));
     }
   };
   const commit = (): void => {
