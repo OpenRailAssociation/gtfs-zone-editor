@@ -180,7 +180,7 @@ export class ServiceCalendarView {
     const label = escapeHtml(t('cal.search'));
     const search = `<input type="search" class="input input-sm w-64 max-w-full shrink-0" data-cal-search placeholder="${label}" aria-label="${label}" value="${escapeHtml(this.needle)}" />`;
     const table = `<table class="table table-sm table-pin-rows">
-      <thead><tr><th>${escapeHtml(t('cal.colService'))}</th><th>${escapeHtml(t('timeline.trips'))}</th></tr></thead>
+      <thead><tr><th>${escapeHtml(t('cal.colService'))}</th><th>${escapeHtml(t('cal.colTrips'))}</th></tr></thead>
       <tbody data-cal-services></tbody>
     </table>`;
     const heading = part('heading', 'shrink-0', 'role="status"');

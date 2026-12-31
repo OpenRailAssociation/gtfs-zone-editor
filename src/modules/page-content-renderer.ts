@@ -80,12 +80,8 @@ import type { EditorFeed, FeedRow } from '../feed/editor-feed';
 import { deleteOp, insertOp, updateOp } from '../feed/patch-build';
 import { renderRouteDiagram, ROUTE_DIAGRAM_ROW } from './route-diagram';
 import { getZoneFeatures, zoneFileChange } from './zone-store';
-import {
-  attachServiceTimelineListeners,
-  filterServiceDataMap,
-  loadServiceData,
-  renderServiceTimeline,
-} from './service-timeline';
+import { loadServices } from './service-calendar-model';
+import { SERVICE_ROW_CLICK, serviceRows } from './service-rows';
 import { normalizeAgencyId } from '../utils/agency-helpers';
 import {
   renderAgencyReference,
@@ -881,13 +877,6 @@ export class PageContentRenderer {
       </div>
     `;
 
-    // Timeline scoped to the services this route actually runs. The fixed
-    // route context makes a row click land on that route's timetable.
-    const routeServiceData = filterServiceDataMap(
-      await loadServiceData(feed, Object.keys(serviceGroups)),
-      Object.keys(serviceGroups)
-    );
-
     // Trips of this route only, straight off the grouping above.
     const routeTripCounts = new Map<string, number>(
       Object.entries(serviceGroups).map(([sid, group]) => [sid, group.length])
@@ -909,9 +898,25 @@ export class PageContentRenderer {
       }))
     );
 
+    const servicesBox = this.listBoxes.slot(
+      `route-services:${route_id}`,
+      {
+        name: 'route timetables',
+        items: serviceRows(
+          await loadServices(feed),
+          route_id,
+          routeTripCounts,
+          serviceMarks
+        ),
+        row: (row) => row,
+        empty: t('page.noTimetables'),
+      },
+      SERVICE_ROW_CLICK
+    );
+
     // Render timetables list
     const servicesListHTML = `
-      <div class="space-y-4">
+      <div class="space-y-4" data-diff-slot>
         <h2 class="text-lg font-semibold">${t('page.timetables')}</h2>
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
@@ -927,7 +932,7 @@ export class PageContentRenderer {
                     ${t('page.noTimetables')}
                   </div>`
                   : `<div class="mt-4">
-                    ${renderServiceTimeline(routeServiceData, { route_id, tripCounts: routeTripCounts, labelMarks: serviceMarks })}
+                    ${servicesBox}
                   </div>`
             }
             ${goneServices}
@@ -1261,16 +1266,6 @@ export class PageContentRenderer {
           this.dependencies.onRouteClick(route_id);
         }
       });
-    });
-
-    // Timeline row clicks go to the timetable (route page, which supplies a
-    // route context) or to the service page (home page, which does not)
-    attachServiceTimelineListeners(container, (service_id, route_id) => {
-      if (route_id) {
-        this.dependencies.onTimetableClick(route_id, service_id);
-      } else {
-        this.dependencies.onServiceClick?.(service_id);
-      }
     });
 
     // "View ..." button clicks: handles stops, routes and services

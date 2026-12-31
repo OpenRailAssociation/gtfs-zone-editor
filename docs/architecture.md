@@ -588,6 +588,11 @@ every picker, each of which redraws its calendar once
 (`tests/holiday-region-picker.test.ts`). The grid itself (`src/utils/calendar-grid.ts`) knows
 nothing of services. `e2e/service-calendar.spec.ts` covers the whole.
 
+A route's timetables are rows, one per service, on the route page, on the stop
+page and in the timetable browser (`src/modules/service-rows.ts`), with the
+service's days in the same words as in that list and, from `loadServices`, a
+diff dot. `tests/service-rows.test.ts` and `e2e/service-rows.spec.ts` hold this.
+
 ### Editing a service's days
 
 `ServiceDaysView` (`src/modules/service-days-view.ts`) draws one service on

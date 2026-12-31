@@ -65,8 +65,6 @@ export const diff = {
   'diff.serviceDates.runs_other': '{count} days now active',
   'diff.serviceDates.stopped_one': '{count} day no longer active',
   'diff.serviceDates.stopped_other': '{count} days no longer active',
-  'diff.serviceDates.runsOn': 'Active now, not in the reference: {date}',
-  'diff.serviceDates.stoppedOn': 'Active in the reference, not now: {date}',
   'diff.fieldChanged': 'Changed from the reference',
   'diff.fieldFormatting': 'Formatting only: the value reads the same',
   'diff.fieldColumnAdded': 'Column added: the reference has no values in it',

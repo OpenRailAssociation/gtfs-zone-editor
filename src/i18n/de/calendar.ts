@@ -69,17 +69,6 @@ export const calendar: Translation<typeof en> = {
   'svc.daysFailed': 'Die Tage des Service konnten nicht geändert werden',
   'svc.noWeekdays': 'keine Wochentage',
   'svc.revertWeekdays': 'Wochentage auf die Referenz zurücksetzen',
-  'timeline.noData': 'Keine Servicedaten verfügbar',
-  'timeline.noDates': 'Keine Datumsangaben verfügbar',
-  'timeline.addedOn': 'Service hinzugefügt am {date}',
-  'timeline.removedOn': 'Service entfernt am {date}',
-  'timeline.editService': 'Service {id} bearbeiten',
-  'timeline.clickRow': 'Klicken Sie auf die Zeile, um den Service zu öffnen',
-  'timeline.truncated':
-    'Der Zeitraum ist länger als 3 Jahre: Die Anzeige ist gekürzt.',
-  'timeline.hint':
-    'Wählen Sie einen Service, um seine Fahrpläne anzuzeigen, oder bearbeiten Sie den Service selbst über den Stift.',
-  'timeline.trips': 'Fahrten',
   'cal.title': 'Servicekalender',
   'cal.year': 'Jahr',
   'cal.today': 'Heute',
@@ -102,6 +91,7 @@ export const calendar: Translation<typeof en> = {
   'cal.showAll': 'Alle Services anzeigen',
   'cal.search': 'Services suchen...',
   'cal.colService': 'Service-ID',
+  'cal.colTrips': 'Fahrten',
   'cal.key.color': 'An Tagen gleicher Farbe sind dieselben Services aktiv',
   'cal.key.weekdays':
     'Die Farbe zeigt nur die Wochentage: Dieser Feed hat mehr Kombinationen von Services als Farben',

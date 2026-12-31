@@ -23,6 +23,7 @@ function escapeAttr(text: unknown): string {
 }
 
 export const ROUTE_REF_ROW = 'route-ref-row';
+export const SERVICE_REF_ROW = 'service-ref-row';
 export const STOP_REF_ROW = 'stop-ref-row';
 export const AGENCY_REF_ROW = 'agency-card';
 export const SHAPE_REF_ROW = 'shape-ref-row';
@@ -152,7 +153,7 @@ export function renderEntityChip(opts: EntityChipOpts): string {
 export const ROUTE_HEADING = 'route-card';
 
 /**
- * A route over the timeline of its services: mark, name and id on one line,
+ * A route over the rows of its services: mark, name and id on one line,
  * as a link to the route's page. `marks` is HTML after the name.
  */
 export function renderRouteHeading(
@@ -209,6 +210,33 @@ export function renderRouteReference(
   </div>
   ${count}
   ${viewBtn}
+</div>`;
+}
+
+export interface ServiceReferenceOpts {
+  route_id: string;
+  /** When it runs, as HTML. */
+  daysHtml: string;
+  tripCount: number;
+  /** HTML after the id, such as a diff dot. */
+  marker: string;
+}
+
+/**
+ * The timetable of a service on a route. The text is a button, so the row can
+ * be opened from the keyboard; its click is the row's.
+ */
+export function renderServiceReference(
+  service_id: string,
+  opts: ServiceReferenceOpts
+): string {
+  return `<div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${SERVICE_REF_ROW}" data-route-id="${escapeHtml(opts.route_id)}" data-service-id="${escapeHtml(service_id)}">
+  <button type="button" class="flex-1 min-w-0 cursor-pointer text-left">
+    <span class="wrap-anywhere">${escapeHtml(service_id)}</span> ${opts.marker}
+    <span class="block text-xs opacity-60 first-letter:uppercase">${opts.daysHtml}</span>
+  </button>
+  ${renderCount(t('count.trips', { count: opts.tripCount }))}
+  <button type="button" class="btn btn-xs btn-ghost ${ENTITY_REF_BTN}" data-service-id="${escapeHtml(service_id)}">${t('ref.viewService')}</button>
 </div>`;
 }
 

@@ -15,12 +15,8 @@ import {
   renderOptionLabel,
 } from '../utils/entity-display';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
-import {
-  filterServiceDataMap,
-  loadServiceData,
-  renderServiceTimeline,
-  type ServiceDataMap,
-} from './service-timeline';
+import { loadServices, type Services } from './service-calendar-model';
+import { SERVICE_ROW_CLICK, serviceRows } from './service-rows';
 import { modeName } from 'gtfs-zone-web-common/gtfs/station/station-labels';
 import {
   renderPathwayReference,
@@ -145,16 +141,6 @@ export class StopViewController {
 
       const { routes, timetableKeys } = await this.fetchStopRelations(stop_id);
 
-      // Loaded over the whole feed so a service keeps the same timeline color
-      // here as on the home and route pages; scoped per route below.
-      let serviceData: ServiceDataMap = new Map();
-      if (timetableKeys.length > 0) {
-        serviceData = await loadServiceData(
-          this.dependencies.feed,
-          timetableKeys.map((k) => k.service_id)
-        );
-      }
-
       const [
         childStops,
         connectedPathways,
@@ -246,7 +232,7 @@ export class StopViewController {
           ${!isStation ? this.renderPathwaySection(t('view.pathwaysOut'), outPathways, removedOut, 'to', otherStopLookup) : ''}
           ${!isStation ? this.renderPathwaySection(t('view.pathwaysIn'), inPathways, removedIn, 'from', otherStopLookup) : ''}
           ${await this.renderTransfersSection(stop_id)}
-          ${this.renderTimetablesSection(timetableKeys, routes, serviceData)}
+          ${this.renderTimetablesSection(stop_id, timetableKeys, routes, await loadServices(this.dependencies.feed))}
         </div>
       `;
       console.log('Stop view HTML length:', html.length);
@@ -311,9 +297,10 @@ export class StopViewController {
   }
 
   private renderTimetablesSection(
+    stop_id: string,
     timetableKeys: TimetableKey[],
     routes: Routes[],
-    serviceData: ServiceDataMap
+    services: Services
   ): string {
     if (timetableKeys.length === 0) {
       return `
@@ -337,12 +324,9 @@ export class StopViewController {
 
     const routeById = new Map(routes.map((r) => [String(r.route_id), r]));
 
-    // One timeline per route: a timeline carries a single route context, and
-    // the stop is typically served by several routes.
     const byRoute = new Map<
       string,
       {
-        service_ids: string[];
         viaStops: Map<string, Stops>;
         tripCounts: Map<string, number>;
       }
@@ -351,13 +335,11 @@ export class StopViewController {
       let entry = byRoute.get(route_id);
       if (!entry) {
         entry = {
-          service_ids: [],
           viaStops: new Map(),
           tripCounts: new Map(),
         };
         byRoute.set(route_id, entry);
       }
-      entry.service_ids.push(service_id);
       // Counted over trips calling at this stop, not the whole route.
       entry.tripCounts.set(
         service_id,
@@ -369,7 +351,7 @@ export class StopViewController {
     }
 
     const sections = [...byRoute.entries()]
-      .map(([route_id, { service_ids, viaStops, tripCounts }]) => {
+      .map(([route_id, { viaStops, tripCounts }]) => {
         const route = (routeById.get(route_id) ?? { route_id }) as Record<
           string,
           unknown
@@ -393,14 +375,23 @@ export class StopViewController {
           <div class="space-y-1">
             ${renderRouteHeading(route_id, route, this.diffDotOf('routes', route_id))}
             ${viaLine}
-            ${renderServiceTimeline(filterServiceDataMap(serviceData, service_ids), { route_id, tripCounts })}
+            ${this.dependencies.listBoxes.slot(
+              `stop-services:${stop_id}:${route_id}`,
+              {
+                name: 'stop timetables',
+                items: serviceRows(services, route_id, tripCounts),
+                row: (row) => row,
+                empty: '',
+              },
+              SERVICE_ROW_CLICK
+            )}
           </div>
         `;
       })
       .join('');
 
     return `
-      <div class="space-y-4">
+      <div class="space-y-4" data-diff-slot>
         <h2 class="text-lg font-semibold">${t('view.timetables')}</h2>
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
