@@ -22,19 +22,28 @@ import {
   type DayChange,
 } from '../utils/service-day-changes';
 import { diffEntries, guardDiffRead, pageDiffOn } from './page-diff';
-import { getServiceColor } from './service-timeline';
 import { calendarDateKeyService } from '../utils/gtfs-primary-keys';
 
-/** A service whose calendar or dates differ from the reference. */
-export interface ServiceChange {
+/** A service whose calendar or calendar_dates rows differ. */
+export interface ServiceDiff {
   kind: DiffKind;
   formatting: boolean;
   renamedFrom?: string;
+}
+
+/** A service whose rows, or whose days with trips, differ. */
+export interface ServiceChange extends ServiceDiff {
   /** How many days it gained and lost. */
   runs: number;
   stopped: number;
   /** Removed, with a `calendar.txt` row its removed page can show. */
   hasRemovedPage: boolean;
+}
+
+export interface Services {
+  calendar: ServiceCalendar;
+  /** By live id; empty while diff mode is off. */
+  diffs: ReadonlyMap<string, ServiceDiff>;
 }
 
 export interface CalendarModel {
@@ -59,8 +68,18 @@ export interface CalendarModel {
 
 type ServiceRoutes = Map<string, string[]>;
 
-/** The service palette, reordered so that neighbouring types stay apart. */
-const TYPE_COLORS = [0, 1, 3, 6, 8, 7, 5, 4, 2].map(getServiceColor);
+/** Ordered so that neighbouring types stay apart. */
+const TYPE_COLORS = [
+  '#4e79a7',
+  '#f28e2b',
+  '#76b7b2',
+  '#b07aa1',
+  '#9c755f',
+  '#ff9da7',
+  '#edc948',
+  '#59a14f',
+  '#e15759',
+];
 
 /** Orders ids and route names as a person would: 2 before 10. */
 export const collator = new Intl.Collator(undefined, { numeric: true });
@@ -157,21 +176,30 @@ async function readRoutes(
   return read;
 }
 
-/** Every service the diff names or whose days differ, by live id. */
-async function serviceChanges(
+function diffKind(
   live: ServiceCalendar,
   reference: ServiceCalendar,
-  days: Map<EpochDay, DayChange>
-): Promise<Map<string, ServiceChange>> {
+  id: string
+): DiffKind {
+  return !reference.services.has(id)
+    ? 'added'
+    : !live.services.has(id)
+      ? 'removed'
+      : 'changed';
+}
+
+/** Every service whose own rows differ, by live id. */
+async function serviceDiffs(
+  live: ServiceCalendar,
+  reference: ServiceCalendar
+): Promise<Map<string, ServiceDiff>> {
   const [calendar, dates] = await Promise.all([
     diffEntries('calendar'),
     diffEntries('calendar_dates'),
   ]);
-  const renamed = new Map<string, string>();
-  const real = new Set<string>();
-  const formatting = new Set<string>();
   const defined = (id: string) =>
     live.services.has(id) || reference.services.has(id);
+  const out = new Map<string, ServiceDiff>();
   for (const [entries, idOf] of [
     [calendar, (key: string) => key],
     [
@@ -181,16 +209,38 @@ async function serviceChanges(
   ] as const) {
     for (const [key, entry] of entries ?? []) {
       const id = idOf(key);
-      if (entry.renamedFrom !== undefined && idOf(entry.renamedFrom) !== id) {
-        renamed.set(id, idOf(entry.renamedFrom));
+      // A renamed service's lost rows still name its old id.
+      if (!defined(id)) {
+        continue;
       }
-      (entry.kind === 'changed' && entry.formatting ? formatting : real).add(
-        id
-      );
+      const from = entry.renamedFrom && idOf(entry.renamedFrom);
+      const before = out.get(id);
+      out.set(id, {
+        kind: diffKind(live, reference, id),
+        formatting:
+          entry.kind === 'changed' &&
+          entry.formatting &&
+          before?.formatting !== false,
+        renamedFrom: from && from !== id ? from : before?.renamedFrom,
+      });
     }
   }
+  return out;
+}
+
+/** Every service whose rows or days differ, by live id. */
+async function serviceChanges(
+  live: ServiceCalendar,
+  reference: ServiceCalendar,
+  days: Map<EpochDay, DayChange>
+): Promise<Map<string, ServiceChange>> {
+  const [own, calendar] = await Promise.all([
+    serviceDiffs(live, reference),
+    diffEntries('calendar'),
+  ]);
   const gained = new Map<string, number>();
   const lost = new Map<string, number>();
+  const real = new Set<string>();
   const countUp = (map: Map<string, number>, ids: string[]) =>
     ids.forEach((id) => map.set(id, (map.get(id) ?? 0) + 1));
   for (const change of days.values()) {
@@ -200,40 +250,47 @@ async function serviceChanges(
       ids.forEach((id) => real.add(id));
     }
   }
-  const out = new Map<string, ServiceChange>();
-  for (const id of [...new Set([...real, ...formatting])].sort(
-    collator.compare
-  )) {
-    // A renamed service's lost rows still name its old id.
-    if (!defined(id)) {
-      continue;
-    }
-    out.set(id, {
-      kind: !reference.services.has(id)
-        ? 'added'
-        : !live.services.has(id)
-          ? 'removed'
-          : 'changed',
-      formatting: !real.has(id),
-      renamedFrom: renamed.get(id),
-      runs: gained.get(id) ?? 0,
-      stopped: lost.get(id) ?? 0,
-      hasRemovedPage: calendar?.get(id)?.kind === 'removed',
-    });
-  }
-  return out;
+  return new Map(
+    [...new Set([...own.keys(), ...real])].sort(collator.compare).map((id) => [
+      id,
+      {
+        kind: diffKind(live, reference, id),
+        formatting: !real.has(id) && own.get(id)!.formatting,
+        renamedFrom: own.get(id)?.renamedFrom,
+        runs: gained.get(id) ?? 0,
+        stopped: lost.get(id) ?? 0,
+        hasRemovedPage: calendar?.get(id)?.kind === 'removed',
+      },
+    ])
+  );
+}
+
+/** The live calendar and, in diff mode, the reference's. */
+function loadCalendars(
+  feed: EditorFeed
+): Promise<[ServiceCalendar, ServiceCalendar | null]> {
+  return Promise.all([
+    feed.serviceCalendar(),
+    pageDiffOn() && feed.referenceOpen
+      ? guardDiffRead(feed.serviceCalendar('reference'))
+      : null,
+  ]);
+}
+
+/** When each service runs and, in diff mode, which of them differ. */
+export async function loadServices(feed: EditorFeed): Promise<Services> {
+  const [calendar, reference] = await loadCalendars(feed);
+  return {
+    calendar,
+    diffs: reference ? await serviceDiffs(calendar, reference) : new Map(),
+  };
 }
 
 /** Read the feed and, in diff mode, the reference. */
 export async function loadCalendarModel(
   feed: EditorFeed
 ): Promise<CalendarModel> {
-  const [live, reference] = await Promise.all([
-    feed.serviceCalendar(),
-    pageDiffOn() && feed.referenceOpen
-      ? guardDiffRead(feed.serviceCalendar('reference'))
-      : null,
-  ]);
+  const [live, reference] = await loadCalendars(feed);
   const types = typesOf(live);
   const days = reference ? dayChanges(live, reference) : null;
   const { colors, shared } = typeColors(types.types);

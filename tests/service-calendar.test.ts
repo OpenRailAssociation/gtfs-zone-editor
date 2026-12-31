@@ -62,6 +62,15 @@ describe('readServiceCalendar', () => {
     expect(builder.skipped).toBe(3);
   });
 
+  it('keeps the first exception of a date', () => {
+    const builder = new ServiceDatesBuilder();
+    builder.addException('S', '20260103', '1');
+    builder.addException('S', '20260103', '2');
+    expect(serviceDays(builder.services.get('S')!)).toEqual([
+      dayOf('20260103'),
+    ]);
+  });
+
   it('stops at 2199 for an end date that means none', () => {
     const builder = new ServiceDatesBuilder();
     builder.addCalendar('S', '20260101', '99991231', ['1']);

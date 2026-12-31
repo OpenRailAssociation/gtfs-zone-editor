@@ -5,7 +5,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { generateCompositeKeyFromRecord } from '../src/utils/gtfs-primary-keys';
+import {
+  calendarDateKeyService,
+  generateCompositeKeyFromRecord,
+} from '../src/utils/gtfs-primary-keys';
 
 describe('generateCompositeKeyFromRecord', () => {
   it('keys a natural-key table by its id', () => {
@@ -58,5 +61,12 @@ describe('generateCompositeKeyFromRecord', () => {
     expect(() => generateCompositeKeyFromRecord('nope', {})).toThrow(
       'Unknown GTFS table'
     );
+  });
+});
+
+describe('calendarDateKeyService', () => {
+  it('reads the service of a calendar_dates key', () => {
+    expect(calendarDateKeyService('A:B:20260101#2')).toBe('A:B');
+    expect(calendarDateKeyService('BARE')).toBe('BARE');
   });
 });

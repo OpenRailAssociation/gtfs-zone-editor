@@ -69,9 +69,6 @@ export const diff: Translation<typeof en> = {
   'diff.serviceDates.runs_other': '{count} jours désormais actifs',
   'diff.serviceDates.stopped_one': "{count} jour n'est plus actif",
   'diff.serviceDates.stopped_other': '{count} jours ne sont plus actifs',
-  'diff.serviceDates.runsOn': 'Désormais actif, pas dans la référence : {date}',
-  'diff.serviceDates.stoppedOn':
-    'Actif dans la référence, plus maintenant : {date}',
   'diff.fieldChanged': 'Modifié par rapport à la référence',
   'diff.fieldFormatting':
     'Mise en forme seulement : la valeur se lit de la même façon',

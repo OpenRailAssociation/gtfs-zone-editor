@@ -11,6 +11,7 @@ import { runsOn, type EpochDay } from 'gtfs-zone-web-common/gtfs/service-rule';
 import { t, tHtml } from '../i18n/messages';
 import { listWords, NAME_CLASS, ownDaysWords } from '../utils/calendar-words';
 import { diffDot } from '../utils/diff-field';
+import type { ServiceCalendar } from '../utils/service-calendar';
 import { servicesOnDay } from '../utils/service-day-types';
 import { pageStateHref } from './page-state-manager';
 import {
@@ -33,10 +34,14 @@ export function liveServices({ live }: CalendarModel): string[] {
   return [...new Set([...live.services.keys(), ...live.trips.keys()])];
 }
 
+/** The side a service is on, live when on both. */
+function calendarOf(model: CalendarModel, id: string): ServiceCalendar {
+  return isLive(model, id) ? model.live : model.diff!.reference;
+}
+
 /** Trips of a service, a removed one's from the reference. */
 function tripCount(model: CalendarModel, id: string): number {
-  const calendar = isLive(model, id) ? model.live : model.diff!.reference;
-  return calendar.trips.get(id) ?? 0;
+  return calendarOf(model, id).trips.get(id) ?? 0;
 }
 
 /** Most trips first, then by id. */
@@ -98,8 +103,7 @@ export function listedServices(
 }
 
 /** The days a service runs, or why it never does. HTML. */
-function daysHtml(model: CalendarModel, id: string): string {
-  const calendar = isLive(model, id) ? model.live : model.diff!.reference;
+export function serviceDaysHtml(calendar: ServiceCalendar, id: string): string {
   const type = ownTypeOf(calendar, id);
   return type
     ? escapeHtml(ownDaysWords(type))
@@ -177,7 +181,7 @@ export function renderServiceRow(
     <tr data-service-row="${escapeHtml(id)}">
       <td>
         <div class="flex items-center gap-1 font-mono text-sm wrap-anywhere">${name}${dot}</div>
-        ${line(`<span class="${NAME_CLASS}${old}">${daysHtml(model, id)}</span>`, 'opacity-70')}
+        ${line(`<span class="${NAME_CLASS}${old}">${serviceDaysHtml(calendarOf(model, id), id)}</span>`, 'opacity-70')}
         ${line(escapeHtml(routesText(model, id)), 'opacity-70')}
         ${trips === 0 ? line(escapeHtml(t('cal.noTrips')), 'opacity-70') : ''}
         ${line(escapeHtml(onDayText), 'font-medium')}

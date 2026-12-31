@@ -1,11 +1,10 @@
 /**
  * Timetable Browser Modal
  *
- * Every timetable of the feed at a glance, in the services timeline of the
- * route, stop and home pages: one table whose rows are grouped under their
- * route, and under its agency when the feed has several. All of them share the
- * week axis, so services can be compared across routes. A page of routes is
- * appended as it scrolls, and one search filters routes and agencies.
+ * Every timetable of the feed, as the service rows of the route and stop
+ * pages, grouped under their route, and under its agency when the feed has
+ * several. A page of routes is appended as it scrolls, and one search filters
+ * routes and agencies.
  *
  * A row opens that timetable. The timetable is a different modal type, so the
  * router closes this one when the page state switches to it.
@@ -21,22 +20,9 @@ import {
 import { objectIcon } from 'gtfs-zone-web-common/marks/svg';
 import type { EditorFeed } from '../feed/editor-feed';
 import type { ScheduleController } from './schedule-controller';
-import {
-  navigateToRoute,
-  navigateToService,
-  openTimetable,
-} from './navigation-actions';
-import {
-  attachServiceTimelineListeners,
-  filterServiceDataMap,
-  loadServiceData,
-  renderServiceTimelineFrame,
-  renderServiceTimelineRows,
-  sortServiceEntries,
-  timelineColumns,
-  timelineFrame,
-  timelineSpan,
-} from './service-timeline';
+import { navigateToRoute } from './navigation-actions';
+import { loadServices } from './service-calendar-model';
+import { SERVICE_ROW_CLICK, serviceRows } from './service-rows';
 import { diffEntries } from './page-diff';
 import { diffDot } from '../utils/diff-field';
 import { getAgencyDisplay } from '../utils/entity-display';
@@ -45,7 +31,7 @@ import { sortRoutes } from '../utils/route-order';
 import { t } from '../i18n/messages';
 import { CONFIG } from '../config';
 import { renderModalLoading } from '../utils/modal-loading';
-import { EDGE_TO_EDGE_MODAL_BOX } from '../utils/modal-box';
+import { READING_MODAL_BOX } from '../utils/modal-box';
 
 export interface TimetableBrowserDeps {
   feed: EditorFeed;
@@ -148,32 +134,17 @@ export function browserItems(
   });
 }
 
-/** A row over the whole timeline whose content stays put as weeks scroll. */
-function renderSpanningRow(
-  content: string,
-  columns: number,
-  attrs: string
-): string {
-  return `<tr ${attrs}><td colspan="${columns}" class="p-0">
-    <div class="sticky left-0 w-fit max-w-[calc(98vw-4rem)] px-2 flex items-center gap-2">${content}</div>
-  </td></tr>`;
-}
-
-function renderAgencyRow(agency: Row | null, columns: number): string {
+function renderAgencyHeading(agency: Row | null): string {
   const { primary, secondary } = agency
     ? getAgencyDisplay(agency)
     : { primary: t('tt.noAgency'), secondary: undefined };
   const id = secondary
     ? `<span class="truncate text-xs font-normal opacity-60">${escapeHtml(secondary)}</span>`
     : '';
-  return renderSpanningRow(
-    `<h4 class="flex min-w-0 items-center gap-2 pt-6 pb-1 text-base font-semibold">${objectIcon('agency')}<span class="truncate">${escapeHtml(primary)}</span>${id}</h4>`,
-    columns,
-    'data-browser-agency'
-  );
+  return `<h4 class="flex min-w-0 items-center gap-2 px-3 pt-6 pb-1 text-base font-semibold">${objectIcon('agency')}<span class="truncate">${escapeHtml(primary)}</span>${id}</h4>`;
 }
 
-/** Load the counts and the services, and draw the timeline into `root`. */
+/** Load the counts and the services, and draw the list into `root`. */
 async function fillBrowser(
   root: HTMLElement,
   feed: EditorFeed,
@@ -188,7 +159,7 @@ async function fillBrowser(
   }
   const [counts, services, routeDiff] = await Promise.all([
     feed.countBy2('trips', 'route_id', 'service_id'),
-    loadServiceData(feed),
+    loadServices(feed),
     diffEntries('routes'),
   ]);
   if (!root.isConnected) {
@@ -206,18 +177,6 @@ async function fillBrowser(
   const items = browserItems(agencies, routes, (route_id) =>
     [...(perRoute.get(route_id)?.values() ?? [])].reduce((a, n) => a + n, 0)
   );
-  const run = filterServiceDataMap(
-    services,
-    [...perRoute.values()].flatMap((perService) => [...perService.keys()])
-  );
-  // A feed whose services never run still lists them, around today.
-  const now = Date.now();
-  const frame = timelineFrame(
-    timelineSpan(run) ?? { minTs: now, maxTs: now },
-    run.keys()
-  );
-  const columns = timelineColumns(frame, { tripCounts: new Map() });
-
   const renderRoute = (route: Row): string => {
     const route_id = route.route_id ?? '';
     const entry = routeDiff?.get(route_id);
@@ -230,43 +189,25 @@ async function fillBrowser(
     const create = tripCounts
       ? ''
       : `<button type="button" class="btn btn-xs btn-ghost" data-new-timetable data-route-id="${escapeHtml(route_id)}">${t('tt.newTimetable')}</button>`;
-    return (
-      renderSpanningRow(
-        `<div class="flex min-w-0 items-center gap-2 pt-4 pb-1 text-sm">${heading}${create}</div>`,
-        columns,
-        `data-browser-route="${escapeHtml(route_id)}"${route_id === currentRouteId ? ` class="${SELECTED_ROW_CLASS}"` : ''}`
-      ) +
-      (tripCounts
-        ? renderServiceTimelineRows(
-            frame,
-            sortServiceEntries(
-              filterServiceDataMap(run, tripCounts.keys()),
-              tripCounts
-            ),
-            { route_id, tripCounts }
-          )
-        : '')
-    );
+    const rows = tripCounts
+      ? `<ul class="text-sm">${serviceRows(services, route_id, tripCounts).join('')}</ul>`
+      : '';
+    return `<div class="flex min-w-0 items-center gap-2 mt-4 px-3 py-1 rounded-lg text-sm${route_id === currentRouteId ? ` ${SELECTED_ROW_CLASS}` : ''}" data-browser-route="${escapeHtml(route_id)}">${heading}${create}</div>${rows}`;
   };
 
   root.innerHTML = `
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2 pb-3">
       <input type="search" class="input input-sm w-64" data-browser-search
         placeholder="${escapeHtml(t('tt.searchRoutes'))}" />
-      <span class="text-xs opacity-70">${t('timeline.hint')}</span>
     </div>
-    ${renderServiceTimelineFrame(frame, {
-      tripCounts: new Map(),
-      scrollRows: true,
-      fillWidth: true,
-    })}`;
+    <div class="scroll-rows"><div data-browser-rows></div></div>`;
 
   const currentIndex = items.findIndex(
     (item) => item.kind === 'route' && item.route.route_id === currentRouteId
   );
   let scrolled = currentIndex <= 0;
   const list = mountLazyList<BrowserItem>(
-    root.querySelector<HTMLElement>('[data-timeline-rows]')!,
+    root.querySelector<HTMLElement>('[data-browser-rows]')!,
     {
       name: 'timetables',
       items,
@@ -276,23 +217,11 @@ async function fillBrowser(
         slice
           .map((item) =>
             item.kind === 'agency'
-              ? renderAgencyRow(item.agency, columns)
+              ? renderAgencyHeading(item.agency)
               : renderRoute(item.route)
           )
           .join(''),
       afterAppend: (nodes) => {
-        for (const node of nodes) {
-          attachServiceTimelineListeners(node, (service_id, route_id) => {
-            if (route_id === undefined) {
-              void navigateToService(service_id);
-              return;
-            }
-            console.log(
-              `[TimetableBrowser] opening timetable ${route_id} / ${service_id}`
-            );
-            void openTimetable(route_id, service_id);
-          });
-        }
         if (!scrolled) {
           scrolled = true;
           nodes
@@ -313,8 +242,7 @@ async function fillBrowser(
   );
 
   console.log(
-    `[TimetableBrowser] ${routes.length} routes, ${run.size} services ` +
-      `in ${Math.round(performance.now() - t0)}ms`
+    `[TimetableBrowser] ${routes.length} routes in ${Math.round(performance.now() - t0)}ms`
   );
 }
 
@@ -331,7 +259,7 @@ export async function showTimetableBrowserModal(
     body: `<div id="timetable-browser">${renderModalLoading()}</div>`,
     actions: [],
     escapeAction: 0,
-    boxClassName: EDGE_TO_EDGE_MODAL_BOX,
+    boxClassName: `${READING_MODAL_BOX} pb-0`,
     onMount: () => {
       const root = document.getElementById('timetable-browser');
       if (!root) {
@@ -349,6 +277,11 @@ export async function showTimetableBrowserModal(
         const heading = target.closest<HTMLElement>(`.${ROUTE_HEADING}`);
         if (heading) {
           void navigateToRoute(heading.dataset.routeId ?? '');
+          return;
+        }
+        const service = target.closest<HTMLElement>(SERVICE_ROW_CLICK.selector);
+        if (service) {
+          SERVICE_ROW_CLICK.onClick(service);
         }
       });
       fillBrowser(root, deps.feed, currentRouteId).catch((error: unknown) => {

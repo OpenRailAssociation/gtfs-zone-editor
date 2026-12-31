@@ -85,7 +85,7 @@ export class ServiceDatesBuilder {
     service.weekdays = days.map((value) => Number(value) === 1);
   }
 
-  /** The first row of a date wins, as in `serviceRunDays`. */
+  /** The first row of a date wins. */
   addException(id: string, date: string, type: string): void {
     const service = this.service(id);
     const day = realDay(date);

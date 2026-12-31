@@ -210,6 +210,26 @@ describe('loadCalendarModel', () => {
   });
 });
 
+describe('loadServices', () => {
+  it('has the services whose own rows differ, a renamed one by its live id', async () => {
+    const { calendar, diffs } = await model.loadServices(feed);
+    expect(calendar).toBe(LIVE);
+    const changed = { kind: 'changed', formatting: false };
+    expect(Object.fromEntries(diffs)).toEqual({
+      GONE: { kind: 'removed', formatting: false },
+      DATES: { kind: 'removed', formatting: false },
+      LIVE: changed,
+      NEW: { ...changed, renamedFrom: 'OLD' },
+      PADDED: { ...changed, formatting: true },
+    });
+  });
+
+  it('compares nothing while diff mode is off', async () => {
+    view.status = 'off';
+    expect((await model.loadServices(feed)).diffs.size).toBe(0);
+  });
+});
+
 describe('services and days that differ, drawn', () => {
   it('strikes a removed service, linked only when it has a page', async () => {
     const { listedServices, renderServiceRow } =

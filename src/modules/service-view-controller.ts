@@ -19,11 +19,10 @@ import {
 import { t } from '../i18n/messages';
 import { diffBadge, diffHeaderActions } from '../utils/diff-field';
 import { deleteButton, entityHeader } from '../utils/entity-header';
-import { pageDiffOn } from './page-diff';
 import { fieldIssueMarker, rowIssuesSlotAttrs } from './feed-issues';
 import type { ListBoxSlots } from './list-box-slots';
 import { ServiceDaysView } from './service-days-view';
-import { loadServiceData, type ServiceDiff } from './service-timeline';
+import { loadServices, type ServiceDiff } from './service-calendar-model';
 import { GTFSSchemas, GTFS_TABLES } from '../types/gtfs';
 import {
   generateFieldConfigsFromSchema,
@@ -72,12 +71,12 @@ export class ServiceViewController {
       const { feed } = this.dependencies;
       // Asked for together: the worker answers in order and may be validating,
       // so every read that waits for the one before waits for that again.
-      const [trips, diffs] = await Promise.all([
+      const [trips, { diffs }] = await Promise.all([
         feed.find('trips', 'service_id', service_id),
-        pageDiffOn() ? loadServiceData(feed, [service_id]) : null,
+        loadServices(feed),
         this.days.load(service_id),
       ]);
-      const diff = diffs?.get(service_id)?.diff;
+      const diff = diffs.get(service_id);
       const routes = this.routesOfTrips(trips);
       const agencies = this.getAgenciesForRoutes(routes);
 
