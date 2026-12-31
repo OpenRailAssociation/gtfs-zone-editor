@@ -8,7 +8,10 @@
  */
 
 import type { PageState } from '../types/page-state';
-import type { BreadcrumbItem } from 'gtfs-zone-web-common/ui/breadcrumb-trail';
+import {
+  pageTitle,
+  type BreadcrumbItem,
+} from 'gtfs-zone-web-common/ui/breadcrumb-trail';
 import {
   treeCrumbs,
   truncateCrumb,
@@ -22,7 +25,7 @@ import { getZoneFeature, zoneName } from './zone-store';
 import { t } from '../i18n/messages';
 
 /** Name used as the tail of every page title. */
-export const APP_NAME = 'edit.gtfs.zone';
+const APP_NAME = 'edit.gtfs.zone';
 
 /** A stops row carries location_type as a string; blank means a plain stop. */
 function parseLocationType(value: string | undefined): number | undefined {
@@ -176,4 +179,17 @@ export function buildBreadcrumbs(
     return [home(feed)];
   }
   return [home(feed), ...pageCrumbs(feed, state)];
+}
+
+/**
+ * The tab title for a page's crumb trail. Search engines index the page as
+ * rendered at boot, so home with no feed open keeps the descriptive title.
+ */
+export function documentTitle(
+  feed: EditorFeed,
+  breadcrumbs: BreadcrumbItem<PageState>[]
+): string {
+  return breadcrumbs.length === 0 && !feed.isOpen
+    ? t('app.title')
+    : pageTitle(breadcrumbs, APP_NAME);
 }

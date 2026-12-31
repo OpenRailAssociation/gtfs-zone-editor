@@ -4,17 +4,18 @@ import type { help as en } from '../en/help';
 /** Guide pages, in German. */
 export const help: Translation<typeof en> = {
   'help.welcome.label': 'Willkommen',
-  'help.welcome.title': 'GTFS-Feed laden, bearbeiten und exportieren',
+  'help.welcome.title':
+    'GTFS-Haltestellen, Fahrpläne, Tarife und Wege in Stationen bearbeiten',
   'help.intro':
     'edit.gtfs.zone ist ein browserbasierter Editor für GTFS-Fahrplandaten. Ihr Feed bleibt in Ihrem Browser, kein Konto nötig. Die Karte und was um den Feed herum gezeigt wird, kommen von Servern, die das betrachtete Gebiet sehen.',
   'help.welcome.load': 'Feed laden',
   'help.welcome.loadText': 'Von einer URL oder aus einer lokalen Datei.',
   'help.welcome.edit': 'Jede Tabelle bearbeiten',
   'help.welcome.editText':
-    'Verkehrsunternehmen, Linien, Haltestellen, Fahrten und jede andere Datei.',
-  'help.welcome.place': 'Haltestellen auf der Karte setzen',
+    'Fahrpläne, Linienverläufe, Tarife und jede andere Datei.',
+  'help.welcome.place': 'Haltestellen und Stationen auf der Karte',
   'help.welcome.placeText':
-    'Haltestellen direkt auf der Karte hinzufügen und platzieren.',
+    'Haltestellen setzen und Bahnsteige mit Wegen verbinden.',
   'help.welcome.check': 'Feed prüfen',
   'help.welcome.checkText':
     'Laufende Validierung gegen die GTFS-Spezifikation.',

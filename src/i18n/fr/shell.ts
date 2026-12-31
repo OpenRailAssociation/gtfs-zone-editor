@@ -3,7 +3,8 @@ import type { shell as en } from '../en/shell';
 
 /** App shell, navbar and keyboard shortcuts, in French. */
 export const shell: Translation<typeof en> = {
-  'app.title': 'edit.gtfs.zone - Éditeur GTFS rapide, gratuit et open source',
+  'app.title':
+    'Éditeur GTFS gratuit : arrêts, horaires, cheminements | gtfs.zone',
   'app.initFailed':
     "Échec de l'initialisation de l'application. Actualisez la page et réessayez.",
   'shell.pointer': 'Pointeur',
