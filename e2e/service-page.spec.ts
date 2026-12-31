@@ -114,9 +114,6 @@ test.describe('service page', () => {
     await expect(cell(page, '2026-12-11')).toContainText('End Date');
     await cell(page, '2026-12-20').click();
     await expect(cell(page, '2026-12-20')).toContainText('Service added');
-    await expect(days(page).locator('[data-service-runs]')).toContainText(
-      'before the start date or after the end date'
-    );
     for (let i = 0; i < 12; i++) {
       await next.click();
     }

@@ -14,10 +14,6 @@ export const calendar: Translation<typeof en> = {
   'svc.neverRuns': 'Aucun jour actif pour le moment.',
   'svc.notDefined':
     'Aucun jour actif : ni `calendar.txt` ni `calendar_dates.txt` ne définit {id}.',
-  'svc.addedOutside_one':
-    '{count} date ajoutée est avant la date de début ou après la date de fin.',
-  'svc.addedOutside_other':
-    '{count} dates ajoutées sont avant la date de début ou après la date de fin.',
   'svc.selectDay':
     'Sélectionnez un jour pour ajouter ou retirer le service, ou un jour de la semaine au-dessus des dates pour modifier le rythme hebdomadaire.',
   'svc.sameAsReference': 'Les mêmes jours que dans la référence.',

@@ -101,7 +101,7 @@ describe('the days of a service', () => {
     ['weekdays', WEEKDAYS],
     ['no weekdays', NO_DAYS],
   ])('marks start, end, beyond and added with %s', async (_, weekdays) => {
-    const { html, cell } = await draw(weekdays, ['20260314', '20260329']);
+    const { cell } = await draw(weekdays, ['20260314', '20260329']);
     expect(cell('20260309')).toContain('data-bound="start_date"');
     expect(cell('20260327')).toContain('data-bound="end_date"');
     expect(cell('20260308')).toContain('Before the start date');
@@ -111,7 +111,6 @@ describe('the days of a service', () => {
       expect(cell(date)).toContain('Active, service added');
       expect(cell(date)).toContain('Click to remove service');
     }
-    expect(html).toContain('1 added date is before the start date or after');
   });
 
   it('adds the days of a service only in calendar_dates.txt', async () => {

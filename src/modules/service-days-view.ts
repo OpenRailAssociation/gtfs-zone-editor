@@ -277,29 +277,17 @@ export class ServiceDaysView {
   }
 
   private daysHtml(): string {
-    const { service, changes } = this.need();
-    const type = ownTypeOf(this.need().live, this.id);
-    const outside = hasRange(service)
-      ? [...service.added].filter(
-          (day) => day < service.first || day > service.last
-        ).length
-      : 0;
-    const say = (html: string, mark: string, classes = 'text-sm') =>
-      `<p class="${classes}" ${mark}>${html}</p>`;
+    const { live, changes } = this.need();
+    const type = ownTypeOf(live, this.id);
+    const say = (html: string, classes: string) =>
+      `<p class="${classes}">${html}</p>`;
     return `
       <h2 class="text-lg font-semibold">${escapeHtml(t(changes ? 'diff.serviceDates.title' : 'svc.days'))}</h2>
       ${changes ? this.renderChanges(changes) : ''}
       ${this.renderOldPattern()}
       ${this.renderChangedDates()}
-      ${say(
-        `${this.runsSentence(type)}${
-          outside > 0
-            ? ` <strong class="font-semibold">${escapeHtml(t('svc.addedOutside', { count: outside }))}</strong>`
-            : ''
-        }`,
-        'data-service-runs'
-      )}
-      ${say(escapeHtml(t('svc.selectDay')), '', 'text-xs opacity-70')}
+      ${say(this.runsSentence(type), 'text-sm')}
+      ${say(escapeHtml(t('svc.selectDay')), 'text-xs opacity-70')}
       <div class="@container/card card bg-base-100 shadow-lg"><div class="card-body block space-y-4 p-4 max-sm:px-1 max-sm:py-2 @max-[20rem]/card:px-1">
         ${renderMonthNav(this.month, this.bounds(), 'centered')}
         ${this.renderBounds()}

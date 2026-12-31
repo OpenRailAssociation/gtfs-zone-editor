@@ -11,10 +11,6 @@ export const calendar = {
   'svc.neverRuns': 'No active days yet.',
   'svc.notDefined':
     'No active days: neither `calendar.txt` nor `calendar_dates.txt` defines {id}.',
-  'svc.addedOutside_one':
-    '{count} added date is before the start date or after the end date.',
-  'svc.addedOutside_other':
-    '{count} added dates are before the start date or after the end date.',
   'svc.selectDay':
     'Select a day to add or remove service, or a weekday above the days to change the weekly pattern.',
   'svc.sameAsReference': 'The same days as in the reference.',
