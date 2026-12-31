@@ -8,10 +8,9 @@ import { PageState } from '../types/page-state';
 import { getPageStateManager } from './page-state-manager';
 import {
   BreadcrumbItem,
-  pageTitle,
   renderBreadcrumbTrail,
 } from 'gtfs-zone-web-common/ui/breadcrumb-trail';
-import { APP_NAME } from './breadcrumbs';
+import { documentTitle } from './breadcrumbs';
 import {
   navigateToAgency,
   navigateToRoute,
@@ -61,6 +60,7 @@ export class BrowseNavigation {
   };
   public uiController: {
     showFileInEditor: (filename: string, rowId?: string) => void;
+    openLoadModal: () => Promise<void>;
   } | null = null; // Will be set after initialization
   public serviceDaysController: {
     renderServiceEditor: (service_id: string) => Promise<string>;
@@ -194,6 +194,7 @@ export class BrowseNavigation {
         direction_id?: string
       ) => openTimetable(route_id, service_id, direction_id),
       onEntityCreated: () => this.render(),
+      onLoadClick: () => void this.uiController?.openLoadModal(),
     };
 
     this.contentRenderer = new PageContentRenderer(dependencies);
@@ -242,7 +243,7 @@ export class BrowseNavigation {
 
       // Get breadcrumbs from PageStateManager
       const breadcrumbs = getPageStateManager().getBreadcrumbs();
-      document.title = pageTitle(breadcrumbs, APP_NAME);
+      document.title = documentTitle(this.feed, breadcrumbs);
 
       // Render page content
       const pageContent = await this.contentRenderer.renderPage(pageState);

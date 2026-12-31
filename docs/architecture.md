@@ -30,6 +30,10 @@ There is no centralized state management (no Redux/Zustand). State is distribute
 - **Module-level state**: each controller owns its own state
 - **DOM state**: tab selection, active view
 
+The tab title follows the page's crumb trail (`documentTitle`). Home with no
+feed open keeps the static page's title and intro, because search engines index
+the page as rendered at boot.
+
 ## Patch system
 
 Every user edit is a patch: build ops with `insertOp` / `updateOp` /

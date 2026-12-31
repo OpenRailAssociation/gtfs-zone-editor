@@ -4,17 +4,18 @@ import type { help as en } from '../en/help';
 /** Guide pages, in French. */
 export const help: Translation<typeof en> = {
   'help.welcome.label': 'Bienvenue',
-  'help.welcome.title': 'Charger, modifier et exporter un flux GTFS',
+  'help.welcome.title':
+    'Modifiez les arrêts, horaires, tarifs et cheminements de station GTFS',
   'help.intro':
     'edit.gtfs.zone est un éditeur de données de transport GTFS dans le navigateur. Toutes les données restent dans votre navigateur : aucun serveur, aucun compte.',
   'help.welcome.load': 'Charger un flux',
   'help.welcome.loadText': 'Depuis une URL ou un fichier local.',
   'help.welcome.edit': "Modifier n'importe quelle table",
   'help.welcome.editText':
-    'Agences, lignes, arrêts, voyages et tous les autres fichiers.',
-  'help.welcome.place': 'Placer les arrêts sur la carte',
+    'Horaires, tracés, tarifs et tous les autres fichiers.',
+  'help.welcome.place': 'Placer arrêts et stations sur la carte',
   'help.welcome.placeText':
-    'Ajoutez et positionnez les arrêts directement sur la carte.',
+    'Placez les arrêts et reliez les quais par des cheminements.',
   'help.welcome.check': 'Vérifier le flux',
   'help.welcome.checkText':
     "Validation au fil de l'eau par rapport à la spécification GTFS.",

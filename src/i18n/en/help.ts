@@ -1,16 +1,16 @@
 /** Guide pages, in English. */
 export const help = {
   'help.welcome.label': 'Welcome',
-  'help.welcome.title': 'Load, edit, and export a GTFS feed',
+  'help.welcome.title':
+    'Edit GTFS stops, timetables, fares and station pathways',
   'help.intro':
     'edit.gtfs.zone is a browser-based GTFS transit data editor. All data stays in your browser. No server, no account required.',
   'help.welcome.load': 'Load a feed',
   'help.welcome.loadText': 'From a URL or a local file.',
   'help.welcome.edit': 'Edit any table',
-  'help.welcome.editText':
-    'Agencies, routes, stops, trips, and every other file.',
-  'help.welcome.place': 'Place stops on the map',
-  'help.welcome.placeText': 'Add and position stops directly on the map.',
+  'help.welcome.editText': 'Timetables, shapes, fares, and every other file.',
+  'help.welcome.place': 'Map stops and stations',
+  'help.welcome.placeText': 'Place stops, and connect platforms with pathways.',
   'help.welcome.check': 'Check the feed',
   'help.welcome.checkText': 'Validate against the GTFS spec as you go.',
   'help.welcome.export': 'Export a zip',
