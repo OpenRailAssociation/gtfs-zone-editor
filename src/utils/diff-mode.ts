@@ -6,7 +6,11 @@
  */
 
 import type { DiffCounts } from '../feed/feed-diff';
-import { MEMORY_MESSAGE, QUOTA_MESSAGE } from '../feed/quota';
+import {
+  MEMORY_MESSAGE,
+  NO_IMPORT_MESSAGE,
+  QUOTA_MESSAGE,
+} from '../feed/quota';
 import { t } from '../i18n/messages';
 import { CHANGED_ROWS_PARAM } from './page-state-codec';
 
@@ -83,7 +87,7 @@ export function diffTotals(summary: Record<string, DiffCounts>): DiffTotals {
   return totals;
 }
 
-export type DiffLoadReason = 'quota' | 'memory' | 'other';
+export type DiffLoadReason = 'quota' | 'memory' | 'noImport' | 'other';
 
 /** Why the reference did not load, and what to tell the user. */
 export function diffLoadError(err: unknown): {
@@ -99,6 +103,9 @@ export function diffLoadError(err: unknown): {
   }
   if (text.includes(MEMORY_MESSAGE)) {
     return { reason: 'memory', message: t('diff.outOfMemory') };
+  }
+  if (text.includes(NO_IMPORT_MESSAGE)) {
+    return { reason: 'noImport', message: t('diff.importNotKept') };
   }
   return { reason: 'other', message: t('diff.loadFailed', { message: text }) };
 }
@@ -117,16 +124,17 @@ export interface ReferenceChoice {
 /**
  * The banner's reference buttons: "Compare with..." always, disabled in
  * session mode or while loading; "Back to the import" only while another
- * reference is chosen.
+ * reference is chosen and the import was kept.
  */
 export function referenceActions(
   status: 'loading' | 'on',
   referenceLabel: string | null,
-  session: boolean
+  session: boolean,
+  hasImport: boolean
 ): { compareEnabled: boolean; backToImport: boolean } {
   return {
     compareEnabled: !session && status === 'on',
-    backToImport: referenceLabel !== null,
+    backToImport: referenceLabel !== null && hasImport,
   };
 }
 

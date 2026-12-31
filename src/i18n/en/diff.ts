@@ -28,6 +28,8 @@ export const diff = {
   'diff.exit': 'Exit',
   'diff.outOfMemory':
     'The reference feed does not fit in the browser memory. Close other tabs and try again.',
+  'diff.importNotKept':
+    'This feed was saved by an earlier version, which did not keep it as it was imported. Choose a feed to compare with, for example the original file.',
   'diff.loadFailed': 'Could not load the reference feed: {message}',
   'diff.mapRemoved.stops':
     'Stop {id} was removed. It is only in the reference feed.',

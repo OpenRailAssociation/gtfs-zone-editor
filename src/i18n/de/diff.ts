@@ -32,6 +32,8 @@ export const diff: Translation<typeof en> = {
   'diff.exit': 'Beenden',
   'diff.outOfMemory':
     'Der Referenz-Feed passt nicht in den Speicher des Browsers. Schließen Sie andere Tabs und versuchen Sie es erneut.',
+  'diff.importNotKept':
+    'Dieser Feed wurde von einer früheren Version gespeichert, die ihn nicht so aufbewahrt hat, wie er importiert wurde. Wählen Sie einen Feed zum Vergleichen, zum Beispiel die Originaldatei.',
   'diff.loadFailed': 'Der Referenz-Feed konnte nicht geladen werden: {message}',
   'diff.mapRemoved.stops':
     'Haltestelle {id} wurde entfernt. Sie ist nur im Referenz-Feed vorhanden.',

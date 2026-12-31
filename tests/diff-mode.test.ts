@@ -11,7 +11,11 @@
 import { describe, expect, it } from 'vitest';
 import { PageStateManager } from 'gtfs-zone-web-common/ui/page-state-manager';
 import type { DiffCounts } from '../src/feed/feed-diff';
-import { MEMORY_MESSAGE, QUOTA_MESSAGE } from '../src/feed/quota';
+import {
+  MEMORY_MESSAGE,
+  NO_IMPORT_MESSAGE,
+  QUOTA_MESSAGE,
+} from '../src/feed/quota';
 import { t } from '../src/i18n/messages';
 import type { PageState } from '../src/types/page-state';
 import { pageStateCodec } from '../src/utils/page-state-codec';
@@ -150,6 +154,13 @@ describe('diffLoadError', () => {
     );
   });
 
+  it('says what to do when the import was not kept', () => {
+    expect(diffLoadError(new Error(NO_IMPORT_MESSAGE))).toEqual({
+      reason: 'noImport',
+      message: t('diff.importNotKept'),
+    });
+  });
+
   it('passes anything else through', () => {
     expect(diffLoadError(new Error('boom'))).toEqual({
       reason: 'other',
@@ -165,16 +176,23 @@ describe('the reference in the banner', () => {
   });
 
   it('offers Back to the import only while a reference is chosen', () => {
-    expect(referenceActions('on', null, false)).toEqual({
+    expect(referenceActions('on', null, false, true)).toEqual({
       compareEnabled: true,
       backToImport: false,
     });
-    expect(referenceActions('on', 'Metro 2026', false).backToImport).toBe(true);
+    expect(referenceActions('on', 'Metro 2026', false, true).backToImport).toBe(
+      true
+    );
+    expect(
+      referenceActions('on', 'Metro 2026', false, false).backToImport
+    ).toBe(false);
   });
 
   it('disables Compare with in session mode and while loading', () => {
-    expect(referenceActions('on', null, true).compareEnabled).toBe(false);
-    expect(referenceActions('loading', null, false).compareEnabled).toBe(false);
+    expect(referenceActions('on', null, true, true).compareEnabled).toBe(false);
+    expect(referenceActions('loading', null, false, true).compareEnabled).toBe(
+      false
+    );
   });
 
   it('names a URL by its host', () => {

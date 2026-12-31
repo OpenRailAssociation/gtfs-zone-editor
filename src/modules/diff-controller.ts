@@ -250,6 +250,17 @@ export class DiffController {
     }
   }
 
+  /** Ask for a feed to compare with, then turn diff mode on against it. */
+  private async pickAndTurnOn(): Promise<void> {
+    const choice = await this.pickReference();
+    if (!choice) {
+      return;
+    }
+    this.desired = true;
+    this.writeHash();
+    await this.chooseReference(choice);
+  }
+
   /**
    * Compare with `choice` instead of the current reference. Edits, undo and
    * compaction are untouched. On a failure the reference still recorded is
@@ -372,7 +383,10 @@ export class DiffController {
       console.error('[DiffController] reference did not load', err);
       const { reason, message } = diffLoadError(err);
       // EditorFeed already shows the sticky storage-full error.
-      this.fail(reason === 'quota' ? null : message);
+      this.fail(
+        reason === 'quota' ? null : message,
+        reason === 'noImport' || reason === 'other'
+      );
       return;
     }
     if (generation !== this.feed.feedGeneration) {
@@ -400,8 +414,12 @@ export class DiffController {
     this.setStatus('off');
   }
 
-  /** Back off after a failed open, saying why unless already said. */
-  private fail(message: string | null): void {
+  /**
+   * Back off after a failed open, saying why unless already said. With
+   * `offerCompare` the notice has its own "Compare with..." button, since the
+   * banner that holds the other one goes away with diff mode.
+   */
+  private fail(message: string | null, offerCompare = false): void {
     this.desired = false;
     this.applyLabels(false);
     this.openGeneration = null;
@@ -410,7 +428,22 @@ export class DiffController {
     this.writeHash();
     this.setStatus('off');
     if (message) {
-      notify.error(message);
+      notify.error(
+        message,
+        offerCompare
+          ? {
+              duration: 20000,
+              actions: [
+                {
+                  id: 'compare',
+                  label: t('diff.compareWith'),
+                  primary: true,
+                  handler: () => void this.pickAndTurnOn(),
+                },
+              ],
+            }
+          : {}
+      );
     }
   }
 
@@ -587,7 +620,8 @@ export class DiffController {
     const actions = referenceActions(
       this.status,
       this.feed.referenceLabel,
-      this.feed.persistence === 'session'
+      this.feed.persistence === 'session',
+      this.feed.hasImportReference
     );
     const labels = document.createElement('label');
     labels.className = 'ml-auto flex cursor-pointer items-center gap-1 text-xs';

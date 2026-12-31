@@ -37,7 +37,7 @@ import {
 import { isQuotaError } from 'gtfs-zone-web-common/util/storage';
 import Papa from 'papaparse';
 import { CONFIG } from '../config';
-import { MEMORY_MESSAGE, QUOTA_MESSAGE } from './quota';
+import { MEMORY_MESSAGE, NO_IMPORT_MESSAGE, QUOTA_MESSAGE } from './quota';
 import type {
   FeedPatch,
   FeedPatchRecord,
@@ -74,6 +74,7 @@ import {
   MemoryFeedLog,
   feedFiles,
   newFeedId,
+  withImportReference,
   type FeedLog,
   type FeedState,
   type NetworksMode,
@@ -942,7 +943,7 @@ export function feedWorkerApi(
       }
       const log = await bindLog(feedId);
       const { s, replayed } = await replayLog(log, baseName);
-      state = s;
+      state = withImportReference(s);
       await activate();
       return {
         state: { ...requireState() },
@@ -1090,18 +1091,21 @@ export function feedWorkerApi(
     /**
      * Load the feed's reference file as a read-only store, for diff mode.
      * Returns its row counts per table. Throws in session mode (no reference
-     * file), on a full disk (`QUOTA_MESSAGE`) and out of memory
+     * file), when the import was not kept and no other reference is chosen
+     * (`NO_IMPORT_MESSAGE`), on a full disk (`QUOTA_MESSAGE`) and out of memory
      * (`MEMORY_MESSAGE`), with nothing loaded. Does
      * nothing when the reference is already open.
      */
     openReference: async (): Promise<Record<string, number>> => {
       const s = requireState();
-      if (!s.referenceName) {
+      const name = s.compare?.name ?? s.referenceName;
+      if (!name) {
         throw new Error(
-          '[FeedWorker] no reference file: this session saves nothing, so there is no import to compare with'
+          (await getLog()).persistent
+            ? NO_IMPORT_MESSAGE
+            : '[FeedWorker] no reference file: this session saves nothing, so there is no import to compare with'
         );
       }
-      const name = s.compare?.name ?? s.referenceName;
       try {
         const ref = await reference.open(name);
         diff ??= FeedDiff.compute(ref, ctx.store());

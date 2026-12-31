@@ -32,6 +32,8 @@ export const diff: Translation<typeof en> = {
   'diff.exit': 'Quitter',
   'diff.outOfMemory':
     "Le flux de référence ne tient pas dans la mémoire du navigateur. Fermez d'autres onglets et réessayez.",
+  'diff.importNotKept':
+    "Ce flux a été enregistré par une version antérieure, qui ne l'a pas conservé tel qu'il a été importé. Choisissez un flux auquel le comparer, par exemple le fichier d'origine.",
   'diff.loadFailed': 'Impossible de charger le flux de référence : {message}',
   'diff.mapRemoved.stops':
     "L'arrêt {id} a été supprimé. Il n'existe que dans le flux de référence.",
