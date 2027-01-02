@@ -14,6 +14,7 @@ import {
 import { searchPlaces } from 'gtfs-zone-web-common/map/place-search';
 import { GTFSValidator } from './modules/gtfs-validator';
 import {
+  clearFeedIssues,
   onFeedIssuesPublished,
   rowIssueSignature,
   scheduleFeedIssuePass,
@@ -25,7 +26,6 @@ import {
   type ShortcutCommand,
 } from 'gtfs-zone-web-common/ui/keyboard-shortcuts';
 import { ScheduleController } from './modules/schedule-controller';
-import { ServiceDaysController } from './modules/service-days-controller';
 import { ThemeController } from 'gtfs-zone-web-common/ui/theme-controller';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import {
@@ -35,6 +35,7 @@ import {
 import { PageStateManager } from './modules/page-state-manager';
 import { openModal } from './modules/navigation-actions';
 import {
+  closeTransientModals,
   createModalRouter,
   getModalRouter,
 } from 'gtfs-zone-web-common/ui/modal-router';
@@ -44,8 +45,20 @@ import { showTimetableModal } from './modules/timetable-modal';
 import { showTimetableBrowserModal } from './modules/timetable-browser-modal';
 import type { ModalState, PageState } from './types/page-state';
 import { HistoryController } from './modules/history-controller';
+import {
+  followRowHover,
+  markRows,
+} from 'gtfs-zone-web-common/gtfs/station/hover-rows';
+import { StationView } from './modules/station-view';
+import { STATION_REF_ROWS } from './utils/entity-references';
+import { DiffController } from './modules/diff-controller';
+import { DiffChangesList } from './modules/diff-changes-list';
+import { installPageDiff, onPageDiffChanged } from './modules/page-diff';
+import { installRemovedEntityView } from './modules/removed-entity-view';
+import { installDiffRevert } from './modules/diff-revert-ui';
 import { TabLockController } from './modules/tab-lock';
 import { humanLabel } from './utils/patch-label';
+import { installFileLinks } from './utils/file-link';
 import { bindExtensionColumns } from './utils/extension-fields';
 import { getShapeTolerance } from './utils/shape-tolerance';
 import { bindFeedActiveRange } from './utils/feed-active-range';
@@ -78,10 +91,11 @@ import {
   showCheckModal,
 } from './modules/check-modal';
 import { openStorage, showStorageModal } from './modules/storage-modal';
+import { showLocalizationModal } from './modules/localization-modal';
+import { guardLanguageMenu, takeReopenFeed } from './modules/reload-setting';
 import { deepRunCount } from './modules/check-deep';
 import { ShapesManager } from './modules/shapes-manager';
 import { DOCK_ICONS, NAVBAR_ACTIONS } from './modules/navbar-action-list';
-import { getUnits, setUnits } from './utils/units';
 import {
   renderDockIcons,
   renderNavbarActions,
@@ -119,6 +133,8 @@ import { batch, deleteOp, insertOp, updateOp } from './feed/patch-build';
 import { checkStoredFormat, resetFeedStorage } from './feed/feed-boot';
 import { RouteRefsIndex } from './feed/route-refs';
 import { deleteDatabaseWithTimeout } from './utils/idb-request';
+import { closeInlineMenu, discardLiveEditor } from './utils/inline-edit';
+import { READING_MODAL_BOX } from './utils/modal-box';
 
 // Reference anchors resolve against the schedule reference, and the three
 // diagrams it embeds are bundled here.
@@ -163,10 +179,11 @@ export class GTFSEditor {
   public keyboardShortcuts: KeyboardShortcuts;
   private shortcutCommands: ShortcutCommand[];
   public scheduleController: ScheduleController;
-  public serviceDaysController: ServiceDaysController;
   public themeController: ThemeController;
   public pageStateManager: PageStateManager;
   public historyController: HistoryController;
+  public diffController: DiffController;
+  public stationView: StationView;
   public navbarCounts: NavbarCounts;
   public tabLock: TabLockController;
   public levelsController: LevelsController;
@@ -177,18 +194,23 @@ export class GTFSEditor {
   private browseRefreshDeferred = false;
 
   constructor() {
+    // Registered before every listener that redraws: a redraw reads the
+    // issues, and one that removes a live editor's input commits it.
+    this.feed.onFeedReplaced(() => {
+      clearFeedIssues();
+      discardLiveEditor();
+      closeInlineMenu();
+      this.editor.clearEditor();
+      // A modal the URL names stays: a boot link may have opened it.
+      closeTransientModals();
+    });
     bindExtensionColumns(this.feed);
     bindFeedActiveRange(this.feed);
     this.mapController = new MapController();
     this.editor = new Editor();
     this.uiController = new UIController();
     this.scheduleController = new ScheduleController(this.feed);
-    this.serviceDaysController = new ServiceDaysController(this.feed);
-    this.browseNavigation = new BrowseNavigation(
-      this.feed,
-      this.mapController,
-      this.serviceDaysController
-    );
+    this.browseNavigation = new BrowseNavigation(this.feed, this.mapController);
     this.searchController = new SearchController<SearchPayload>({
       getGroups: () => buildSearchGroups(this.feed),
       getRemoteEntries: (query, signal) =>
@@ -197,6 +219,7 @@ export class GTFSEditor {
         if (payload.kind === 'entity') {
           this.focusSearchResult(payload.state);
         } else {
+          this.stationView.show('map');
           this.mapController.focusPlace(payload);
         }
       },
@@ -210,6 +233,23 @@ export class GTFSEditor {
 
     this.pageStateManager = initializePageStateWithGTFS(this.feed);
     createModalRouter<ModalState>(this.pageStateManager);
+    this.diffController = new DiffController(
+      this.feed,
+      this.pageStateManager,
+      () => this.uiController.pickReference()
+    );
+    this.stationView = new StationView(
+      this.feed,
+      this.pageStateManager,
+      this.mapController
+    );
+    installPageDiff({ feed: this.feed, diff: this.diffController });
+    installRemovedEntityView({ feed: this.feed, diff: this.diffController });
+    installDiffRevert({ feed: this.feed });
+    installFileLinks({
+      feed: this.feed,
+      listedFiles: () => this.uiController.listedFiles(),
+    });
 
     // A route_color shared by every route renders as no color. Registered
     // before the map's edit listener so its re-render reads the new state.
@@ -219,7 +259,7 @@ export class GTFSEditor {
       } else if (e.tables.includes('routes') && this.refreshRouteColors()) {
         // The surgical map update only redraws the edited route.
         this.mapController
-          .updateMap()
+          .redrawMap()
           .catch((err: unknown) =>
             console.error('[GTFSEditor] route color redraw failed:', err)
           );
@@ -301,6 +341,7 @@ export class GTFSEditor {
       const navbarActions = document.getElementById('navbar-actions');
       if (navbarActions) {
         renderNavbarActions(navbarActions, NAVBAR_ACTIONS);
+        guardLanguageMenu(navbarActions, this.feed);
       }
       renderDockIcons(DOCK_ICONS);
       // The theme is set before the map, whose Auto basemap follows it.
@@ -332,15 +373,30 @@ export class GTFSEditor {
       feedProgressIndicator.updateProgress('boot', 80, t('boot.buildingMap'));
       this.historyController.initialize(this.feed);
       this.navbarCounts.initialize();
+      // Before the boot feed is adopted, so a boot hash with diff=1 opens the
+      // reference once that feed is in place.
+      this.diffController.initialize();
+      const changesList = new DiffChangesList(
+        this.feed,
+        this.diffController,
+        this.pageStateManager
+      );
+      changesList.initialize();
 
       // Initialize all modules
       await this.mapController.initialize(this.feed, this.routeRefs);
       this.mapController.setPageStateManager(this.pageStateManager);
+      this.mapController.attachDiff(this.diffController);
       this.mapController.setCallbacks({
         onEmptyClick: () => {
           this.pageStateManager.setPageState({ type: 'home' });
         },
+        onTransferClick: (connection) => {
+          void openModal({ type: 'transfers' }, { connection });
+        },
       });
+      this.stationView.attachDiff(this.diffController);
+      this.stationView.initialize();
       this.editor.initialize(this.feed);
 
       this.uiController.initialize(
@@ -365,6 +421,7 @@ export class GTFSEditor {
       this.feed.setRenameFollower(({ keyField, from, to }) => {
         this.pageStateManager.followRename(keyField, from, to);
         this.browseNavigation.followRename(keyField, from, to);
+        this.stationView.followRename(keyField, from, to);
         this.scheduleController.followIdRename(keyField, from, to);
       });
 
@@ -408,8 +465,7 @@ export class GTFSEditor {
         this.updateUndoRedoState();
       });
 
-      // Every feed-scoped reset, in one place. Fires once the new feed is
-      // fully adopted.
+      // The feed-scoped resets that need the modules initialized above.
       this.feed.onFeedReplaced(() => {
         this.refreshRouteColors();
         // The new feed renders the home panel itself.
@@ -483,11 +539,11 @@ export class GTFSEditor {
       document
         .getElementById('storage-btn')
         ?.addEventListener('click', () => openStorage());
-      // Switch units and reload, like the locale menu.
-      document.getElementById('units-toggle')?.addEventListener('click', () => {
-        setUnits(getUnits() === 'metric' ? 'imperial' : 'metric');
-        window.location.reload();
-      });
+      document
+        .getElementById('localization-btn')
+        ?.addEventListener('click', () => {
+          void openModal({ type: 'localization' });
+        });
       initCheckBadge();
       initCheckLinks();
       // An entity page's issue markers come from the last pass, which lands
@@ -509,19 +565,35 @@ export class GTFSEditor {
         }
       });
 
+      // The page's fields read the diff from a cache that every change of diff
+      // mode clears; redraw once so they show the new one.
+      onPageDiffChanged(() => {
+        if (document.querySelector('#panel-content [data-diff-slot]')) {
+          console.log('[GTFSEditor] diff changed, redrawing the page');
+          this.refreshBrowse().catch((err: unknown) =>
+            console.error('[GTFSEditor] redraw after diff failed:', err)
+          );
+        }
+      });
+
       // Wire up guide modal
       setHelpPages(HELP_PAGES, HELP_GROUP_ORDER);
       setHelpRuntimeData({
         version: __APP_VERSION__,
         shortcuts: describeShortcuts(this.shortcutCommands),
       });
-      document
-        .getElementById('help-btn')
-        ?.addEventListener('click', () => void showHelpModal());
-
-      this.themeController.onThemeChange(() =>
-        this.mapController.refreshAccentColor()
+      document.getElementById('help-btn')?.addEventListener(
+        'click',
+        () =>
+          void showHelpModal(undefined, {
+            boxClassName: READING_MODAL_BOX,
+          })
       );
+
+      this.themeController.onThemeChange(() => {
+        this.mapController.refreshAccentColor();
+        this.stationView.redraw();
+      });
 
       // The Changes panel renders into the modal body, so it is filled on mount
       // and torn down with the modal.
@@ -531,7 +603,7 @@ export class GTFSEditor {
           body: '<div id="changes-panel"></div>',
           actions: [{ label: t('common.close'), onClick: () => {} }],
           escapeAction: 0,
-          boxClassName: 'max-w-2xl w-11/12 h-[80vh]',
+          boxClassName: 'max-w-xl',
           onMount: () => {
             this.historyController
               .render()
@@ -563,7 +635,40 @@ export class GTFSEditor {
         bottomSheet.onDismiss(
           () => void this.pageStateManager.setPageState({ type: 'home' })
         );
+        bottomSheet.onSnapChange((covered) =>
+          this.stationView.setBottomPadding(covered)
+        );
+        // A drawing needs more room than the half sheet leaves; a click in it
+        // opens the sheet again.
+        this.stationView.onPick((kind) => {
+          if (kind !== 'map') {
+            bottomSheet.close();
+          }
+        });
       }
+
+      const pageRows = document.getElementById('panel-content')!;
+      this.mapController.setCallbacks({
+        onStopMoveStart: () => {
+          this.stationView.showMap();
+          // A full sheet hides the map the stop is moved on.
+          bottomSheet?.open('half');
+        },
+        onStopMoveEnd: () => this.stationView.restoreView(),
+        onHover: (object) => this.stationView.setHovered(object),
+        onMapHover: (ids) => markRows(pageRows, STATION_REF_ROWS, ids),
+      });
+      this.stationView.onHover((targets) =>
+        markRows(
+          pageRows,
+          STATION_REF_ROWS,
+          targets.map(({ key }) => key)
+        )
+      );
+      followRowHover(pageRows, STATION_REF_ROWS, (object) =>
+        this.mapController.hoverObject(object)
+      );
+      this.routeRefs.onChange(() => this.stationView.redraw());
 
       if (window.innerWidth < 768) {
         this.mapController.setBottomPadding(
@@ -588,6 +693,8 @@ export class GTFSEditor {
       // Initialize PageStateManager from URL. After the feed, so a deep-linked
       // object is validated against the rows that are actually loaded.
       await this.pageStateManager.initializeFromURL();
+      changesList.syncPage();
+      this.stationView.onPageRestored();
 
       // Only when the database holds no feed at all: creating one commits a new
       // generation and clears the patch log, so a failed restore or a failed
@@ -643,14 +750,19 @@ export class GTFSEditor {
    * expensive half of startup, and it is the wrong feed as often as it is the
    * right one. The load modal comes first, led by "Your feeds". A deep link
    * into an object already states which feed is wanted, so it skips the
-   * modal and opens the active feed. A `#load=` link always shows the modal,
+   * modal and opens the active feed, and so does the reload after a change of
+   * language or units. A `#load=` link always shows the modal,
    * with the link as its top card.
    */
   private async bootFeed(): Promise<BootOutcome> {
     const loadUrl = takeLoadCommand();
+    const reopen = takeReopenFeed();
 
     if (loadUrl) {
       console.log('[boot] #load offered in the modal:', loadUrl);
+    } else if (reopen) {
+      console.log('[boot] skipped modal: reload after a changed setting');
+      return this.restoreStoredFeed();
     } else {
       const deepLink = this.pageStateManager.pendingStateFromURL();
       if (deepLink.type !== 'home' || deepLink.modal) {
@@ -820,7 +932,11 @@ export class GTFSEditor {
     router.register('transfers', (_modal, transient) =>
       showTransfersModal(
         { feed: this.feed },
-        { focusStopId: transient.focusStopId, rowKey: transient.rowKey }
+        {
+          focusStopId: transient.focusStopId,
+          rowKey: transient.rowKey,
+          connection: transient.connection,
+        }
       )
     );
 
@@ -860,6 +976,13 @@ export class GTFSEditor {
             service_id,
           });
         },
+        onRemovedServiceClick: (service_id) => {
+          void this.pageStateManager.setPageState({
+            type: 'removed',
+            table: 'calendar',
+            key: service_id,
+          });
+        },
       })
     );
 
@@ -884,6 +1007,8 @@ export class GTFSEditor {
     router.register('storage', (modal) =>
       showStorageModal({ feed: this.feed }, modal.table)
     );
+
+    router.register('localization', () => showLocalizationModal(this.feed));
 
     this.pageStateManager.addNavigationHandler((event) => {
       router.sync(event.to);
@@ -936,8 +1061,8 @@ export class GTFSEditor {
     this.pageStateManager.addNavigationHandler((event) => {
       const { to } = event;
 
-      // Open the bottom sheet on mobile for route and stop navigation
-      if (to.type === 'route' || to.type === 'stop') {
+      // Open the bottom sheet on mobile for these pages
+      if (['route', 'stop', 'pathway'].includes(to.type)) {
         bottomSheet?.open('half');
       }
     });

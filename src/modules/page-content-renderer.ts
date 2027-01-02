@@ -32,6 +32,7 @@ import {
   LocationGroupViewDependencies,
 } from './location-group-view-controller';
 import { ShapeViewController } from './shape-view-controller';
+import { renderRemovedEntity } from './removed-entity-view';
 import {
   installInlineEditableFields,
   renderInlineEntityFields,
@@ -54,21 +55,20 @@ import {
   renderCardLabel,
   renderOptionLabel,
 } from '../utils/entity-display';
-import {
-  showModal,
-  renderTrashIcon,
-} from 'gtfs-zone-web-common/ui/modal-utils';
+import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import { renderNavIcon } from 'gtfs-zone-web-common/ui/nav-icons';
 import { promptNewEntity } from './entity-form-modal';
 import { showNewServiceModal } from './new-service-modal';
+import { ServiceCalendarView } from './service-calendar-view';
 import { installRenameAction } from '../utils/rename-action';
-import { showOptionPickerModal } from './option-picker-modal';
+import { showOptionPickerModal } from 'gtfs-zone-web-common/ui/option-picker';
 import {
   renderPickerTrigger,
   setPickerTriggerContent,
 } from '../utils/picker-trigger';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { renderMoreText } from 'gtfs-zone-web-common/ui/more-list';
+import { getPageStateManager } from './page-state-manager';
 import {
   getCurrentPageState,
   navigateToHome,
@@ -80,31 +80,8 @@ import type { EditorFeed, FeedRow } from '../feed/editor-feed';
 import { deleteOp, insertOp, updateOp } from '../feed/patch-build';
 import { renderRouteDiagram, ROUTE_DIAGRAM_ROW } from './route-diagram';
 import { getZoneFeatures, zoneFileChange } from './zone-store';
-import {
-  attachServiceTimelineListeners,
-  filterServiceDataMap,
-  isServiceActive,
-  loadServiceData,
-  loadTripCounts,
-  NO_DATE,
-  renderNoTimeline,
-  renderServiceTimeline,
-  renderServiceTimelineFrame,
-  renderServiceTimelineRows,
-  serviceDateBounds,
-  sortServiceEntries,
-  timelineFrame,
-  timelineSpan,
-  type ServiceData,
-  type TimelineFrame,
-} from './service-timeline';
-import {
-  bindListSearch,
-  mountLazyList,
-  type LazyList,
-} from 'gtfs-zone-web-common/ui/lazy-list';
-import { formatGtfsDateRange, todayGtfsDate } from '../utils/gtfs-date';
-import { CONFIG } from '../config';
+import { loadServices } from './service-calendar-model';
+import { SERVICE_ROW_CLICK, serviceRows } from './service-rows';
 import { normalizeAgencyId } from '../utils/agency-helpers';
 import {
   renderAgencyReference,
@@ -112,30 +89,40 @@ import {
   AGENCY_REF_ROW,
   SHAPE_REF_ROW,
   PATHWAY_REF_ROW,
+  PATHWAY_SWITCH_ATTR,
   ENTITY_REF_BTN,
-  TIMETABLE_REF_ROW,
-  VIEW_ROUTE_BTN,
-  VIEW_SERVICE_BTN,
 } from '../utils/entity-references';
 import { introHtml } from '../intro';
+import {
+  diffEntries,
+  entityDiff,
+  loadDiff,
+  removedEntities,
+} from './page-diff';
+import { diffEntryPage, diffFileName } from '../utils/diff-changes';
+import { removedPageTarget } from '../utils/removed-page';
+import { pageRowExists } from './page-state-integration';
+import {
+  diffBadge,
+  diffDot,
+  diffHeaderActions,
+  diffOldValueHtml,
+} from '../utils/diff-field';
+import {
+  deleteButton,
+  entityHeader,
+  headerButton,
+} from '../utils/entity-header';
+import {
+  entryDot,
+  renderRemovedList,
+  routeServiceDiff,
+  withDiffDot,
+  type RouteTripDiff,
+} from '../utils/diff-lists';
 import { t, tHtml } from '../i18n/messages';
 
-/** The home panel's issues section; `data-pending` until validation lands. */
-const HOME_SERVICES_LIST_ID = 'home-services-list';
-const HOME_SERVICES_FILTER_ID = 'home-services-filter';
-
-/** The home services list: every service, and what the list shows of it. */
-interface HomeServices {
-  /** Running today first, then `sortServiceEntries` order. */
-  entries: Array<[string, ServiceData]>;
-  tripCounts: Map<string, number>;
-  /** Null when no service has a date. */
-  frame: TimelineFrame | null;
-  filter: string;
-  /** Rows the last list drew, redrawn after an edit's re-render. */
-  shown: number;
-  list: LazyList<[string, ServiceData]> | null;
-}
+const HOME_CALENDAR_ID = 'home-service-calendar';
 
 /** Marks the route page's network picker. */
 const ROUTE_NETWORK_FIELD = 'route-network-field';
@@ -149,28 +136,28 @@ const CREATE_NETWORK = '\0create-network';
 export interface ContentRendererDependencies {
   feed: EditorFeed;
 
-  // Service days controller for calendar editing
-  serviceDaysController: {
-    renderServiceEditor: (service_id: string) => Promise<string>;
-  };
-
   // Map controller for visualization updates
   mapController: {
-    highlightRoute: (route_id: string) => void;
-    highlightStop: (stop_id: string) => void;
-    highlightPathway: (pathway_id: string) => void;
-    highlightZone: (location_id: string) => void;
-    highlightLocationGroup: (location_group_id: string) => void;
-    highlightShape: (shape_id: string) => void;
+    highlightRoute: (route_id: string, moveCamera: boolean) => void;
+    highlightStop: (stop_id: string, moveCamera: boolean) => void;
+    highlightPathway: (pathway_id: string, moveCamera: boolean) => void;
+    highlightZone: (location_id: string, moveCamera: boolean) => void;
+    highlightLocationGroup: (
+      location_group_id: string,
+      moveCamera: boolean
+    ) => void;
+    highlightShape: (shape_id: string, moveCamera: boolean) => void;
     hoverStop: (stop_id: string | null) => void;
     hoverTransfer: (
       edge: { from_stop_id: string; to_stop_id: string } | null
     ) => void;
+    startStopMove: (stop_id: string) => Promise<void>;
+    syncStopMove: () => void;
     clearHighlights: () => void;
-    focusOnAgency: (agency_id: string) => void;
+    focusOnAgency: (agency_id: string, moveCamera: boolean) => void;
     refreshStops: () => void;
     refreshZones: () => void;
-    focusFeed: () => void;
+    focusFeed: (moveCamera: boolean) => void;
   };
 
   // Navigation callbacks
@@ -185,6 +172,7 @@ export interface ContentRendererDependencies {
     direction_id?: string
   ) => void;
   onEntityCreated?: () => void;
+  onLoadClick: () => void;
 }
 
 /**
@@ -203,17 +191,17 @@ export class PageContentRenderer {
   // Time the last focusMap took, folded into the renderHome timing line.
   private lastMapFocusMs = 0;
 
-  // The services list of the last home render, filtered and paged in place.
-  private homeServices: HomeServices | null = null;
+  private homeCalendar: ServiceCalendarView | null = null;
 
   // List boxes of the page being rendered, mounted in addEventListeners.
-  private listBoxes = new ListBoxSlots();
+  private listBoxes: ListBoxSlots;
 
   constructor(dependencies: ContentRendererDependencies) {
     this.dependencies = dependencies;
 
     // Initialize StopViewController with current dependencies
     const feed = dependencies.feed;
+    this.listBoxes = new ListBoxSlots(() => feed.feedGeneration);
     const stopViewDependencies: StopViewDependencies = {
       feed,
       onStopClick: dependencies.onStopClick,
@@ -221,6 +209,9 @@ export class PageContentRenderer {
       onTransferHover: (edge) => dependencies.mapController.hoverTransfer(edge),
       onPathwayClick: dependencies.onPathwayClick,
       onDeleteStop: (stop_id) => this.handleDeleteStop(stop_id),
+      onMoveStop: (stop_id) =>
+        dependencies.mapController.startStopMove(stop_id),
+      syncStopMove: () => dependencies.mapController.syncStopMove(),
       onTransfersChanged: () => dependencies.onEntityCreated?.(),
       listBoxes: this.listBoxes,
     };
@@ -281,12 +272,11 @@ export class PageContentRenderer {
     // Initialize ServiceViewController with current dependencies
     const serviceViewDependencies: ServiceViewDependencies = {
       feed,
-      serviceDaysController: dependencies.serviceDaysController,
+      listBoxes: this.listBoxes,
       onAgencyClick: dependencies.onAgencyClick,
       onRouteClick: dependencies.onRouteClick,
       onTimetableClick: dependencies.onTimetableClick,
       onDeleteService: (service_id) => this.handleDeleteService(service_id),
-      onServiceChanged: () => dependencies.onEntityCreated?.(),
     };
     this.serviceViewController = new ServiceViewController(
       serviceViewDependencies
@@ -317,8 +307,11 @@ export class PageContentRenderer {
    * could resolve after the user had already navigated elsewhere and drag the
    * map back to the old object. Skipped outright when page state has moved on
    * since this render was requested.
+   *
+   * `moveCamera` is false for a page that was already open, so an edit, an
+   * undo or a redo redraws the highlight and leaves the camera alone.
    */
-  focusMap(pageState: PageState): void {
+  focusMap(pageState: PageState, moveCamera: boolean): void {
     if (!this.dependencies.feed.isOpen) {
       return;
     }
@@ -332,29 +325,32 @@ export class PageContentRenderer {
     const map = this.dependencies.mapController;
     switch (pageState.type) {
       case 'agency':
-        map.focusOnAgency(pageState.agency_id);
+        map.focusOnAgency(pageState.agency_id, moveCamera);
         break;
       case 'route':
-        map.highlightRoute(pageState.route_id);
+        map.highlightRoute(pageState.route_id, moveCamera);
         break;
       case 'stop':
-        map.highlightStop(pageState.stop_id);
+        map.highlightStop(pageState.stop_id, moveCamera);
         break;
       case 'pathway':
-        map.highlightPathway(pageState.pathway_id);
+        map.highlightPathway(pageState.pathway_id, moveCamera);
         break;
       case 'zone':
-        map.highlightZone(pageState.location_id);
+        map.highlightZone(pageState.location_id, moveCamera);
         break;
       case 'location_group':
-        map.highlightLocationGroup(pageState.location_group_id);
+        map.highlightLocationGroup(pageState.location_group_id, moveCamera);
         break;
       case 'shape':
-        map.highlightShape(pageState.shape_id);
+        map.highlightShape(pageState.shape_id, moveCamera);
+        break;
+      case 'removed':
+        // Not in live: keep the camera where the click that opened it was.
         break;
       default:
         // home and service: no single object to focus, frame the whole feed
-        map.focusFeed();
+        map.focusFeed(moveCamera);
         break;
     }
   }
@@ -362,13 +358,14 @@ export class PageContentRenderer {
   /**
    * Main rendering method - renders content based on page state
    * @param pageState - Current page state to render
+   * @param moveCamera - Whether the map goes to the page's object
    * @returns HTML string for the content
    */
-  async renderPage(pageState: PageState): Promise<string> {
+  async renderPage(pageState: PageState, moveCamera: boolean): Promise<string> {
     const focusStart = performance.now();
     // A camera error must not take the sidebar render down with it.
     try {
-      this.focusMap(pageState);
+      this.focusMap(pageState, moveCamera);
     } catch (error) {
       console.error(
         `[PageContentRenderer] map focus failed for ${pageState.type}:`,
@@ -378,6 +375,10 @@ export class PageContentRenderer {
     this.lastMapFocusMs = performance.now() - focusStart;
 
     try {
+      const removed = await this.renderMissingRow(pageState);
+      if (removed !== null) {
+        return removed;
+      }
       // Render based on page type
       switch (pageState.type) {
         case 'home':
@@ -400,6 +401,8 @@ export class PageContentRenderer {
           return await this.shapeViewController.renderShapeView(
             pageState.shape_id
           );
+        case 'removed':
+          return await renderRemovedEntity(pageState.table, pageState.key);
         default:
           // TypeScript should prevent this, but fallback to home
           return await this.renderHome();
@@ -408,6 +411,40 @@ export class PageContentRenderer {
       console.error('Error rendering page:', error);
       return this.renderError(t('page.loadFailed'));
     }
+  }
+
+  /**
+   * The page of a row that is not in the live feed: its removed page when
+   * the diff has it as removed, else not found. Null when the row is live.
+   * The slot redraws the page once diff mode comes on, so a reload on a
+   * removed row's URL lands on its removed page.
+   */
+  private async renderMissingRow(pageState: PageState): Promise<string | null> {
+    const target = removedPageTarget(pageState);
+    if (
+      !target ||
+      !this.dependencies.feed.isOpen ||
+      (await pageRowExists(this.dependencies.feed, pageState))
+    ) {
+      return null;
+    }
+    if (
+      (await diffEntries(target.table))?.get(target.key)?.kind === 'removed'
+    ) {
+      console.log(
+        `[PageContentRenderer] ${target.table} ${target.key} is removed in the diff, showing its removed page`
+      );
+      return await renderRemovedEntity(target.table, target.key);
+    }
+    console.log(
+      `[PageContentRenderer] ${target.table} ${target.key} is not in the live feed`
+    );
+    return `<div data-diff-slot>${this.renderError(
+      tHtml('page.rowNotFound', {
+        id: target.key,
+        file: diffFileName(target.table),
+      })
+    )}</div>`;
   }
 
   /**
@@ -444,8 +481,13 @@ export class PageContentRenderer {
     // Fresh boot renders home before any feed is open.
     if (!feed.isOpen) {
       console.log('[PageContentRenderer] renderHome: no feed open');
-      this.homeServices = null;
-      return `<div class="p-4"><div class="text-center py-6 opacity-70">${t('page.noFeedOpen')}</div></div>`;
+      return `
+        <div class="p-4 space-y-6">
+          ${introHtml()}
+          <div class="text-center">
+            <button type="button" class="btn btn-sm btn-primary" data-load-feed>${t('help.welcome.load')}</button>
+          </div>
+        </div>`;
     }
     const t0 = performance.now();
     const agencies = feed.table('agency');
@@ -454,11 +496,8 @@ export class PageContentRenderer {
     const feedInfo = this.getFeedInfo();
     const tMeta = performance.now();
 
-    const serviceData = await loadServiceData(feed);
-    const serviceCount = serviceData.size;
+    const calendar = await this.loadHomeCalendar();
     const tServices = performance.now();
-    const tripCounts = await loadTripCounts(feed);
-    const tTripCounts = performance.now();
 
     // Routes without agency_id belong to the agency when there is only one
     const routeCounts = new Map<string, number>();
@@ -476,12 +515,23 @@ export class PageContentRenderer {
         name: getAgencyDisplay(agency).primary,
       }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    const agencyDiffs = await diffEntries('agency');
+    const removedAgencies = renderRemovedList(
+      (await removedEntities('agency')).map(({ key, row }) => ({
+        label: renderCardLabel(getAgencyDisplay(row)),
+        page: diffEntryPage('agency', { kind: 'removed', key }, null),
+      }))
+    );
     const agenciesBox = this.listBoxes.slot(
       'home-agencies',
       {
         name: 'home agencies',
         items: sortedAgencies,
-        row: ({ agency }) => `<li>${renderAgencyReference(agency)}</li>`,
+        row: ({ agency }) =>
+          `<li>${withDiffDot(
+            renderAgencyReference(agency),
+            entryDot(agencyDiffs?.get(normalizeAgencyId(agency.agency_id)))
+          )}</li>`,
         searchText: ({ agency, name }) => `${name} ${agency.agency_id}`,
         empty: t('page.noAgencies'),
       },
@@ -523,12 +573,12 @@ export class PageContentRenderer {
       }
     );
 
-    const tTimelineStart = performance.now();
-    const servicesHtml =
-      serviceCount === 0
-        ? ''
-        : this.renderHomeServices(serviceData, tripCounts);
-    const tTimeline = performance.now();
+    const tCalendarStart = performance.now();
+    const servicesHtml = calendar.empty
+      ? ''
+      : `<p class="text-sm">${escapeHtml(calendar.summary())}</p>
+         <div id="${HOME_CALENDAR_ID}">${calendar.html()}</div>`;
+    const tCalendar = performance.now();
 
     const feedIsEmpty = !Object.values(await feed.read('counts')).some(
       (n) => n > 0
@@ -557,11 +607,13 @@ export class PageContentRenderer {
                     <div class="text-center py-6 opacity-70">
                       ${t('page.noAgencies')}
                     </div>
+                    ${removedAgencies}
                   </div>
                 </div>`
               : `<div class="card bg-base-100 shadow-lg">
                   <div class="card-body p-4">
                     ${agenciesBox}
+                    ${removedAgencies}
                   </div>
                 </div>`
           }
@@ -579,19 +631,14 @@ export class PageContentRenderer {
             </div>
           </div>
           ${
-            serviceCount === 0
-              ? `<div class="card bg-base-100 shadow-lg">
-                  <div class="card-body p-4">
-                    <div class="text-center py-6 opacity-70">
-                      ${t('page.noServices')}
-                    </div>
-                  </div>
-                </div>`
-              : `<div class="card bg-base-100 shadow-lg">
-                  <div class="card-body p-4">
-                    ${servicesHtml}
-                  </div>
-                </div>`
+            servicesHtml ||
+            `<div class="card bg-base-100 shadow-lg" data-diff-slot>
+              <div class="card-body p-4">
+                <div class="text-center py-6 opacity-70">
+                  ${t('page.noServices')}
+                </div>
+              </div>
+            </div>`
           }
         </div>
 
@@ -615,12 +662,11 @@ export class PageContentRenderer {
       `[PageContentRenderer] renderHome: ` +
         `meta=${Math.round(tMeta - t0)}ms ` +
         `services=${Math.round(tServices - tMeta)}ms ` +
-        `tripCounts=${Math.round(tTripCounts - tServices)}ms ` +
-        `shapes=${Math.round(tShapes - tTripCounts)}ms ` +
-        `timeline=${Math.round(tTimeline - tTimelineStart)}ms ` +
+        `shapes=${Math.round(tShapes - tServices)}ms ` +
+        `calendar=${Math.round(tCalendar - tCalendarStart)}ms ` +
         `mapFocus=${Math.round(this.lastMapFocusMs)}ms ` +
         `total=${Math.round(performance.now() - t0)}ms ` +
-        `services=${serviceCount} agencies=${agencies.length} ` +
+        `agencies=${agencies.length} ` +
         `shapes=${shapeIds.length} ` +
         `html=${Math.round(html.length / 1024)}kb`
     );
@@ -629,120 +675,34 @@ export class PageContentRenderer {
   }
 
   /**
-   * The services summary, filter and the timeline frame whose rows
-   * `attachHomeServicesListeners` appends a page at a time.
+   * The calendar of the feed's services. It keeps its month, day and
+   * search through an edit's re-render; `mountHomeCalendar` wires it.
    */
-  private renderHomeServices(
-    data: Map<string, ServiceData>,
-    tripCounts: Map<string, number>
-  ): string {
-    const today = todayGtfsDate();
-    const sorted = sortServiceEntries(data, tripCounts);
-    const active = sorted.filter(([, sd]) =>
-      isServiceActive(sd.calendar, sd.exceptions, today)
+  private async loadHomeCalendar(): Promise<ServiceCalendarView> {
+    this.homeCalendar ??= new ServiceCalendarView(
+      {
+        feed: this.dependencies.feed,
+        onServiceClick: (service_id) =>
+          this.dependencies.onServiceClick?.(service_id),
+        onRemovedServiceClick: (service_id) =>
+          void getPageStateManager().navigateTo({
+            type: 'removed',
+            table: 'calendar',
+            key: service_id,
+          }),
+      },
+      'page'
     );
-    const activeIds = new Set(active.map(([sid]) => sid));
-    const entries = [
-      ...active,
-      ...sorted.filter(([sid]) => !activeIds.has(sid)),
-    ];
-
-    let first = '';
-    let last = '';
-    for (const [, sd] of entries) {
-      const b = serviceDateBounds(sd);
-      if (b.first !== NO_DATE && (first === '' || b.first < first)) {
-        first = b.first;
-      }
-      if (b.last !== NO_DATE && b.last > last) {
-        last = b.last;
-      }
-    }
-
-    // A filter typed before an edit's re-render carries over to the new list,
-    // and so do the rows it had drawn.
-    const previous = this.homeServices;
-    previous?.list?.destroy();
-    const span = timelineSpan(data);
-    this.homeServices = {
-      entries,
-      tripCounts,
-      frame: span ? timelineFrame(span, data.keys()) : null,
-      filter: previous?.filter ?? '',
-      shown: previous?.list?.shown() ?? previous?.shown ?? 0,
-      list: null,
-    };
-
-    const summary = [
-      t('count.services', { count: entries.length }),
-      t('page.servicesActiveToday', { count: active.length }),
-      ...(first && last ? [formatGtfsDateRange(first, last)] : []),
-    ].join(', ');
-
-    const timeline =
-      entries.length === 0
-        ? renderNoTimeline('noData')
-        : this.homeServices.frame
-          ? renderServiceTimelineFrame(this.homeServices.frame, {
-              tripCounts,
-            })
-          : renderNoTimeline('noDates');
-
-    return `
-      <div class="space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="text-sm opacity-70">${escapeHtml(summary)}</div>
-          <input
-            type="search"
-            id="${HOME_SERVICES_FILTER_ID}"
-            class="input input-sm w-56"
-            placeholder="${escapeHtml(t('page.filterServices'))}"
-            value="${escapeHtml(this.homeServices.filter)}"
-          />
-        </div>
-        <div id="${HOME_SERVICES_LIST_ID}">${timeline}</div>
-      </div>
-    `;
+    await this.homeCalendar.load();
+    return this.homeCalendar;
   }
 
-  /** The home services lazy list and its filter, after a home render. */
-  private attachHomeServicesListeners(container: HTMLElement): void {
-    const state = this.homeServices;
-    const tbody = container.querySelector<HTMLElement>(
-      `#${HOME_SERVICES_LIST_ID} [data-timeline-rows]`
-    );
-    const input = container.querySelector<HTMLInputElement>(
-      `#${HOME_SERVICES_FILTER_ID}`
-    );
-    if (!state?.frame || !tbody || !input) {
-      return;
+  /** Wire the home page's calendar once it is in the DOM. */
+  private mountHomeCalendar(container: HTMLElement): void {
+    const root = container.querySelector<HTMLElement>(`#${HOME_CALENDAR_ID}`);
+    if (root) {
+      this.homeCalendar?.mount(root);
     }
-    const frame = state.frame;
-    const list = mountLazyList<[string, ServiceData]>(tbody, {
-      name: 'home services',
-      items: [],
-      pageSize: CONFIG.MODAL_LIST_ROWS,
-      renderPage: (slice) =>
-        renderServiceTimelineRows(frame, slice, {
-          tripCounts: state.tripCounts,
-        }),
-      afterAppend: (nodes) => {
-        for (const node of nodes) {
-          attachServiceTimelineListeners(node, (service_id) => {
-            this.dependencies.onServiceClick?.(service_id);
-          });
-        }
-      },
-      match: ([sid], needle) => sid.toLowerCase().includes(needle),
-      noMatch: (needle) => t('page.noServiceMatch', { filter: needle }),
-    });
-    state.list = list;
-    list.setNeedle(state.filter);
-    list.setItems(state.entries, { through: state.shown - 1 });
-    bindListSearch(input, (needle) => {
-      state.filter = needle;
-      list.setNeedle(needle);
-    });
   }
 
   /**
@@ -766,12 +726,21 @@ export class PageContentRenderer {
       'feed_info'
     );
 
+    const diff = (await diffEntries('feed_info'))?.get('feed_info');
+
     return `
       <div class="space-y-4">
-        <div class="flex items-center gap-1">
-          <h2 class="text-lg font-semibold">${t('page.feedInfo')}</h2>
-          ${rowTitleIssueMarker(GTFS_TABLES.FEED_INFO, 'feed_info').marker}
-        </div>
+        ${entityHeader({
+          titleHtml: escapeHtml(t('page.feedInfo')),
+          markerHtml: rowTitleIssueMarker(GTFS_TABLES.FEED_INFO, 'feed_info')
+            .marker,
+          diffBadge: diff && diffBadge(diff),
+          diffActions:
+            diff &&
+            diffHeaderActions(diff, {
+              revert: { table: 'feed_info', key: 'feed_info' },
+            }),
+        })}
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
             <div class="max-w-md">
@@ -820,7 +789,11 @@ export class PageContentRenderer {
       route_id,
       ['network_id']
     );
-    const networkFieldHtml = await this.renderRouteNetworkField(route_id);
+    const routeDiff = (await diffEntries('routes'))?.get(route_id);
+    const networkFieldHtml = await this.renderRouteNetworkField(
+      route_id,
+      routeDiff?.kind === 'added'
+    );
 
     // Get all available services from calendar, then merge in calendar_dates-only services
     const allServices: Record<string, unknown>[] = [...feed.table('calendar')];
@@ -844,13 +817,29 @@ export class PageContentRenderer {
     // Render route properties section
     const routePropertiesHTML = `
       <div class="space-y-4">
-        <div class="flex items-center justify-between gap-2 min-w-0">
-          <h2 class="text-lg font-semibold truncate">${renderCardLabel(getRouteDisplay(routeData))}</h2>
-          <div class="flex items-center gap-2 shrink-0">
-            <button class="btn btn-sm btn-outline open-timetable-btn" data-route-id="${route_id}" data-service-id="${escapeHtml(timetableServiceId ?? '')}" title="${t('page.timetable')}"${timetableServiceId ? '' : ' disabled'}>${renderNavIcon('timetable', { sizeClass: 'h-4 w-4' })}</button>
-            <button class="btn btn-sm btn-error btn-outline delete-route-btn" data-route-id="${route_id}" title="${t('common.delete')}">${renderTrashIcon()}</button>
-          </div>
-        </div>
+        ${entityHeader({
+          titleHtml: renderCardLabel(getRouteDisplay(routeData)),
+          diffBadge: routeDiff && diffBadge(routeDiff),
+          tools: [
+            headerButton({
+              label: t('page.timetable'),
+              icon: renderNavIcon('timetable', { sizeClass: 'h-4 w-4' }),
+              hook: 'open-timetable-btn',
+              data: {
+                'route-id': route_id,
+                'service-id': timetableServiceId ?? '',
+              },
+              disabled: !timetableServiceId,
+              title: timetableServiceId ? undefined : t('page.noServicesYet'),
+            }),
+          ],
+          diffActions:
+            routeDiff &&
+            diffHeaderActions(routeDiff, {
+              revert: { table: 'routes', key: route_id },
+            }),
+          remove: deleteButton('delete-route-btn', { 'route-id': route_id }),
+        })}
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
             <div class="max-w-md space-y-3">
@@ -889,21 +878,46 @@ export class PageContentRenderer {
       </div>
     `;
 
-    // Timeline scoped to the services this route actually runs. The fixed
-    // route context makes a row click land on that route's timetable.
-    const routeServiceData = filterServiceDataMap(
-      await loadServiceData(feed, Object.keys(serviceGroups)),
-      Object.keys(serviceGroups)
-    );
-
     // Trips of this route only, straight off the grouping above.
     const routeTripCounts = new Map<string, number>(
       Object.entries(serviceGroups).map(([sid, group]) => [sid, group.length])
     );
 
+    const serviceDiff = await this.routeServiceDiff(route_id, trips);
+    const serviceMarks = new Map(
+      [...serviceDiff.marks].map(([sid, mark]) => [
+        sid,
+        diffDot(mark.kind, mark.formatting),
+      ])
+    );
+    const goneServices = renderRemovedList(
+      [...serviceDiff.gone].map(([sid, count]) => ({
+        label: `${escapeHtml(sid)} <span class="opacity-70">${t('count.trips', { count })}</span>`,
+        page: calendarServiceIds.has(sid)
+          ? { type: 'service', service_id: sid }
+          : diffEntryPage('calendar', { kind: 'removed', key: sid }, null),
+      }))
+    );
+
+    const servicesBox = this.listBoxes.slot(
+      `route-services:${route_id}`,
+      {
+        name: 'route timetables',
+        items: serviceRows(
+          await loadServices(feed),
+          route_id,
+          routeTripCounts,
+          serviceMarks
+        ),
+        row: (row) => row,
+        empty: t('page.noTimetables'),
+      },
+      SERVICE_ROW_CLICK
+    );
+
     // Render timetables list
     const servicesListHTML = `
-      <div class="space-y-4">
+      <div class="space-y-4" data-diff-slot>
         <h2 class="text-lg font-semibold">${t('page.timetables')}</h2>
         <div class="card bg-base-100 shadow-lg">
           <div class="card-body p-4">
@@ -919,9 +933,10 @@ export class PageContentRenderer {
                     ${t('page.noTimetables')}
                   </div>`
                   : `<div class="mt-4">
-                    ${renderServiceTimeline(routeServiceData, { route_id, tripCounts: routeTripCounts })}
+                    ${servicesBox}
                   </div>`
             }
+            ${goneServices}
           </div>
         </div>
       </div>
@@ -1026,14 +1041,43 @@ export class PageContentRenderer {
    * the canonical tables, and a route may belong to at most one network, which
    * is why this is one value rather than a list.
    */
-  private async renderRouteNetworkField(route_id: string): Promise<string> {
+  private async renderRouteNetworkField(
+    route_id: string,
+    routeAdded: boolean
+  ): Promise<string> {
     const assignment = this.dependencies.feed.byKey('route_networks', route_id);
     const network_id = assignment?.network_id ?? '';
     const label = network_id === '' ? '' : this.networkLabel(network_id);
 
+    // An added route marks its title only, not each of its fields.
+    const diff = routeAdded
+      ? undefined
+      : (await diffEntries('route_networks'))?.get(route_id);
+    let dot = '';
+    let old = '';
+    if (diff) {
+      await loadDiff('route_networks', [route_id]);
+      const entity = entityDiff('route_networks', route_id);
+      const was =
+        entity && 'reference' in entity
+          ? (entity.reference?.network_id ?? '')
+          : '';
+      dot = diffDot(diff.kind, diff.formatting);
+      old = diffOldValueHtml(
+        was === '' ? t('page.notInNetwork') : this.networkLabel(was),
+        {
+          revert: {
+            table: 'route_networks',
+            key: route_id,
+            field: 'network_id',
+          },
+        }
+      );
+    }
+
     return `
       <fieldset class="fieldset">
-        <legend class="fieldset-legend">${t('page.network')}</legend>
+        <legend class="fieldset-legend">${t('page.network')}${dot}</legend>
         ${renderPickerTrigger({
           content: label
             ? escapeHtml(label)
@@ -1044,8 +1088,52 @@ export class PageContentRenderer {
           className: `${ROUTE_NETWORK_FIELD} w-full cursor-pointer rounded-field border border-base-300 px-3 py-1.5 text-sm hover:bg-base-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary`,
           attrs: `tabindex="0" role="button" data-route-id="${escapeHtml(route_id)}" data-network-id="${escapeHtml(network_id)}"`,
         })}
+        ${old}
       </fieldset>
     `;
+  }
+
+  /**
+   * How the route's timetables differ per service: its trips' own entries
+   * and their stop_times, plus the reference rows of its trips that were
+   * removed or moved to another route or service.
+   */
+  private async routeServiceDiff(
+    route_id: string,
+    trips: FeedRow[]
+  ): Promise<ReturnType<typeof routeServiceDiff>> {
+    const [tripEntries, stopTimeEntries] = await Promise.all([
+      diffEntries('trips'),
+      diffEntries('stop_times'),
+    ]);
+    const diffs = new Map<string, RouteTripDiff>();
+    for (const { trip_id } of trips) {
+      const trip = tripEntries?.get(trip_id);
+      const stopTimes = stopTimeEntries?.get(trip_id);
+      if (trip || stopTimes) {
+        diffs.set(trip_id, {
+          ...(trip && { trip }),
+          ...(stopTimes && { stopTimes }),
+        });
+      }
+    }
+    const left = [...(tripEntries ?? [])]
+      .filter(
+        ([, e]) =>
+          e.kind === 'removed' ||
+          (e.kind === 'changed' &&
+            (e.changed.includes('route_id') ||
+              e.changed.includes('service_id')))
+      )
+      .map(([key]) => key);
+    await loadDiff('trips', left);
+    const referenceTrips = left.flatMap((key) => {
+      const entity = entityDiff('trips', key);
+      const reference =
+        entity && 'reference' in entity ? entity.reference : null;
+      return reference?.route_id === route_id ? [reference] : [];
+    });
+    return routeServiceDiff(trips, diffs, referenceTrips);
   }
 
   /** A network's display label, falling back to the raw id. */
@@ -1166,6 +1254,10 @@ export class PageContentRenderer {
 
     this.listBoxes.mount(container);
 
+    container
+      .querySelector('[data-load-feed]')
+      ?.addEventListener('click', () => this.dependencies.onLoadClick());
+
     // Route card clicks
     const routeCards = container.querySelectorAll('.route-card');
     routeCards.forEach((card) => {
@@ -1177,47 +1269,7 @@ export class PageContentRenderer {
       });
     });
 
-    // Timeline row clicks go to the timetable (route page, which supplies a
-    // route context) or to the service page (home page, which does not)
-    attachServiceTimelineListeners(container, (service_id, route_id) => {
-      if (route_id) {
-        this.dependencies.onTimetableClick(route_id, service_id);
-      } else {
-        this.dependencies.onServiceClick?.(service_id);
-      }
-    });
-
-    // Timetable rows: the row opens the timetable, the buttons branch off to
-    // either half of the route/service pair.
-    container.querySelectorAll(`.${TIMETABLE_REF_ROW}`).forEach((row) => {
-      row.addEventListener('click', () => {
-        const route_id = row.getAttribute('data-route-id');
-        const service_id = row.getAttribute('data-service-id');
-        if (route_id && service_id) {
-          this.dependencies.onTimetableClick(route_id, service_id);
-        }
-      });
-    });
-    container.querySelectorAll(`.${VIEW_ROUTE_BTN}`).forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const route_id = btn.getAttribute('data-route-id');
-        if (route_id) {
-          this.dependencies.onRouteClick(route_id);
-        }
-      });
-    });
-    container.querySelectorAll(`.${VIEW_SERVICE_BTN}`).forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const service_id = btn.getAttribute('data-service-id');
-        if (service_id && this.dependencies.onServiceClick) {
-          this.dependencies.onServiceClick(service_id);
-        }
-      });
-    });
-
-    // "View ..." button clicks: handles stops and services
+    // "View ..." button clicks: handles stops, routes and services
     const entityRefBtns = container.querySelectorAll(`.${ENTITY_REF_BTN}`);
     entityRefBtns.forEach((btn) => {
       btn.addEventListener('click', (e) => {
@@ -1225,6 +1277,11 @@ export class PageContentRenderer {
         const stop_id = btn.getAttribute('data-stop-id');
         if (stop_id) {
           this.dependencies.onStopClick(stop_id);
+          return;
+        }
+        const route_id = btn.getAttribute('data-route-id');
+        if (route_id) {
+          this.dependencies.onRouteClick(route_id);
           return;
         }
         const service_id = btn.getAttribute('data-service-id');
@@ -1257,7 +1314,9 @@ export class PageContentRenderer {
     });
 
     // Pathway reference row clicks go to pathway page
-    const pathwayRefRows = container.querySelectorAll(`.${PATHWAY_REF_ROW}`);
+    const pathwayRefRows = container.querySelectorAll(
+      `.${PATHWAY_REF_ROW}, [${PATHWAY_SWITCH_ATTR}]`
+    );
     pathwayRefRows.forEach((row) => {
       row.addEventListener('click', () => {
         const pathway_id = row.getAttribute('data-pathway-id');
@@ -1267,7 +1326,7 @@ export class PageContentRenderer {
       });
     });
 
-    this.attachHomeServicesListeners(container);
+    this.mountHomeCalendar(container);
 
     // Route header timetable button
     const openTimetableBtn = container.querySelector('.open-timetable-btn');
@@ -1318,8 +1377,7 @@ export class PageContentRenderer {
     // Add service selection dropdown listener
     this.addServiceSelectionListener(container);
 
-    // "No services found" empty state: create one here rather than sending the
-    // user to the Feed page's inline input.
+    // "No services found" empty state: create one here, then open its page.
     container
       .querySelector('.create-service-link')
       ?.addEventListener('click', () => {
@@ -1347,6 +1405,7 @@ export class PageContentRenderer {
     const service_id = await showNewServiceModal(this.dependencies.feed);
     if (service_id !== null) {
       this.dependencies.onEntityCreated?.();
+      this.dependencies.onServiceClick?.(service_id);
     }
   }
 

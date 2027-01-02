@@ -1,15 +1,18 @@
 import {
   getAgencyDisplay,
   getRouteDisplay,
-  getServiceDisplay,
   getStopDisplay,
   renderCardLabel,
   renderOptionLabel,
 } from './entity-display';
 import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { formatGtfsDateRange } from './gtfs-date';
-import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
+import { objectIcon, pathwayIcon } from 'gtfs-zone-web-common/marks/svg';
+import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
+import type { HoverRows } from 'gtfs-zone-web-common/gtfs/station/hover-rows';
+import { routeRowIcon } from './entity-icons';
 import { normalizeAgencyId } from './agency-helpers';
+import { renderCount } from './count-text';
 import { t } from '../i18n/messages';
 import { weekdayName } from 'gtfs-zone-web-common/i18n/fmt';
 
@@ -20,14 +23,25 @@ function escapeAttr(text: unknown): string {
 }
 
 export const ROUTE_REF_ROW = 'route-ref-row';
+export const SERVICE_REF_ROW = 'service-ref-row';
 export const STOP_REF_ROW = 'stop-ref-row';
 export const AGENCY_REF_ROW = 'agency-card';
 export const SHAPE_REF_ROW = 'shape-ref-row';
 export const PATHWAY_REF_ROW = 'pathway-ref-row';
+/** On the switch between the two rows of a pathway, whose classes are shared. */
+export const PATHWAY_SWITCH_ATTR = 'data-pathway-switch';
 export const ENTITY_REF_BTN = 'entity-ref-btn';
-export const TIMETABLE_REF_ROW = 'timetable-ref-row';
-export const VIEW_ROUTE_BTN = 'view-route-btn';
-export const VIEW_SERVICE_BTN = 'view-service-btn';
+
+/** The rows of a page that the views of a station mark, and are marked by. */
+export const STATION_REF_ROWS: HoverRows = {
+  rows: `.${STOP_REF_ROW}, .${PATHWAY_REF_ROW}`,
+  objectOf({ dataset: { stopId, pathwayId } }) {
+    if (pathwayId) {
+      return { type: 'pathway', id: pathwayId };
+    }
+    return stopId ? { type: 'node', id: stopId } : null;
+  },
+};
 
 export interface RouteReferenceOpts {
   agencyName?: string;
@@ -108,8 +122,8 @@ export interface EntityChipOpts {
   action: string;
   id: string;
   label: string;
-  /** CSS color for the leading dot; omitted renders no dot. */
-  color?: string;
+  /** HTML before the label. */
+  icon?: string;
   /** Extra `data-*` attributes for actions keyed by more than one id. */
   data?: Record<string, string>;
 }
@@ -122,9 +136,6 @@ export interface EntityChipOpts {
  * `[data-action]` click handler of whatever panel renders it.
  */
 export function renderEntityChip(opts: EntityChipOpts): string {
-  const dot = opts.color
-    ? `<span class="w-2 h-2 rounded-full flex-shrink-0" style="background-color: ${opts.color}"></span>`
-    : '';
   const extraData = opts.data
     ? Object.entries(opts.data)
         .map(
@@ -134,29 +145,53 @@ export function renderEntityChip(opts: EntityChipOpts): string {
     : '';
   return `
     <button class="inline-flex items-center gap-1 max-w-full text-xs cursor-pointer hover:underline" data-action="${escapeHtml(opts.action)}" data-entity-id="${escapeHtml(opts.id)}"${extraData} title="${escapeHtml(opts.label)}">
-      ${dot}
+      ${opts.icon ?? ''}
       <span class="truncate">${escapeHtml(opts.label)}</span>
     </button>`;
+}
+
+export const ROUTE_HEADING = 'route-card';
+
+/**
+ * A route over the rows of its services: mark, name and id on one line,
+ * as a link to the route's page. `marks` is HTML after the name.
+ */
+export function renderRouteHeading(
+  route_id: string,
+  route: Record<string, unknown>,
+  marks = ''
+): string {
+  const { primary, secondary } = getRouteDisplay(
+    route as Record<string, string>
+  );
+  const id = secondary
+    ? `<span class="shrink-[4] truncate text-xs opacity-60">${escapeHtml(secondary)}</span>`
+    : '';
+  return `<button type="button" class="${ROUTE_HEADING} flex items-center gap-2 min-w-0 w-fit max-w-full cursor-pointer text-left hover:underline" data-route-id="${escapeAttr(route_id)}" title="${escapeAttr(`${renderOptionLabel({ primary, secondary })}\n${t('view.openRoute')}`)}">
+    ${routeRowIcon(route_id, route)}
+    <span class="font-medium truncate">${escapeHtml(primary)}</span>
+    ${id}
+    ${marks}
+  </button>`;
 }
 
 export function renderRouteReference(
   route: Record<string, unknown>,
   opts: RouteReferenceOpts
 ): string {
-  const color = (route.route_color as string) || '6366f1';
-  const dot = `<div class="w-3 h-3 rounded-full flex-shrink-0" style="background-color: #${color}"></div>`;
+  const icon = routeRowIcon(String(route.route_id ?? ''), route);
 
   const label = renderCardLabel(
     getRouteDisplay(route as Record<string, string>)
   );
 
   const agencyLine = opts.agencyName
-    ? `<div class="text-xs opacity-60">${opts.agencyName}</div>`
+    ? `<div class="text-xs opacity-60">${escapeHtml(opts.agencyName)}</div>`
     : '';
 
-  const badge =
+  const count =
     opts.tripCount !== undefined
-      ? `<div class="badge badge-outline badge-sm">${t('count.trips', { count: opts.tripCount })}</div>`
+      ? renderCount(t('count.trips', { count: opts.tripCount }))
       : '';
 
   const viewBtn = opts.service_id
@@ -168,13 +203,40 @@ export function renderRouteReference(
     : '';
 
   return `<div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${ROUTE_REF_ROW}" data-route-id="${escapeAttr(route.route_id)}"${serviceAttr}>
-  ${dot}
+  ${icon}
   <div class="flex-1 min-w-0">
     ${label}
     ${agencyLine}
   </div>
-  ${badge}
+  ${count}
   ${viewBtn}
+</div>`;
+}
+
+export interface ServiceReferenceOpts {
+  route_id: string;
+  /** When it runs, as HTML. */
+  daysHtml: string;
+  tripCount: number;
+  /** HTML after the id, such as a diff dot. */
+  marker: string;
+}
+
+/**
+ * The timetable of a service on a route. The text is a button, so the row can
+ * be opened from the keyboard; its click is the row's.
+ */
+export function renderServiceReference(
+  service_id: string,
+  opts: ServiceReferenceOpts
+): string {
+  return `<div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${SERVICE_REF_ROW}" data-route-id="${escapeHtml(opts.route_id)}" data-service-id="${escapeHtml(service_id)}">
+  <button type="button" class="flex-1 min-w-0 cursor-pointer text-left">
+    <span class="wrap-anywhere">${escapeHtml(service_id)}</span> ${opts.marker}
+    <span class="block text-xs opacity-60 first-letter:uppercase">${opts.daysHtml}</span>
+  </button>
+  ${renderCount(t('count.trips', { count: opts.tripCount }))}
+  <button type="button" class="btn btn-xs btn-ghost ${ENTITY_REF_BTN}" data-service-id="${escapeHtml(service_id)}">${t('ref.viewService')}</button>
 </div>`;
 }
 
@@ -184,6 +246,7 @@ export function renderAgencyReference(agency: Record<string, unknown>): string {
   );
 
   return `<div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${AGENCY_REF_ROW}" data-agency-id="${escapeAttr(normalizeAgencyId(agency.agency_id as string))}">
+  ${objectIcon('agency')}
   <div class="flex-1 min-w-0">
     ${label}
   </div>
@@ -200,14 +263,16 @@ export function renderShapeReference(
   opts: ShapeReferenceOpts
 ): string {
   return `<div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${SHAPE_REF_ROW}" data-shape-id="${escapeAttr(shape_id)}">
+  ${objectIcon('shape')}
   <div class="flex-1 min-w-0 font-mono text-sm break-all">${escapeHtml(shape_id)}</div>
-  <div class="badge badge-outline badge-sm">${t('shapes.points', { count: opts.points })}</div>
-  <div class="badge badge-outline badge-sm">${t('count.trips', { count: opts.trips })}</div>
+  ${renderCount(`${t('shapes.points', { count: opts.points })}, ${t('count.trips', { count: opts.trips })}`)}
 </div>`;
 }
 
 export interface StopReferenceOpts {
   locationTypeLabel?: string;
+  /** HTML shown before the label, such as a diff dot. */
+  marker?: string;
 }
 
 export function renderStopReference(
@@ -220,6 +285,8 @@ export function renderStopReference(
     : '';
 
   return `<div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${STOP_REF_ROW}" data-stop-id="${escapeAttr(stop.stop_id)}">
+  ${stopRowIcon(stop)}
+  ${opts.marker ?? ''}
   <div class="flex-1 min-w-0">
     ${label}
   </div>
@@ -233,6 +300,8 @@ export interface PathwayReferenceOpts {
   otherStopId: string;
   direction: 'to' | 'from';
   viewStopButton?: boolean;
+  /** HTML shown before the label, such as a diff dot. */
+  marker?: string;
 }
 
 export function renderPathwayReference(
@@ -256,86 +325,11 @@ export function renderPathwayReference(
     : '';
 
   return `<div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${PATHWAY_REF_ROW}" data-pathway-id="${escapeAttr(pathway.pathway_id)}">
+  ${pathwayIcon(pathway.pathway_mode as string | undefined)}
+  ${opts.marker ?? ''}
   <div class="flex-1 min-w-0">
     ${label}
   </div>
   ${viewStopBtn}
-</div>`;
-}
-
-export interface TimetableReferenceOpts {
-  calendarDates?: Array<{ date: string; exception_type: string | number }>;
-  tripCount?: number;
-  agencyName?: string;
-  /** Suppress the button pointing at the page we are already on. */
-  hide?: 'route' | 'service';
-}
-
-/**
- * One timetable, which in GTFS terms is a route crossed with a service.
- *
- * Shared by the stop, route and service pages so a timetable looks the same
- * wherever it is listed, and so every listing names both halves of the pair
- * rather than only the one the surrounding page is not already about.
- */
-export function renderTimetableReference(
-  route: Record<string, unknown>,
-  service: Record<string, unknown>,
-  opts: TimetableReferenceOpts = {}
-): string {
-  const route_id = String(route.route_id ?? '');
-  const service_id = String(service.service_id ?? '');
-
-  const color = routeColor(route_id, route.route_color as string | undefined);
-  const dot = `<div class="w-3 h-3 rounded-full flex-shrink-0" style="background-color: ${color}"></div>`;
-
-  const routeLabel = renderCardLabel(
-    getRouteDisplay(route as Record<string, string>)
-  );
-  const agencyTag = opts.agencyName
-    ? `<span class="text-xs opacity-60 flex-shrink-0">${escapeHtml(opts.agencyName)}</span>`
-    : '';
-
-  const serviceName = renderOptionLabel(
-    getServiceDisplay(service as Record<string, string>)
-  );
-  const dateRange = formatDateRange(service, opts.calendarDates);
-  const serviceLine = escapeHtml(serviceName);
-  const scheduleLine = [
-    escapeHtml(formatDaysOfWeek(service)),
-    dateRange ? escapeHtml(dateRange) : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
-  const tripBadge =
-    opts.tripCount !== undefined
-      ? `<div class="badge badge-outline badge-sm">${t('count.trips', { count: opts.tripCount })}</div>`
-      : '';
-
-  const routeBtn =
-    opts.hide === 'route'
-      ? ''
-      : `<button class="btn btn-xs btn-ghost ${VIEW_ROUTE_BTN}" data-route-id="${escapeAttr(route_id)}">${t('ref.route')}</button>`;
-  const serviceBtn =
-    opts.hide === 'service'
-      ? ''
-      : `<button class="btn btn-xs btn-ghost ${VIEW_SERVICE_BTN}" data-service-id="${escapeAttr(service_id)}">${t('ref.service')}</button>`;
-
-  return `<div class="flex items-center gap-3 p-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors ${TIMETABLE_REF_ROW}" data-route-id="${escapeAttr(route_id)}" data-service-id="${escapeAttr(service_id)}">
-  ${dot}
-  <div class="flex-1 min-w-0">
-    <div class="flex items-baseline gap-2 min-w-0">
-      <span class="truncate">${routeLabel}</span>
-      ${agencyTag}
-    </div>
-    <div class="text-xs opacity-60 truncate">${serviceLine}</div>
-    <div class="text-xs opacity-60 truncate">${scheduleLine}</div>
-  </div>
-  ${tripBadge}
-  <div class="flex items-center gap-1 flex-shrink-0">
-    ${routeBtn}
-    ${serviceBtn}
-  </div>
 </div>`;
 }

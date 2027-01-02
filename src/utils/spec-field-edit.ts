@@ -19,8 +19,10 @@ import {
 } from './constrained-values';
 import { getGTFSPrimaryKey } from 'gtfs-zone-web-common/gtfs/spec/primary-keys';
 import { getEntityDisplay, renderOptionLabel } from './entity-display';
+import { stopRowIcon } from 'gtfs-zone-web-common/gtfs/stop-mark';
+import { routeRowIcon } from './entity-icons';
 import { TimeFormatter } from './time-formatter';
-import type { OptionPickerItem } from '../modules/option-picker-modal';
+import type { OptionPickerItem } from 'gtfs-zone-web-common/ui/option-picker';
 import type {
   GTFSEnumValue,
   GTFSFieldSpec,
@@ -298,7 +300,14 @@ export async function buildForeignKeyOptions(
             getEntityDisplay(table, row as Record<string, string>)
           )
         : key;
-      seen.set(key, { value: key, primary: label, secondary: key });
+      seen.set(key, {
+        value: key,
+        primary: label,
+        secondary: key,
+        ...(table === 'stops' && isEntityKey && { icon: stopRowIcon(row) }),
+        ...(table === 'routes' &&
+          isEntityKey && { icon: routeRowIcon(key, row) }),
+      });
     }
   }
   return [...seen.values()];

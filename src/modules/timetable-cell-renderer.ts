@@ -30,6 +30,13 @@ import {
   gtfsName,
 } from 'gtfs-zone-web-common/gtfs/field';
 import { t, tHtml } from '../i18n/messages';
+import type { StopTimeCellDiff } from '../utils/timetable-stop-time-diff';
+import { diffDot, diffOldValueHtml } from '../utils/diff-field';
+import {
+  removedStopTimeLine,
+  stopTimeCellMarker,
+  stopTimeCellOutlineClass,
+} from '../utils/timetable-cell-diff';
 
 /** Everything one cell needs to render its stack of sub-rows. */
 export interface StopTimeCellParams {
@@ -61,6 +68,8 @@ export interface StopTimeCellParams {
   orderWarnings: TimeOrderWarnings;
   /** Compact: times, icons and a popover. Explicit: one sub-row per field. */
   mode: TimetableViewMode;
+  /** How this cell's stop_time differs from the reference, in diff mode. */
+  diff?: StopTimeCellDiff;
 }
 
 /** What every field span of one cell shares, derived from its params. */
@@ -85,6 +94,38 @@ const COMPACT_ROLE_CLASS: Record<CompactRole, string> = {
   slot: 'order-1 text-[10px] h-4 leading-4 opacity-40',
   collapsed: 'text-[10px] h-0 leading-4 focus:h-4',
 };
+
+/** The compact cell line that holds a stop_time's icons and "more" button. */
+const STRIP_CLASS = 'stop-time-strip';
+const MORE_CLASS = 'stop-time-more';
+
+/**
+ * Give a grid cell its "more" button, unless it has one or has no stop_time
+ * to show more of. Cells render without it, and get it on hover or focus.
+ */
+export function ensureMoreButton(cell: Element): void {
+  const strip = cell.querySelector(`.${STRIP_CLASS}`);
+  if (!strip || strip.querySelector(`.${MORE_CLASS}`)) {
+    return;
+  }
+  // Out of the flow when the line already holds icons, which must not move.
+  const place = strip.childElementCount > 0 ? 'absolute right-0' : '';
+  strip.insertAdjacentHTML(
+    'beforeend',
+    renderMoreButton(
+      `${place} opacity-0 group-hover:opacity-60 group-focus-within:opacity-60`
+    )
+  );
+}
+
+function renderMoreButton(className: string): string {
+  return `<button
+        type="button"
+        tabindex="-1"
+        aria-label="${t('tt.moreFieldsLabel')}"
+        class="${MORE_CLASS} field-tooltip-trigger inline-flex items-center rounded px-0.5 cursor-pointer hover:bg-base-200 ${className}"
+      >${renderMoreFieldsIcon()}</button>`;
+}
 
 const EXPLICIT_SIZE_CLASS = 'text-xs h-6 leading-6';
 
@@ -206,8 +247,7 @@ export class TimetableCellRenderer {
    * a zone id as a `stops.txt` foreign key.
    */
   public renderStopTimeCell(params: StopTimeCellParams): string {
-    const { trip_id, stopIndex, isPendingRow, frequencyOrigin, orderWarnings } =
-      params;
+    const { trip_id, stopIndex, isPendingRow, orderWarnings } = params;
     const cell = this.cellContext(params);
     const { record, isWindowed } = cell;
 
@@ -215,15 +255,29 @@ export class TimetableCellRenderer {
     // stop, so it must never take the `no-time` path.
     const isSkipped =
       !isWindowed && !record?.arrival_time && !record?.departure_time;
+    const { diff } = params;
     const cellClass = [
       'time-cell group align-top p-2 text-center',
       isWindowed ? 'flex-window-cell' : isSkipped ? 'no-time' : 'has-time',
-    ].join(' ');
+      // relative holds the corner marker; a cell with no diff keeps its classes.
+      ...(diff ? ['relative', stopTimeCellOutlineClass(diff)] : []),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const marker = stopTimeCellMarker(
+      diff,
+      (field) => this.recordValue(record, field),
+      trip_id
+    );
+    const removedLine =
+      diff?.kind === 'removed'
+        ? removedStopTimeLine(diff.reference, trip_id)
+        : '';
 
     if (params.mode === 'compact') {
       return `
         <td class="${cellClass}">
-          <div class="stacked-time-container flex flex-col">${this.renderCompactContent(params, cell)}</div>
+          ${marker}<div class="stacked-time-container flex flex-col">${this.renderCompactContent(params, cell)}${removedLine ? `<div class="order-4">${removedLine}</div>` : ''}</div>
         </td>
       `;
     }
@@ -236,7 +290,6 @@ export class TimetableCellRenderer {
           stopIndex,
           cell,
           isPendingRow,
-          frequencyOrigin,
           earlierThan: orderWarnings.get(orderWarningKey(stopIndex, field)),
           inGrid: true,
           sizeClass: EXPLICIT_SIZE_CLASS,
@@ -247,24 +300,75 @@ export class TimetableCellRenderer {
     // The roster is table-wide, so a field the user wants to edit here is added
     // to every cell. Hidden until the cell is hovered or focused, or the grid
     // would be littered with plus signs.
-    const addFieldTip =
-      `<div>${tHtml('tt.addFieldTitle', { file: 'stop_times.txt' })}</div>` +
-      `<div class="opacity-70">${t('tt.addFieldText')}</div>`;
     const addField = `
       <button
         type="button"
         class="add-field-btn field-tooltip-trigger btn btn-ghost btn-xs h-4 min-h-0 w-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
         data-trip-id="${escapeHtml(trip_id)}"
         data-stop-index="${stopIndex}"
-        ${tooltipContentAttr(addFieldTip)}
       >+</button>
     `;
 
     return `
       <td class="${cellClass}">
-        <div class="stacked-time-container">${spans}${addField}</div>
+        ${marker}<div class="stacked-time-container">${spans}${removedLine}${addField}</div>
       </td>
     `;
+  }
+
+  /**
+   * The tooltip of an element of a cell, built when it is about to show: every
+   * cell carrying its own made up most of the table's markup. Null for an
+   * element whose tooltip is in its markup.
+   */
+  public cellTooltip(
+    params: StopTimeCellParams,
+    element: Element
+  ): string | null {
+    if (element.classList.contains('add-field-btn')) {
+      return (
+        `<div>${tHtml('tt.addFieldTitle', { file: 'stop_times.txt' })}</div>` +
+        `<div class="opacity-70">${t('tt.addFieldText')}</div>`
+      );
+    }
+    const cell = this.cellContext(params);
+    if (element.classList.contains(MORE_CLASS)) {
+      return tHtml(
+        this.hasHiddenFields(cell) ? 'tt.moreFieldsSet' : 'tt.moreFields'
+      );
+    }
+    const field = element.getAttribute('data-field');
+    if (field && element.classList.contains('stop-time-icon')) {
+      const reason = cell.presence.get(field)?.reason;
+      const value = this.recordValue(cell.record, field) ?? '';
+      // The value first, then why it is flagged, then the field's spec entry.
+      return (
+        `<div>${gtfsName(field)} = ${escapeHtml(this.displayValue(field, 'enum', value))}</div>` +
+        (reason ? `<div class="text-error">${escapeHtml(reason)}</div>` : '') +
+        fieldTooltip(gtfsField('stop_times.txt', field))
+      );
+    }
+    if (field && element.classList.contains('time-span')) {
+      return this.spanTooltip({
+        field,
+        trip_id: params.trip_id,
+        cell,
+        frequencyOrigin: params.frequencyOrigin,
+        earlierThan: params.orderWarnings.get(
+          orderWarningKey(params.stopIndex, field)
+        ),
+      });
+    }
+    return null;
+  }
+
+  /** Whether a field with no icon is set, which only the popover shows. */
+  private hasHiddenFields(cell: CellContext): boolean {
+    return POPOVER_STOP_TIME_FIELDS.some(
+      (field) =>
+        !COMPACT_ICON_FIELDS.includes(field) &&
+        (this.recordValue(cell.record, field) ?? '') !== ''
+    );
   }
 
   /**
@@ -280,14 +384,27 @@ export class TimetableCellRenderer {
         stopIndex: params.stopIndex,
         cell,
         isPendingRow: params.isPendingRow,
-        frequencyOrigin: null,
         inGrid: false,
         sizeClass: EXPLICIT_SIZE_CLASS,
       });
+      const changed =
+        params.diff?.kind === 'changed' && params.diff.fields.includes(field)
+          ? params.diff
+          : null;
+      const dot = changed
+        ? `<span class="inline-flex">${diffDot('changed', changed.formatting)}</span>`
+        : '';
+      const old = changed
+        ? diffOldValueHtml(changed.old[field] ?? '', {
+            now: changed.formatting
+              ? this.recordValue(cell.record, field)
+              : undefined,
+          })
+        : '';
       return `
         <div class="flex items-center gap-2 min-w-0">
           <div class="w-44 shrink-0 truncate text-right text-xs opacity-60">${fieldLabel(gtfsField('stop_times.txt', field), { showName: true })}</div>
-          <div class="min-w-0 flex-1">${span}</div>
+          <div class="min-w-0 flex-1">${span}${old}</div>${dot}
         </div>
       `;
     }).join('');
@@ -340,8 +457,7 @@ export class TimetableCellRenderer {
     params: StopTimeCellParams,
     cell: CellContext
   ): string {
-    const { trip_id, stopIndex, isPendingRow, frequencyOrigin, orderWarnings } =
-      params;
+    const { trip_id, stopIndex, isPendingRow, orderWarnings } = params;
     const roles = this.compactRoles(params.fields, cell);
 
     const spans = params.fields
@@ -352,7 +468,6 @@ export class TimetableCellRenderer {
           stopIndex,
           cell,
           isPendingRow,
-          frequencyOrigin,
           earlierThan: orderWarnings.get(orderWarningKey(stopIndex, field)),
           inGrid: true,
           sizeClass: COMPACT_ROLE_CLASS[roles.get(field) ?? 'collapsed'],
@@ -408,7 +523,7 @@ export class TimetableCellRenderer {
    *
    * The icons and the marker are mouse targets outside the grid (no
    * `.time-span`, tabindex -1). The marker is solid when some other field is
-   * set, and otherwise appears on hover only.
+   * set, and otherwise left to `ensureMoreButton`.
    */
   private renderCompactStrip(
     params: StopTimeCellParams,
@@ -431,6 +546,7 @@ export class TimetableCellRenderer {
         data-field="${escapeHtml(field)}"
         data-field-kind="${stopTimeFieldKind(field)}"
         data-stop-sequence="${escapeHtml(stopSequence)}"
+        data-stop-row="${record?.row ?? ''}"
         data-value="${escapeHtml(valueOf(field))}"
         data-windowed="${isWindowed}"`;
 
@@ -441,34 +557,17 @@ export class TimetableCellRenderer {
         return '';
       }
       const forbidden = presence.get(field)?.state === 'forbidden';
-      const reason = presence.get(field)?.reason;
-      // The value first, then why it is flagged, then the field's spec entry.
-      const tip =
-        `<div>${gtfsName(field)} = ${escapeHtml(this.displayValue(field, 'enum', value))}</div>` +
-        (reason ? `<div class="text-error">${escapeHtml(reason)}</div>` : '') +
-        fieldTooltip(gtfsField('stop_times.txt', field));
       return `<button
           type="button"
           tabindex="-1"
           class="stop-time-icon field-tooltip-trigger inline-flex items-center rounded px-0.5 cursor-pointer hover:bg-base-200 ${forbidden ? 'text-error' : ''}"
           ${dataAttrs(field)}
-          ${tooltipContentAttr(tip)}
         >${icon}</button>`;
     }).join('');
 
-    const otherSet = POPOVER_STOP_TIME_FIELDS.some(
-      (field) => !COMPACT_ICON_FIELDS.includes(field) && valueOf(field) !== ''
-    );
-    const marker = `<button
-        type="button"
-        tabindex="-1"
-        class="stop-time-more field-tooltip-trigger inline-flex items-center rounded px-0.5 cursor-pointer hover:bg-base-200 ${otherSet ? 'text-primary' : 'opacity-0 group-hover:opacity-60'}"
-        data-trip-id="${escapeHtml(params.trip_id)}"
-        data-stop-index="${params.stopIndex}"
-        ${tooltipContentAttr(
-          otherSet ? tHtml('tt.moreFieldsSet') : tHtml('tt.moreFields')
-        )}
-      >${renderMoreFieldsIcon()}</button>`;
+    const marker = this.hasHiddenFields(cell)
+      ? renderMoreButton('text-primary')
+      : '';
 
     // Any issue on this stop_time, on any field, opens Check on it.
     const issueMarker = rowIssueMarker(
@@ -476,7 +575,7 @@ export class TimetableCellRenderer {
       stopTimeKey(params.trip_id, stopSequence)
     ).marker;
 
-    return `<div class="order-3 flex items-center justify-center gap-0.5 h-4">${icons}${marker}${issueMarker}</div>`;
+    return `<div class="${STRIP_CLASS} relative order-3 flex items-center justify-center gap-0.5 h-4">${icons}${marker}${issueMarker}</div>`;
   }
 
   /** One field's sub-row: a display span the click handler swaps for an editor. */
@@ -486,10 +585,13 @@ export class TimetableCellRenderer {
     stopIndex: number;
     cell: CellContext;
     isPendingRow: boolean;
-    frequencyOrigin: string | null;
+    frequencyOrigin?: string | null;
     /** The previous time this one runs earlier than, when out of order. */
     earlierThan?: string;
-    /** A grid cell (`.time-span`) or a popover row outside the grid. */
+    /**
+     * A grid cell (`.time-span`, its tooltip built by `cellTooltip`) or a
+     * popover row outside the grid.
+     */
     inGrid: boolean;
     /** Font size, height and layout classes for the span's slot. */
     sizeClass: string;
@@ -500,7 +602,6 @@ export class TimetableCellRenderer {
       stopIndex,
       cell,
       isPendingRow,
-      frequencyOrigin,
       earlierThan,
       inGrid,
       sizeClass,
@@ -523,33 +624,7 @@ export class TimetableCellRenderer {
     // an existing record, and there is nothing to address it to without one.
     const editable = (record !== null || kind === 'time') && !forbiddenEmpty;
 
-    const issues = record
-      ? fieldIssueMarker(
-          'stop_times.txt',
-          stopTimeKey(trip_id, stopSequence),
-          field
-        )
-      : undefined;
-
-    const titleParts = [field];
-    if (kind === 'time' && value && frequencyOrigin) {
-      const offset = offsetLabel(value, frequencyOrigin);
-      if (offset) {
-        titleParts.push(offset);
-      }
-    }
-    if (earlierThan) {
-      titleParts.push(t('tt.earlierThanPrevious', { time: earlierThan }));
-    }
-    if (presence?.reason) {
-      titleParts.push(presence.reason);
-    }
-    if (issues) {
-      titleParts.push(...issues.titles);
-    }
-    if (!editable && !forbiddenEmpty) {
-      titleParts.push(t('tt.noStopTimeYet'));
-    }
+    const issues = this.fieldIssues(cell, trip_id, field);
 
     // A booking rule is picked from a modal, so its sub-row wears the shared
     // trigger shape. Only when it is editable: a chevron on an inert cell
@@ -588,19 +663,12 @@ export class TimetableCellRenderer {
         data-field="${escapeHtml(field)}"
         data-field-kind="${kind}"
         data-stop-sequence="${escapeHtml(stopSequence)}"
+        data-stop-row="${record?.row ?? ''}"
         data-value="${escapeHtml(value)}"
         data-pending="${isPendingRow}"
         data-windowed="${isWindowed}"
         ${editable ? '' : 'data-disabled="true"'}
-        ${
-          // The portal tooltip shows on keyboard focus too, so a warning is
-          // reachable without a pointer.
-          tooltipContentAttr(
-            [gtfsName(field), ...titleParts.slice(1).map(escapeHtml)].join(
-              '<br>'
-            )
-          )
-        }`;
+        ${inGrid ? '' : tooltipContentAttr(this.spanTooltip(args))}`;
     const display =
       kind === 'time'
         ? renderTimeHtml(value)
@@ -616,6 +684,65 @@ export class TimetableCellRenderer {
     }
 
     return `<span class="${classes}" ${attrs}>${display}</span>`;
+  }
+
+  /** The validation issues on one field of the cell's stop_time. */
+  private fieldIssues(cell: CellContext, trip_id: string, field: string) {
+    return cell.record
+      ? fieldIssueMarker(
+          'stop_times.txt',
+          stopTimeKey(trip_id, cell.stopSequence),
+          field
+        )
+      : undefined;
+  }
+
+  /**
+   * A field span's tooltip: the field's name, then what is notable about its
+   * value. It shows on keyboard focus too, so a warning is reachable without
+   * a pointer.
+   */
+  private spanTooltip(args: {
+    field: string;
+    trip_id: string;
+    cell: CellContext;
+    frequencyOrigin?: string | null;
+    earlierThan?: string;
+  }): string {
+    const { field, trip_id, cell, frequencyOrigin, earlierThan } = args;
+    const presence = cell.presence.get(field);
+    const isTime = stopTimeFieldKind(field) === 'time';
+    const value = this.recordValue(cell.record, field) ?? '';
+    const notes: string[] = [];
+    if (isTime && value && frequencyOrigin) {
+      const offset = offsetLabel(value, frequencyOrigin);
+      if (offset) {
+        notes.push(offset);
+      }
+    }
+    if (earlierThan) {
+      notes.push(t('tt.earlierThanPrevious', { time: earlierThan }));
+    }
+    if (presence?.reason) {
+      notes.push(presence.reason);
+    }
+    notes.push(...(this.fieldIssues(cell, trip_id, field)?.titles ?? []));
+    if (!cell.record && !isTime) {
+      notes.push(t('tt.noStopTimeYet'));
+    }
+    return [gtfsName(field), ...notes.map(escapeHtml)].join('<br>');
+  }
+
+  /** A field of the cell's record as text, undefined with no record. */
+  private recordValue(
+    record: EditableStopTime | null,
+    field: string
+  ): string | undefined {
+    if (!record) {
+      return undefined;
+    }
+    const raw = (record as unknown as Record<string, unknown>)[field];
+    return raw === null || raw === undefined ? '' : String(raw);
   }
 
   /**

@@ -57,7 +57,13 @@ interface RenameStep {
   kind: EntityKind;
   /** Tables the step reads, besides the maps of earlier steps. */
   tables: string[];
-  run: (ctx: RenameContext) => void;
+  /**
+   * Tables the step reads only to tell unpaired ids apart: an edit there
+   * changes nothing while either side has none (`Renames.open`).
+   */
+  signatureTables?: string[];
+  /** Returns whether both sides have ids missing from the other. */
+  run: (ctx: RenameContext) => boolean;
 }
 
 type Sig = string | number;
@@ -152,13 +158,13 @@ function matchBySig(
   liveIds: Set<string>,
   sigRef: (id: string) => Sig | null,
   sigLive: (id: string) => Sig | null
-): void {
+): boolean {
   const { removed, added } = churn(refIds, liveIds);
+  const open = removed.length > 0 && added.length > 0;
   // With nothing to pair, no signature is read (the trip ones read every trip).
-  const groups =
-    removed.length > 0 && added.length > 0
-      ? groupBySig(removed, added, sigRef, sigLive)
-      : new Map<Sig, SigGroup>();
+  const groups = open
+    ? groupBySig(removed, added, sigRef, sigLive)
+    : new Map<Sig, SigGroup>();
   let matched = 0;
   let ambiguous = 0;
   let ambiguousRef = 0;
@@ -178,6 +184,7 @@ function matchBySig(
       `${ambiguous} ambiguous groups (${ambiguousRef} reference, ${ambiguousLive} live ids), ` +
       `${removed.length} removed, ${added.length} added`
   );
+  return open;
 }
 
 const mapped = (m: Map<string, string>, v: string): string => m.get(v) ?? v;
@@ -233,7 +240,7 @@ function near(a: StopInfo, b: StopInfo): boolean {
  * STOP_MATCH_M. A pair needs each stop to be the other's only near
  * candidate; ties and stops without coordinates stay unmatched.
  */
-function matchStops(ctx: RenameContext): void {
+function matchStops(ctx: RenameContext): boolean {
   const kind = 'stop_id';
   const ref = stopInfo(ctx.ref);
   const live = stopInfo(ctx.live);
@@ -282,6 +289,7 @@ function matchStops(ctx: RenameContext): void {
       `${skipped} groups over ${MAX_STOP_GROUP}x${MAX_STOP_GROUP} skipped, ` +
       `${removed.length} removed, ${added.length} added`
   );
+  return removed.length > 0 && added.length > 0;
 }
 
 /** Hash of a shape's exact [lon, lat, ...] coordinates. */
@@ -334,9 +342,9 @@ function serviceSig(
 }
 
 /** Pair the one-sided service_ids by their days in the shared window. */
-function matchServices(ctx: RenameContext): void {
+function matchServices(ctx: RenameContext): boolean {
   const s = servicesOf(ctx);
-  matchBySig(
+  return matchBySig(
     ctx,
     'service_id',
     new Set(s.ref.keys()),
@@ -457,7 +465,7 @@ function tripSigs(
  * service whose matched trips all run on one live service, which gets
  * trips from no other reference service.
  */
-function settleServicesByTrips(ctx: RenameContext): void {
+function settleServicesByTrips(ctx: RenameContext): boolean {
   const map = ctx.maps.service_id;
   const s = servicesOf(ctx);
   const removed = new Set(
@@ -468,7 +476,7 @@ function settleServicesByTrips(ctx: RenameContext): void {
   );
   if (removed.size === 0 || added.size === 0) {
     console.log('[DiffRenames] service_id: 0 settled by trips');
-    return;
+    return false;
   }
   const svcRef = rowsById(ctx.ref, 'trips', 'trip_id', ['service_id']);
   const svcLive = rowsById(ctx.live, 'trips', 'trip_id', ['service_id']);
@@ -494,6 +502,7 @@ function settleServicesByTrips(ctx: RenameContext): void {
     }
   }
   console.log(`[DiffRenames] service_id: ${settled} settled by trips`);
+  return true;
 }
 
 /** Rename matchers in dependency order. */
@@ -504,7 +513,7 @@ export const RENAME_STEPS: RenameStep[] = [
     run: (ctx) => {
       const ref = rowsById(ctx.ref, 'agency', 'agency_id', AGENCY_COLS);
       const live = rowsById(ctx.live, 'agency', 'agency_id', AGENCY_COLS);
-      matchBySig(
+      return matchBySig(
         ctx,
         'agency_id',
         idsOf(ctx.ref, 'agency', 'agency_id'),
@@ -521,7 +530,7 @@ export const RENAME_STEPS: RenameStep[] = [
       const ref = rowsById(ctx.ref, 'routes', 'route_id', ROUTE_COLS);
       const live = rowsById(ctx.live, 'routes', 'route_id', ROUTE_COLS);
       // Reference agency_ids read through the agency map.
-      matchBySig(
+      return matchBySig(
         ctx,
         'route_id',
         idsOf(ctx.ref, 'routes', 'route_id'),
@@ -551,7 +560,8 @@ export const RENAME_STEPS: RenameStep[] = [
   },
   {
     kind: 'trip_id',
-    tables: ['trips', 'stop_times', ...CALENDAR_TABLES],
+    tables: ['trips', ...CALENDAR_TABLES],
+    signatureTables: ['stop_times'],
     run: (ctx) => {
       // stop_times diff by trip_id: a renamed id with stop_times on the
       // other side would name two groups there.
@@ -568,7 +578,7 @@ export const RENAME_STEPS: RenameStep[] = [
           sigRef: tripSigs(ctx, 'ref'),
           sigLive: tripSigs(ctx, 'live'),
         });
-      matchBySig(
+      return matchBySig(
         ctx,
         'trip_id',
         idsOf(ctx.ref, 'trips', 'trip_id'),
@@ -590,6 +600,23 @@ export interface Renames {
   maps: RenameMaps;
   /** Size of the step's map before each step of `RENAME_STEPS` ran. */
   before: number[];
+  /** Whether each step had ids to pair on both sides. */
+  open: boolean[];
+}
+
+/**
+ * The first rename step an edit of `touched` can change the outcome of, or
+ * -1. The steps after it read its map, so they run again with it.
+ */
+export function firstStaleStep(
+  touched: { has(table: string): boolean },
+  prior: Renames
+): number {
+  return RENAME_STEPS.findIndex(
+    (step, i) =>
+      step.tables.some((t) => touched.has(t)) ||
+      (prior.open[i] && step.signatureTables?.some((t) => touched.has(t)))
+  );
 }
 
 /** The first `n` entries of `map`, in insertion order. */
@@ -610,6 +637,7 @@ export function findRenames(
   const start = from?.step ?? 0;
   const maps = noRenames();
   const before = from ? from.prior.before.slice(0, start) : [];
+  const open = from ? from.prior.open.slice(0, start) : [];
   if (from) {
     for (const kind of Object.keys(maps) as EntityKind[]) {
       const at = RENAME_STEPS.findIndex(
@@ -623,7 +651,7 @@ export function findRenames(
   const ctx: RenameContext = { ref, live, maps };
   for (const step of RENAME_STEPS.slice(start)) {
     before.push(maps[step.kind].size);
-    step.run(ctx);
+    open.push(step.run(ctx));
   }
-  return { maps, before };
+  return { maps, before, open };
 }

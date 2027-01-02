@@ -12,10 +12,18 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 import { registerMapTileProtocol } from './map-tile-protocol';
 import { RouteRenderer } from './route-renderer';
 import { LayerManager } from './layer-manager';
+import { DiffLayers } from './diff-layers';
+import type { DiffController } from './diff-controller';
 import {
   InteractionHandler,
   InteractionCallbacks,
+  type TransferEdge,
 } from './interaction-handler';
+import type { StopMarker } from 'gtfs-zone-web-common/gtfs/stop-markers';
+import { drawnTransfers } from '../utils/drawn-transfers';
+import { stationMarker } from '../utils/stop-lines';
+import type { ClickTarget } from './map-click-chooser';
+import { StopMove } from './stop-move';
 import { PageStateManager } from './page-state-manager';
 import type { EditorFeed, FeedEditEvent } from '../feed/editor-feed';
 import type { RouteRefsIndex } from '../feed/route-refs';
@@ -26,7 +34,6 @@ import { agencyRouteFilter, normalizeAgencyId } from '../utils/agency-helpers';
 import {
   BasemapControl,
   initialMapStyle,
-  onBasemapChanged,
 } from 'gtfs-zone-web-common/map/basemap-control';
 import { AutoZoom } from 'gtfs-zone-web-common/map/auto-zoom';
 import {
@@ -34,6 +41,8 @@ import {
   MAP_MAX_ZOOM,
 } from 'gtfs-zone-web-common/map/basemap-styles';
 import { clearThemeColorCache } from 'gtfs-zone-web-common/util/theme-color';
+import type { StationFocus } from 'gtfs-zone-web-common/gtfs/station/spotlight';
+import type { StationShapes } from 'gtfs-zone-web-common/gtfs/station/station-shapes';
 import { fitPadding } from 'gtfs-zone-web-common/map/fit-padding';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { getZoneFeature, listZones, zoneBounds } from './zone-store';
@@ -42,6 +51,10 @@ import {
   type PlacePayload,
 } from 'gtfs-zone-web-common/map/place-search';
 import { t } from '../i18n/messages';
+import type { PageState } from '../types/page-state';
+import { flushInlineEdits } from '../utils/inline-edit';
+import { stationIdOfPathway, stationIdOfStop } from '../utils/station-rows';
+import { movesStops } from '../utils/stop-positions';
 import { routeColor } from 'gtfs-zone-web-common/gtfs/route-colors';
 
 // Map interaction modes
@@ -49,6 +62,7 @@ export enum MapMode {
   NAVIGATE = 'navigate',
   ADD_STOP = 'add_stop',
   ADD_PATHWAY = 'add_pathway',
+  MOVE_STOP = 'move_stop',
 }
 
 export type FocusedObject =
@@ -65,9 +79,18 @@ interface MapControllerCallbacks {
   onStopSelect?: (stop_id: string) => void;
   onPathwaySelect?: (pathway_id: string) => void;
   onZoneSelect?: (location_id: string) => void;
+  /** A transfer line of the focused stop; the stop stays focused. */
+  onTransferClick?: (edge: TransferEdge) => void;
   onModeChange?: (mode: MapMode) => void;
   onEmptyClick?: () => void;
   onStationExpandChange?: () => void;
+  /** A stop or pathway is pointed at outside the views of its station. */
+  onHover?: (object: StationFocus | null) => void;
+  /** The stops and pathways under the pointer in the open station. */
+  onMapHover?: (ids: string[]) => void;
+  onStopMoveStart?: () => void;
+  /** A move is over and no other tool took its place. */
+  onStopMoveEnd?: () => void;
 }
 
 /**
@@ -81,6 +104,14 @@ interface MapControllerCallbacks {
  */
 type FeedRowList = readonly Readonly<Record<string, string>>[];
 
+/** One draw of the whole map, for the feed generation it was started on. */
+interface MapUpdate {
+  gen: number;
+  /** Frame the whole feed at the end, as a newly loaded one is. */
+  frame: boolean;
+  promise: Promise<void>;
+}
+
 export class MapController {
   private map: MapLibreMap | null = null;
   private mapElementId: string;
@@ -88,8 +119,10 @@ export class MapController {
   // Core modules
   private routeRenderer: RouteRenderer | null = null;
   private layerManager: LayerManager | null = null;
+  private diffLayers: DiffLayers | null = null;
   private interactionHandler: InteractionHandler | null = null;
   private basemapControl: BasemapControl | null = null;
+  private stopMove: StopMove | null = null;
 
   // Dependencies (injected)
   private feed: EditorFeed | null = null;
@@ -100,6 +133,8 @@ export class MapController {
     rows: [],
   };
   private transferSeq = 0;
+  /** An edit or a history move may have changed `focusedTransfers`. */
+  private transfersStale = false;
   private pageStateManager: PageStateManager | null = null;
 
   // Callbacks
@@ -108,7 +143,10 @@ export class MapController {
   // State
   private isInitialized = false;
   private resizeTimeout: NodeJS.Timeout | null = null;
-  private basemapChangeHandlerSet = false;
+  /** Whether the map has a style that layers can be added to. */
+  private styleReady = false;
+  /** Bumped when a style starts to load and when it is in. */
+  private styleSeq = 0;
   private focusedObject: FocusedObject = { type: 'none' };
   /** The shape page's line, kept to redraw it after a basemap switch. */
   private focusedShape: {
@@ -122,15 +160,13 @@ export class MapController {
   private placeMarker: SearchPlaceMarker | null = null;
   // Sole owner of the route spotlight (line dimming + revealed stops). Null when cleared.
   private spotlightRouteIds: string[] | null = null;
-  // Identity of the stops filter currently on the map, so applyStopsFilter can
-  // skip a repaint when nothing about it changed. '' is the default filter.
-  private appliedStopsFilterKey = '';
   // The map update in flight and the feed generation it is drawing, so a second
   // call for the same feed joins it instead of racing it.
-  private mapUpdateInFlight: { gen: number; promise: Promise<void> } | null =
-    null;
+  private mapUpdateInFlight: MapUpdate | null = null;
 
   private bottomPadding = 0;
+  /** The stop that was last being moved. */
+  private lastMovedStop: string | null = null;
 
   // Navigation-driven camera moves are suppressed while this is off. Feed
   // loads, resize restores and the add-stop zoom nudge bypass it.
@@ -200,6 +236,13 @@ export class MapController {
     force: boolean
   ): void {
     const map = this.map!;
+    // While a stop is being moved the camera is its position.
+    if (this.isMovingStop()) {
+      if (!force) {
+        return;
+      }
+      this.stopMove?.end();
+    }
     let camera: ReturnType<MapLibreMap['cameraForBounds']>;
     let error: unknown = null;
     try {
@@ -233,6 +276,9 @@ export class MapController {
   }
 
   private autoFlyTo(options: FlyToOptions): void {
+    if (this.isMovingStop()) {
+      return;
+    }
     this.autoZoom.flyTo(this.map!, options);
   }
 
@@ -273,8 +319,12 @@ export class MapController {
    */
   private subscribeToEdits(feed: EditorFeed): void {
     feed.onEdit((e) => {
+      if (e.tables.includes('transfers')) {
+        this.transfersStale = true;
+        this.transferSeq++;
+      }
       if (e.kind !== 'change') {
-        this.updateMap().catch((err: unknown) =>
+        this.redrawMap().catch((err: unknown) =>
           console.error('[MapController] hard reset failed:', err)
         );
         return;
@@ -285,6 +335,10 @@ export class MapController {
 
   /** Redraw the layers an edit's tables and files feed. */
   private handleChange(e: FeedEditEvent): void {
+    const moving = this.stopMove?.stopId;
+    if (moving) {
+      this.stopMove?.followEdit(this.feed!.byKey('stops', moving));
+    }
     if (!this.routeRenderer || !this.layerManager) {
       return;
     }
@@ -297,11 +351,10 @@ export class MapController {
     if (touched.has('stops') || touched.has('routes')) {
       this.layerManager.updateStopsData();
     }
-    if (touched.has('stops')) {
+    if (movesStops(e)) {
       this.layerManager.invalidateCoordResolver();
-      this.layerManager.refreshStationInternals();
-    } else if (touched.has('pathways')) {
-      this.layerManager.invalidateCoordResolver();
+    }
+    if (touched.has('stops') || touched.has('pathways')) {
       this.layerManager.refreshStationInternals();
     }
     if (
@@ -321,7 +374,7 @@ export class MapController {
         );
     }
     if (touched.has('transfers') && this.focusedObject.type === 'stop') {
-      this.highlightStop(this.focusedObject.id);
+      this.refreshTransfers(this.focusedObject.id);
     }
     if (e.files.includes('locations.geojson')) {
       this.layerManager.updateZonesLayer();
@@ -342,6 +395,7 @@ export class MapController {
       zoom: 10,
       maxZoom: MAP_MAX_ZOOM,
     });
+    this.followStyle(this.map);
   }
 
   /**
@@ -358,17 +412,25 @@ export class MapController {
     this.routeRenderer = new RouteRenderer(this.map, this.feed);
     this.interactionHandler = new InteractionHandler(this.map, this.feed);
     this.basemapControl = new BasemapControl(this.map);
+    this.stopMove = new StopMove(this.map, {
+      onConfirm: (stop_id, coords) => {
+        void this.writeStopMove(stop_id, coords);
+      },
+      onEnd: () => {
+        this.layerManager?.setMovedStop(null);
+        if (this.getCurrentMode() === MapMode.MOVE_STOP) {
+          this.setMapMode(MapMode.NAVIGATE);
+        }
+        if (this.getCurrentMode() === MapMode.NAVIGATE) {
+          this.callbacks.onStopMoveEnd?.();
+        }
+      },
+    });
 
     // Let InteractionHandler read the expanded station id for contextual stop creation
     this.interactionHandler.setGetExpandedStationId(() =>
       this.getExpandedStationId()
     );
-
-    // Setup basemap change handler to re-add layers
-    this.setupBasemapChangeHandler();
-
-    // Start RouteRenderer initialization in the background, don't block UI setup.
-    // ensureInitialized() is called lazily from renderRoutes/updateMap when needed.
   }
 
   /**
@@ -385,12 +447,22 @@ export class MapController {
       onStopClick: this.handleStopClick.bind(this),
       onPathwayClick: this.handlePathwayClick.bind(this),
       onZoneClick: this.handleZoneClick.bind(this),
+      onTransferClick: (edge) => {
+        console.log(
+          `[MapController] transfer clicked: ${edge.from_stop_id} -> ${edge.to_stop_id}`
+        );
+        this.callbacks.onTransferClick?.(edge);
+      },
       onPathwayCreated: this.handlePathwayCreated.bind(this),
       onModeChange: this.handleModeChange.bind(this),
-      onStopDragComplete: this.handleStopDragComplete.bind(this),
       onStopCreated: this.handleStopCreated.bind(this),
       onEmptyClick: () => {
         void this.handleEmptyClick();
+      },
+      onHover: (targets) => this.handleMapHover(targets),
+      onTransferHover: (edge) => this.hoverTransfer(edge),
+      onDiffFeatureClick: (props) => {
+        void this.diffLayers?.open(props);
       },
     };
 
@@ -398,77 +470,54 @@ export class MapController {
   }
 
   /**
-   * Setup basemap change handler to re-add GTFS layers
+   * Draw the open feed on every style that loads, since a new style drops all
+   * that was on the one before. `style.load` and not `isStyleLoaded()`, which
+   * is also false while the sources of a usable style load.
    */
-  private setupBasemapChangeHandler(): void {
-    if (!this.map || this.basemapChangeHandlerSet) {
-      return;
-    }
-
-    this.basemapChangeHandlerSet = true;
-
-    onBasemapChanged(this.map, async () => {
-      console.log('Re-adding GTFS layers after basemap change...');
-      this.placeMarker?.redraw();
-
-      // Check if we have GTFS data loaded
-      if (!this.feed?.isOpen) {
-        console.log('[MapController] no feed open, skipping layer re-add');
-        return;
-      }
-
-      // Re-render routes and stops after basemap change
-      if (this.routeRenderer && this.layerManager) {
-        try {
-          // Wait for style to load
-          await this.routeRenderer.ensureInitialized();
-
-          // Clear existing layers first
-          this.layerManager.clearAllLayers();
-          this.routeRenderer.clearRoutes();
-
-          // Re-render routes
-          await this.routeRenderer.renderRoutes();
-
-          this.layerManager.addStopsLayer();
-
-          this.layerManager.updateZonesLayer();
-
-          // Restore highlights and expanded station/pathways if any.
-          // Reset focusedObject first so applyFocusedObject sees oldStation -> newStation
-          // as a real change and re-expands the station (recreating the pathway layer).
-          const obj = this.focusedObject;
-          this.focusedObject = { type: 'none' };
-          const counterparts =
-            obj.type === 'stop' ? this.transferCounterparts(obj.id) : [];
-          this.appliedStopsFilterKey = '';
-          this.applyFocusedObject(obj, counterparts);
-          // Re-apply whatever spotlight was active before the basemap swap,
-          // regardless of which focus type produced it.
-          this.applySpotlight(this.spotlightRouteIds);
-          this.drawFocusedShape();
-          if (obj.type === 'stop') {
-            // The transfer layers went with the old style.
-            this.layerManager.showTransferEdges(
-              obj.id,
-              this.transfersOf(obj.id)
-            );
-          }
-          // Back on top of the feed layers just re-added.
-          this.placeMarker?.redraw();
-          console.log('GTFS layers re-added after basemap change');
-        } catch (error) {
-          console.error('Failed to re-add GTFS layers:', error);
-        }
-      }
+  private followStyle(map: MapLibreMap): void {
+    map.on('styledataloading', () => {
+      this.styleReady = false;
+      this.styleSeq++;
+    });
+    map.on('style.load', () => {
+      this.styleReady = true;
+      this.styleSeq++;
+      console.log('[MapController] style loaded, drawing the open feed');
+      // Fires inside `setStyle` for a style that needs no fetch, before
+      // BasemapControl knows the basemap that the colours are chosen for.
+      queueMicrotask(() => {
+        this.placeMarker?.redraw();
+        this.stopMove?.refreshColors();
+        this.startMapUpdate(false).catch((err: unknown) =>
+          console.error('[MapController] draw on a new style failed:', err)
+        );
+      });
     });
   }
 
   /**
    * Set page state manager for URL integration
    */
+  /** Draw diff mode's layers whenever it is on. */
+  public attachDiff(diff: DiffController): void {
+    if (!this.map || !this.feed || !this.pageStateManager) {
+      throw new Error('[MapController] attachDiff before the map is ready');
+    }
+    this.diffLayers = new DiffLayers(
+      this.map,
+      this.feed,
+      this.pageStateManager
+    );
+    this.diffLayers.attach(diff);
+  }
+
   public setPageStateManager(pageStateManager: PageStateManager): void {
     this.pageStateManager = pageStateManager;
+    pageStateManager.addNavigationHandler(({ to }) => {
+      if (to.type !== 'stop' || to.stop_id !== this.stopMove?.stopId) {
+        this.stopMove?.end();
+      }
+    });
   }
 
   /**
@@ -493,26 +542,41 @@ export class MapController {
   }
 
   /**
-   * Update map with current GTFS data.
-   *
+   * Draw a newly loaded feed: drop the focus and frame the whole feed.
+   */
+  public updateMap(): Promise<void> {
+    this.stopMove?.end();
+    return this.startMapUpdate(true);
+  }
+
+  /** Draw the same feed again, with the focus and the camera left alone. */
+  public redrawMap(): Promise<void> {
+    this.stopMove?.end();
+    return this.startMapUpdate(false);
+  }
+
+  /**
    * Scoped to the feed it was started for: the route build yields to the event
    * loop, so a whole import can land inside these awaits. An update whose feed
    * has been replaced returns without touching the layers or the camera, and a
    * second call for the same feed joins the one already running instead of
-   * starting a competing render.
+   * starting a competing render, which frames the feed if either asked to.
    */
-  public async updateMap(): Promise<void> {
+  private async startMapUpdate(frame: boolean): Promise<void> {
     const gen = this.feed?.feedGeneration ?? 0;
-    if (this.mapUpdateInFlight?.gen === gen) {
-      return this.mapUpdateInFlight.promise;
+    const running = this.mapUpdateInFlight;
+    if (running?.gen === gen) {
+      running.frame ||= frame;
+      return running.promise;
     }
-    const tracked = this.runMapUpdate(gen).finally(() => {
-      if (this.mapUpdateInFlight?.promise === tracked) {
+    const update: MapUpdate = { gen, frame, promise: Promise.resolve() };
+    this.mapUpdateInFlight = update;
+    update.promise = this.runMapUpdate(update).finally(() => {
+      if (this.mapUpdateInFlight === update) {
         this.mapUpdateInFlight = null;
       }
     });
-    this.mapUpdateInFlight = { gen, promise: tracked };
-    return tracked;
+    return update.promise;
   }
 
   /**
@@ -540,56 +604,51 @@ export class MapController {
     if (!this.map) {
       return;
     }
+    this.stopMove?.end();
+    // Add-pathway mode holds a stop of the previous feed.
+    this.setMapMode(MapMode.NAVIGATE);
     this.focusedObject = { type: 'none' };
     this.focusedShape = null;
     this.shapeSeq++;
     this.focusedTransfers = { stop_id: '', rows: [] };
     this.transferSeq++;
     this.spotlightRouteIds = null;
-    this.appliedStopsFilterKey = '';
     this.placeMarker?.clear();
-    this.layerManager?.setStopsFilter(null);
     this.layerManager?.clearHighlights();
     this.layerManager?.clearAllLayers();
     this.routeRenderer?.clearRoutes();
   }
 
-  private async runMapUpdate(gen: number): Promise<void> {
+  private async runMapUpdate(update: MapUpdate): Promise<void> {
+    const { gen } = update;
     if (!this.isMapReady()) {
       return;
     }
 
-    // Reset focus state when feed changes
-    this.focusedObject = { type: 'none' };
-    this.focusedShape = null;
-    this.shapeSeq++;
-    this.spotlightRouteIds = null;
-    this.appliedStopsFilterKey = '';
-    this.layerManager?.setStopsFilter(null);
-    this.layerManager?.clearHighlights();
-
-    // Ensure RouteRenderer is initialized (this waits for map style to load)
-    await this.routeRenderer!.ensureInitialized();
-    if (this.feedSuperseded(gen, 'ensureInitialized')) {
-      return;
+    if (update.frame) {
+      this.focusedObject = { type: 'none' };
+      this.focusedShape = null;
+      this.shapeSeq++;
+      this.spotlightRouteIds = null;
+      this.layerManager?.clearHighlights();
     }
 
-    // Reset any spotlight dimming left over from a selection in the old feed
-    this.routeRenderer!.clearHighlight();
-
-    // Clear existing layers
-    this.layerManager!.clearAllLayers();
-    this.routeRenderer!.clearRoutes();
-
-    // Wait for route rendering to complete
-    await this.routeRenderer!.renderRoutes();
-    if (this.feedSuperseded(gen, 'renderRoutes')) {
-      return;
-    }
-    // A page render during the build spotlit routes that had no features yet
-    if (this.spotlightRouteIds) {
-      this.routeRenderer!.highlightRoutes(this.spotlightRouteIds);
-    }
+    // Again when the style changed under the draw, which took its layers.
+    let style: number;
+    do {
+      while (!this.styleReady) {
+        console.log('[MapController] map update waits for the style');
+        await this.map!.once('style.load');
+      }
+      if (this.feedSuperseded(gen, 'style load')) {
+        return;
+      }
+      style = this.styleSeq;
+      await this.drawRoutes();
+      if (this.feedSuperseded(gen, 'renderRoutes')) {
+        return;
+      }
+    } while (style !== this.styleSeq);
 
     // Invalidate cached coord resolver so it rebuilds with the current feed's stops
     this.layerManager!.invalidateCoordResolver();
@@ -599,11 +658,48 @@ export class MapController {
     // After the route and stop layers exist: zones insert themselves below both.
     this.layerManager!.updateZonesLayer();
 
-    // Fit map to show all data. Forced: a newly loaded feed must be framed
-    // even when auto-zoom is off, or it opens on the previous feed's area.
-    this.fitMapToData(true);
+    // The page may have focused something while the layers were being built.
+    this.restoreFocus();
+
+    // Forced: a newly loaded feed must be framed even when auto-zoom is off,
+    // or it opens on the previous feed's area.
+    if (update.frame) {
+      this.fitMapToData(true);
+    }
 
     console.log('Map update completed');
+  }
+
+  /** Empty the map and draw the open feed's routes. */
+  private async drawRoutes(): Promise<void> {
+    this.routeRenderer!.addLayers();
+    // Reset any spotlight dimming left over from a selection in the old feed
+    this.routeRenderer!.clearHighlight();
+    this.layerManager!.clearAllLayers();
+    this.routeRenderer!.clearRoutes();
+    await this.routeRenderer!.renderRoutes();
+  }
+
+  /**
+   * Put the focus back on layers that were just added again. The camera
+   * stays: nothing was navigated to.
+   */
+  private restoreFocus(): void {
+    const obj = this.focusedObject;
+    this.applyFocusedObject(obj, false);
+    // Applying none would also drop the stops a location group page revealed.
+    if (this.spotlightRouteIds) {
+      this.applySpotlight(this.spotlightRouteIds);
+    }
+    this.drawFocusedShape();
+    if (obj.type === 'stop') {
+      this.layerManager?.showTransferEdges(obj.id, this.transfersOf(obj.id));
+    }
+    if (obj.type === 'stop' && this.transfersStale) {
+      this.refreshTransfers(obj.id);
+    }
+    // Back on top of the feed layers just added.
+    this.placeMarker?.redraw();
   }
 
   /**
@@ -613,9 +709,11 @@ export class MapController {
     return !!this.feed?.isOpen && !!this.map;
   }
 
-  public focusFeed(): void {
+  public focusFeed(moveCamera = true): void {
     this.clearHighlights();
-    this.fitMapToData();
+    if (moveCamera) {
+      this.fitMapToData();
+    }
   }
 
   /**
@@ -761,48 +859,24 @@ export class MapController {
     if (!feed?.isOpen) {
       return null;
     }
-
-    if (obj.type === 'stop') {
-      const stop = feed.byKey('stops', obj.id);
-      if (!stop) {
+    switch (obj.type) {
+      case 'stop':
+        return stationIdOfStop(feed, obj.id);
+      case 'pathway':
+        return stationIdOfPathway(feed, obj.id);
+      default:
         return null;
-      }
-      const locationType = parseInt(stop.location_type ?? '0', 10) || 0;
-      if (locationType === 1) {
-        return stop.stop_id;
-      }
-      return stop.parent_station || null;
     }
-
-    if (obj.type === 'pathway') {
-      const pathway = feed.byKey('pathways', obj.id);
-      const fromStop = pathway
-        ? feed.byKey('stops', pathway.from_stop_id ?? '')
-        : null;
-      if (!fromStop) {
-        return null;
-      }
-      if (fromStop.parent_station) {
-        return fromStop.parent_station;
-      }
-      const lt = parseInt(fromStop.location_type ?? '0', 10) || 0;
-      return lt === 1 ? fromStop.stop_id : null;
-    }
-
-    return null;
   }
 
   /**
-   * Fly to the bounding box of a station and its children.
+   * Fly to the bounding box of a station and everything in it.
    */
   private flyToStation(stationId: string): void {
+    const members = new Set(this.stationMembers(stationId));
     const stops = this.feed!.table('stops');
     const coords: [number, number][] = stops
-      .filter(
-        (s) =>
-          (s.stop_id === stationId || s.parent_station === stationId) &&
-          hasValidCoords(s)
-      )
+      .filter((s) => members.has(s.stop_id) && hasValidCoords(s))
       .map((s) => [Number(s.stop_lon), Number(s.stop_lat)]);
 
     if (coords.length === 0) {
@@ -834,44 +908,12 @@ export class MapController {
   }
 
   /**
-   * Narrow the stops layers to the expanded station, and always admit the stops
-   * that have to stay drawn on top of whatever else is showing (the focused
-   * stop's transfer counterparts, which are child platforms often enough that
-   * the default filter would drop them and leave their edge pointing at
-   * nothing). Skipped when the filter is already the one on the map, since
-   * setting it lays out every stop tile again.
-   */
-  private applyStopsFilter(
-    station_id: string | null,
-    keepVisible: string[]
-  ): void {
-    const key = `${station_id ?? ''}|${[...keepVisible].sort().join(',')}`;
-    if (key === this.appliedStopsFilterKey) {
-      return;
-    }
-    this.appliedStopsFilterKey = key;
-
-    // With no station expanded every stop is in, children faded in by zoom
-    // and the kept ones exempt.
-    if (station_id === null) {
-      this.layerManager?.setStopsFilter(null);
-      return;
-    }
-    this.layerManager?.setStopsFilter([
-      'any',
-      ['==', ['get', 'stop_id'], station_id],
-      ['==', ['get', 'station_id'], station_id],
-      ['in', ['get', 'stop_id'], ['literal', keepVisible]],
-    ] as unknown as import('maplibre-gl').FilterSpecification);
-  }
-
-  /**
    * Set the focused object and apply any station expand/collapse side effects.
    */
-  private applyFocusedObject(
-    obj: FocusedObject,
-    keepVisible: string[] = []
-  ): void {
+  private applyFocusedObject(obj: FocusedObject, moveCamera = true): void {
+    if (obj.type !== 'stop' || obj.id !== this.stopMove?.stopId) {
+      this.stopMove?.end();
+    }
     const oldStation = this.deriveExpandedStation();
     const leavingShape = this.focusedObject.type === 'shape';
     this.focusedObject = obj;
@@ -881,18 +923,12 @@ export class MapController {
     const newStation = this.deriveExpandedStation();
     this.layerManager?.setFocusedStop(obj.type === 'stop' ? obj.id : null);
     this.layerManager?.setFocusedZone(obj.type === 'zone' ? obj.id : null);
-
-    // The filter depends on the focused stop, not only on the station: moving
-    // between two platforms of one station changes which transfer counterparts
-    // have to be admitted, so it is recomputed on every call.
-    this.applyStopsFilter(newStation, keepVisible);
-
     this.layerManager?.setExpandedStation(newStation);
     this.layerManager?.setFocusedPathway(
       obj.type === 'pathway' ? obj.id : null
     );
     if (oldStation !== newStation) {
-      if (newStation) {
+      if (newStation && moveCamera) {
         this.flyToStation(newStation);
       }
       this.callbacks.onStationExpandChange?.();
@@ -907,11 +943,12 @@ export class MapController {
     const basemap = this.basemapControl?.getCurrentBasemap() ?? '';
     if (getBasemapStyle(basemap)?.darkStyle) {
       // The basemap follows the theme, so its swap adds every layer again in
-      // the new colours. BasemapControl takes the next style event for the
-      // new style, and painting the old one would fire it too early.
+      // the new colours.
       return;
     }
     this.layerManager?.refreshAccentColor();
+    this.diffLayers?.refreshColors();
+    this.stopMove?.refreshColors();
     this.placeMarker?.redraw();
   }
 
@@ -978,33 +1015,17 @@ export class MapController {
       : [];
   }
 
-  /**
-   * The other endpoint of every transfer naming this stop.
-   *
-   * Types 4 and 5 link two trips rather than two places and are not drawn, so
-   * they are skipped here too, matching `LayerManager.showTransferEdges`.
-   */
+  /** The other end of every transfer drawn for this stop. */
   private transferCounterparts(stop_id: string): string[] {
-    const counterparts = new Set<string>();
-    for (const transfer of this.transfersOf(stop_id)) {
-      const from = transfer.from_stop_id ?? '';
-      const to = transfer.to_stop_id ?? '';
-      const type = Number(transfer.transfer_type ?? 0) || 0;
-      if (type === 4 || type === 5) {
-        continue;
-      }
-      const other = from === stop_id ? to : from;
-      if (other !== '' && other !== stop_id) {
-        counterparts.add(other);
-      }
-    }
-    return [...counterparts];
+    return drawnTransfers(stop_id, this.transfersOf(stop_id))
+      .map(({ other_stop_id }) => other_stop_id)
+      .filter((other) => other !== '' && other !== stop_id);
   }
 
   /**
    * A station plus every stop below it. The mirror of `withAncestors`: the
-   * station filter draws the whole subtree, so the whole subtree has to survive
-   * the route spotlight's dim, not only the platforms a route happens to serve.
+   * whole subtree of an open station has to survive the route spotlight's dim,
+   * not only the platforms a route happens to serve.
    */
   private stationMembers(station_id: string): string[] {
     const stops = this.feed?.isOpen ? this.feed.table('stops') : [];
@@ -1035,6 +1056,14 @@ export class MapController {
       }
     }
     return [...members];
+  }
+
+  /** The routes at a stop or anywhere below it: trips stop at a station's platforms. */
+  private routesServing(stop_id: string): string[] {
+    const route_ids = this.stationMembers(stop_id).flatMap(
+      (id) => this.routeRefs?.routesAtStop(id) ?? []
+    );
+    return [...new Set(route_ids)];
   }
 
   /**
@@ -1080,17 +1109,20 @@ export class MapController {
   /**
    * Highlight specific route: spotlight the route line and reveal all of its
    * stops (visible and clickable at any zoom while selected).
+   *
+   * In every `highlight*` method, `moveCamera` false redraws the highlight of
+   * a page that was already open and leaves the camera where the user has it.
    */
-  public highlightRoute(route_id: string): void {
-    this.interactionHandler?.setHighlightedStop(null);
+  public highlightRoute(route_id: string, moveCamera = true): void {
     this.layerManager?.clearHighlights();
 
     this.applyFocusedObject({ type: 'route', id: route_id });
 
     this.applySpotlight([route_id]);
 
-    // Smoothly fly to route bounds
-    this.flyToRoute(route_id);
+    if (moveCamera) {
+      this.flyToRoute(route_id);
+    }
 
     console.log(`Highlighted route: ${route_id}`);
   }
@@ -1101,6 +1133,52 @@ export class MapController {
    */
   public hoverStop(stop_id: string | null): void {
     this.layerManager?.setHoveredStop(stop_id);
+    this.callbacks.onHover?.(
+      stop_id === null ? null : { type: 'node', id: stop_id }
+    );
+  }
+
+  /** A stop or a pathway pointed at in a list; null ends it. */
+  public hoverObject(object: StationFocus | null): void {
+    this.hoverStop(object?.type === 'node' ? object.id : null);
+    const pathway_id = object?.type === 'pathway' ? object.id : null;
+    this.layerManager?.setHoveredPathway(pathway_id);
+    if (pathway_id !== null) {
+      this.callbacks.onHover?.(object);
+    }
+  }
+
+  /** What the pointer is on in the open station. */
+  private handleMapHover(targets: readonly ClickTarget[]): void {
+    const idsOf = (of: ClickTarget['table']) =>
+      targets
+        .filter(({ table, removed }) => table === of && !removed)
+        .map(({ key }) => key);
+    const pathways = idsOf('pathways');
+    const stops = idsOf('stops');
+    this.layerManager?.setHoveredStops(stops);
+    this.layerManager?.setHoveredPathway(pathways[0] ?? null);
+    this.callbacks.onMapHover?.([...stops, ...pathways]);
+  }
+
+  /** Draw what OpenStreetMap has at the open station; null for none. */
+  public setOsmShapes(
+    shapes: StationShapes | null,
+    level: number | null
+  ): void {
+    this.layerManager?.setOsmShapes(shapes, level);
+  }
+
+  /** The lines at a station, as its marker has them; null until known. */
+  public stationMarker(station_id: string): StopMarker | null {
+    const { feed, routeRefs } = this;
+    if (!feed?.isOpen || !routeRefs) {
+      return null;
+    }
+    const route_ids = new Set(this.routesServing(station_id));
+    return stationMarker(
+      feed.table('routes').filter(({ route_id }) => route_ids.has(route_id))
+    );
   }
 
   /**
@@ -1135,13 +1213,23 @@ export class MapController {
   /**
    * Highlight specific stop
    */
-  public highlightStop(stop_id: string): void {
-    this.drawStop(stop_id);
-    if (this.focusedTransfers.stop_id === stop_id || !this.feed?.isOpen) {
+  public highlightStop(stop_id: string, moveCamera = true): void {
+    this.drawStop(stop_id, moveCamera);
+    this.refreshTransfers(stop_id);
+  }
+
+  /**
+   * Fetch the stop's transfers unless they are the ones held. They live in the
+   * worker: the stop is drawn with what is held, then again once they land if
+   * it is still the focused one.
+   */
+  private refreshTransfers(stop_id: string): void {
+    if (
+      (this.focusedTransfers.stop_id === stop_id && !this.transfersStale) ||
+      !this.feed?.isOpen
+    ) {
       return;
     }
-    // Transfers live in the worker: draw without them, then again once
-    // they land if the stop is still the focused one.
     const seq = ++this.transferSeq;
     const feed = this.feed;
     Promise.all([
@@ -1152,6 +1240,7 @@ export class MapController {
         if (seq !== this.transferSeq) {
           return;
         }
+        this.transfersStale = false;
         this.focusedTransfers = {
           stop_id,
           rows: [...from, ...to.filter((r) => r.from_stop_id !== stop_id)],
@@ -1166,39 +1255,32 @@ export class MapController {
       );
   }
 
-  private drawStop(stop_id: string, fly = true): void {
-    this.interactionHandler?.setHighlightedStop(null);
+  private drawStop(stop_id: string, moveCamera: boolean): void {
     this.layerManager?.clearHighlights();
 
-    // Computed before the filter is applied so the stops admitted by it and the
-    // edges drawn below are the same set.
-    const counterparts = this.transferCounterparts(stop_id);
-    this.applyFocusedObject({ type: 'stop', id: stop_id }, counterparts);
-
-    this.interactionHandler?.setHighlightedStop(stop_id);
+    this.applyFocusedObject({ type: 'stop', id: stop_id }, moveCamera);
 
     // Transfers of this stop only. Cleared by layerManager.clearHighlights(),
     // which every other highlight* call runs first.
     this.layerManager?.showTransferEdges(stop_id, this.transfersOf(stop_id));
 
     // Get routes that serve this stop and spotlight them (line + their stops)
-    const route_ids = this.routeRefs?.routesAtStop(stop_id) ?? [];
-    this.applySpotlight(route_ids.length > 0 ? route_ids : null);
+    this.applySpotlight(this.routesServing(stop_id));
 
-    // Selecting a stop only adds emphasis: the station's other platforms and
-    // the transfer endpoints stay lit whatever the spotlight dims. After
+    // The station's stops and the transfer endpoints stay visible whatever the
+    // spotlight dims. After
     // applySpotlight, which repaints the same layers.
     const station = this.getExpandedStationId();
-    this.layerManager?.setKeptStops([
-      ...(station ? this.stationMembers(station) : []),
-      ...counterparts,
-    ]);
+    this.layerManager?.setKeptStops(
+      station ? this.stationMembers(station) : [],
+      this.transferCounterparts(stop_id)
+    );
 
     // For child stops and stations, applyFocusedObject already flew to the
     // expanded station via flyToStation, skip the individual-stop flyTo so
     // it doesn't override the station fit. Only fly to the stop directly when
     // no station is expanded (i.e. standalone stops).
-    if (fly && this.getExpandedStationId() === null) {
+    if (moveCamera && this.getExpandedStationId() === null) {
       this.flyToStop(stop_id);
     }
     console.log(`Highlighted stop: ${stop_id}`);
@@ -1209,12 +1291,11 @@ export class MapController {
    * when navigation to a pathway originates from the side panel or a URL hash
    * rather than an on-map click.
    */
-  public highlightPathway(pathway_id: string): void {
-    this.interactionHandler?.setHighlightedStop(null);
+  public highlightPathway(pathway_id: string, moveCamera = true): void {
     this.layerManager?.clearHighlights();
     this.applySpotlight(null);
 
-    this.applyFocusedObject({ type: 'pathway', id: pathway_id });
+    this.applyFocusedObject({ type: 'pathway', id: pathway_id }, moveCamera);
 
     console.log(`Highlighted pathway: ${pathway_id}`);
   }
@@ -1223,13 +1304,14 @@ export class MapController {
    * Highlight an on-demand zone and fit the map to its polygon. Mirrors
    * highlightPathway: used when navigation originates off-map.
    */
-  public highlightZone(location_id: string): void {
-    this.interactionHandler?.setHighlightedStop(null);
+  public highlightZone(location_id: string, moveCamera = true): void {
     this.layerManager?.clearHighlights();
     this.applySpotlight(null);
 
     this.applyFocusedObject({ type: 'zone', id: location_id });
-    this.fitToZone(location_id);
+    if (moveCamera) {
+      this.fitToZone(location_id);
+    }
 
     console.log(`Highlighted zone: ${location_id}`);
   }
@@ -1238,8 +1320,7 @@ export class MapController {
    * Draw one shape alone: every route dimmed, the shape's line in its first
    * route's color, its trips' stops revealed, and the camera fit to the line.
    */
-  public highlightShape(shape_id: string): void {
-    this.interactionHandler?.setHighlightedStop(null);
+  public highlightShape(shape_id: string, moveCamera = true): void {
     this.layerManager?.clearHighlights();
     this.applySpotlight(null);
     this.applyFocusedObject({ type: 'shape', id: shape_id });
@@ -1274,7 +1355,9 @@ export class MapController {
           stop_ids: [...this.withAncestors(new Set(uses.stop_ids))],
         };
         this.drawFocusedShape();
-        this.fitToShape();
+        if (moveCamera) {
+          this.fitToShape();
+        }
         console.log(
           `Highlighted shape: ${shape_id} (${coordinates.length} points, ${uses.stop_ids.length} stops)`
         );
@@ -1327,8 +1410,10 @@ export class MapController {
    * Highlight a location group by revealing its member stops and fitting to
    * them. A group has no geometry of its own, so its stops are the highlight.
    */
-  public highlightLocationGroup(location_group_id: string): void {
-    this.interactionHandler?.setHighlightedStop(null);
+  public highlightLocationGroup(
+    location_group_id: string,
+    moveCamera = true
+  ): void {
     this.layerManager?.clearHighlights();
     this.applySpotlight(null);
     this.applyFocusedObject({ type: 'none' });
@@ -1337,7 +1422,9 @@ export class MapController {
     this.layerManager?.setRouteStops([
       ...this.withAncestors(new Set(stop_ids)),
     ]);
-    this.fitToStops(stop_ids);
+    if (moveCamera) {
+      this.fitToStops(stop_ids);
+    }
 
     console.log(
       `Highlighted location group: ${location_group_id} (${stop_ids.length} stops)`
@@ -1420,9 +1507,9 @@ export class MapController {
   }
 
   /**
-   * Clear all highlights
+   * A click on empty space: up to the parent stop, or home without one.
    */
-  private async handleEmptyClick(): Promise<void> {
+  public async handleEmptyClick(): Promise<void> {
     const obj = this.focusedObject;
     const feed = this.feed?.isOpen ? this.feed : null;
 
@@ -1450,7 +1537,6 @@ export class MapController {
   }
 
   public clearHighlights(): void {
-    this.interactionHandler?.setHighlightedStop(null);
     this.layerManager?.clearHighlights();
     this.applySpotlight(null);
     this.applyFocusedObject({ type: 'none' });
@@ -1509,7 +1595,7 @@ export class MapController {
   /**
    * Highlight all routes for a specific agency
    */
-  public highlightAgencyRoutes(agency_id: string): void {
+  public highlightAgencyRoutes(agency_id: string, moveCamera = true): void {
     const routes = this.feed!.table('routes');
     const agencies = this.feed!.table('agency');
     const acceptedIds = agencyRouteFilter(agency_id, agencies.length);
@@ -1525,7 +1611,9 @@ export class MapController {
 
     this.clearHighlights();
     this.applySpotlight(agencyRouteIds);
-    this.fitToRoutes(agencyRouteIds);
+    if (moveCamera) {
+      this.fitToRoutes(agencyRouteIds);
+    }
   }
 
   // ========================================
@@ -1558,6 +1646,82 @@ export class MapController {
    */
   public toggleAddPathwayMode(): void {
     this.interactionHandler?.toggleAddPathwayMode();
+  }
+
+  /** Enter move mode for a stop: the map pans under it until confirmed. */
+  public async startStopMove(stop_id: string): Promise<void> {
+    // An open coordinate field would otherwise commit under the move.
+    await flushInlineEdits();
+    const stop = this.feed?.isOpen ? this.feed.byKey('stops', stop_id) : null;
+    if (!stop || !this.stopMove) {
+      console.warn(`[MapController] cannot move stop ${stop_id}`);
+      return;
+    }
+    this.setMapMode(MapMode.MOVE_STOP);
+    this.lastMovedStop = stop_id;
+    this.callbacks.onStopMoveStart?.();
+    this.stopMove.start(stop, this.layerManager?.stopPosition(stop_id) ?? null);
+    this.layerManager?.setMovedStop(stop_id);
+  }
+
+  public isMovingStop(): boolean {
+    return !!this.stopMove?.stopId;
+  }
+
+  /** Bring a stop page just rendered in line with the move mode. */
+  public syncStopMove(): void {
+    this.stopMove?.syncPanel();
+  }
+
+  /** Do what a click on one of these on the map does. */
+  public async openTargets(targets: ClickTarget[]): Promise<void> {
+    await this.interactionHandler?.openTargets(targets);
+  }
+
+  /**
+   * Highlight the stop or pathway of the open page, and move to it when it is
+   * out of sight: the map was covered while something else was opened. A stop
+   * the user just moved is shown even when auto-zoom is off.
+   */
+  public showOpenObject(state: PageState): void {
+    let stop_ids: string[] = [];
+    if (state.type === 'stop') {
+      this.highlightStop(state.stop_id, false);
+      stop_ids = [state.stop_id];
+    } else if (state.type === 'pathway') {
+      this.highlightPathway(state.pathway_id, false);
+      const pathway = this.feed?.byKey('pathways', state.pathway_id);
+      stop_ids = [pathway?.from_stop_id ?? '', pathway?.to_stop_id ?? ''];
+    }
+    if (!stop_ids.some((stop_id) => this.isOutOfSight(stop_id))) {
+      return;
+    }
+    if (this.isAutoZoomEnabled()) {
+      this.refitFocusedObject();
+    } else if (stop_ids[0] === this.lastMovedStop) {
+      const { top, bottom } = fitPadding(this.map!, 0, this.bottomPadding);
+      this.map!.easeTo({
+        center: this.layerManager!.stopPosition(stop_ids[0])!,
+        offset: [0, (top! - bottom!) / 2],
+      });
+    }
+  }
+
+  /** Whether a stop is drawn outside of the uncovered part of the map. */
+  private isOutOfSight(stop_id: string): boolean {
+    const at = this.layerManager?.stopPosition(stop_id);
+    if (!at || !this.map) {
+      return false;
+    }
+    const { x, y } = this.map.project(at);
+    const { clientWidth, clientHeight } = this.map.getContainer();
+    const covered = fitPadding(this.map, 0, this.bottomPadding);
+    return (
+      x < 0 ||
+      x > clientWidth ||
+      y < covered.top! ||
+      y > clientHeight - covered.bottom!
+    );
   }
 
   // ========================================
@@ -1651,6 +1815,9 @@ export class MapController {
    */
   private handleModeChange(mode: MapMode): void {
     console.log('Map mode changed to:', mode);
+    if (mode !== MapMode.MOVE_STOP) {
+      this.stopMove?.end();
+    }
 
     if (this.callbacks.onModeChange) {
       this.callbacks.onModeChange(mode);
@@ -1696,50 +1863,28 @@ export class MapController {
     this.callbacks.onZoneSelect?.(location_id);
   }
 
-  /**
-   * Handle stop drag completion
-   */
-  private async handleStopDragComplete(
+  /** Write a confirmed move as one patch. The edit listener redraws. */
+  private async writeStopMove(
     stop_id: string,
-    lat: number,
-    lng: number
+    coords: { stop_lat: string; stop_lon: string }
   ): Promise<void> {
-    console.log(`Stop ${stop_id} dragged to: ${lat}, ${lng}`);
-
     try {
-      if (isNaN(lat) || isNaN(lng)) {
-        throw new Error(
-          t('coords.invalid', { lat: String(lat), lng: String(lng) })
-        );
-      }
-      if (lat < -90 || lat > 90) {
-        throw new Error(t('coords.lat', { lat: String(lat) }));
-      }
-      if (lng < -180 || lng > 180) {
-        throw new Error(t('coords.lng', { lng: String(lng) }));
-      }
       const stop = this.feed?.byKey('stops', stop_id);
       if (!stop) {
         throw new Error(`Stop ${stop_id} not found`);
       }
-      // The edit listener redraws the stops and pathways.
-      await this.feed!.apply([
-        updateOp('stops', stop, {
-          stop_lat: lat.toString(),
-          stop_lon: lng.toString(),
-        }),
-      ]);
-      console.log(`Updated coordinates for stop ${stop_id}`);
+      await this.feed!.apply([updateOp('stops', stop, coords)]);
+      console.log(
+        `[MapController] stop ${stop_id} moved to ${coords.stop_lat}, ${coords.stop_lon}`
+      );
     } catch (error) {
-      console.error(`Failed to update coordinates for stop ${stop_id}:`, error);
-
-      // Show error notification
-      const errorMessage =
-        error instanceof Error ? error.message : t('db.unknownError');
-      notify.error(t('map.coordsFailed', { message: errorMessage }));
-
-      // Refresh map to revert visual changes
-      await this.updateMap();
+      console.error(`[MapController] moving stop ${stop_id} failed:`, error);
+      notify.error(
+        t('map.coordsFailed', {
+          message:
+            error instanceof Error ? error.message : t('db.unknownError'),
+        })
+      );
     }
   }
 
@@ -1845,6 +1990,7 @@ export class MapController {
     }
 
     // Destroy modules
+    this.stopMove?.end();
     this.routeRenderer?.destroy();
     this.interactionHandler?.destroy();
     this.basemapControl?.destroy();
@@ -1861,11 +2007,11 @@ export class MapController {
     this.layerManager = null;
     this.interactionHandler = null;
     this.basemapControl = null;
+    this.stopMove = null;
     this.feed = null;
     this.pageStateManager = null;
     this.callbacks = {};
     this.focusedObject = { type: 'none' };
-    this.appliedStopsFilterKey = '';
     this.isInitialized = false;
 
     console.log('MapController destroyed');

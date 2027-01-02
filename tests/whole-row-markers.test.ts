@@ -2,6 +2,10 @@
  * Whole-row issues are marked on the row's key field, not beside the page
  * title: a duplicate_service lands on calendar.txt's service_id.
  * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#check-issues
+ *
+ * No issue outlives its feed: once cleared, nothing is marked or listed until
+ * a pass over the open feed publishes, and that is not "no issues found".
+ * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#feed-scoped-caches
  */
 
 import { strToU8, zipSync } from 'fflate';
@@ -14,7 +18,12 @@ import {
 } from '../src/feed/feed-validate';
 import type { EditorFeed } from '../src/feed/editor-feed';
 import {
+  clearFeedIssues,
+  feedIssuesFromLoadedFeed,
+  feedIssuesNeedRefresh,
+  getFeedIssueGroups,
   getFieldIssues,
+  getTimetableIssuesVersion,
   refreshFeedIssuesIfStale,
   rowTitleIssueMarker,
   setFeedIssueRevalidator,
@@ -85,5 +94,39 @@ describe('Whole-row issue markers', () => {
       getFieldIssues('calendar.txt', 'SV1', 'monday').map((i) => i.code)
     ).not.toContain('duplicate_service');
     expect(() => rowTitleIssueMarker('calendar.txt', 'SV1')).toThrow();
+  });
+});
+
+describe('Issues of a replaced feed', () => {
+  it('are gone before the next pass, which still publishes', async () => {
+    const broken = await sweep({
+      ...FEED,
+      'trips.txt': `${FEED['trips.txt']}\nGONE,SV1,T3`,
+    });
+    let generation = 1;
+    setFeedIssueRevalidator({
+      validate: () => Promise.resolve(broken),
+      source: {} as EditorFeed,
+      getStalenessKey: () => `g${generation}`,
+      getFeedGeneration: () => generation,
+    });
+    await refreshFeedIssuesIfStale();
+    expect(getFieldIssues('trips.txt', 'T3', 'route_id')).not.toEqual([]);
+    expect(feedIssuesFromLoadedFeed()).toBe(true);
+    const timetable = getTimetableIssuesVersion();
+
+    generation = 2;
+    clearFeedIssues();
+
+    expect(getFieldIssues('trips.txt', 'T3', 'route_id')).toEqual([]);
+    expect(getFieldIssues('calendar.txt', 'SV1', 'service_id')).toEqual([]);
+    expect(getFeedIssueGroups()).toEqual([]);
+    expect(getTimetableIssuesVersion()).toBeGreaterThan(timetable);
+    expect(feedIssuesFromLoadedFeed()).toBe(false);
+    expect(feedIssuesNeedRefresh()).toBe(true);
+
+    await refreshFeedIssuesIfStale();
+    expect(feedIssuesFromLoadedFeed()).toBe(true);
+    expect(getFieldIssues('trips.txt', 'T3', 'route_id')).not.toEqual([]);
   });
 });

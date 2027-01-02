@@ -4,12 +4,15 @@
  */
 
 import { mountAppShell } from 'gtfs-zone-web-common/ui/app-shell';
+import { GLYPH } from 'gtfs-zone-web-common/marks/glyphs';
 import { t } from './i18n/messages';
 import { introHtml } from './intro';
 
+const WALK = GLYPH.walk;
+
 // Pointer, add-stop and add-pathway tools, beside the auto-zoom toggle.
 const MAP_TOOLS = `
-  <div class="card card-bordered bg-base-100 shadow-lg p-1 flex-shrink-0 pointer-events-auto">
+  <div id="map-tools" class="card card-bordered bg-base-100 shadow-lg p-1 flex-shrink-0 pointer-events-auto">
     <div class="join">
       <button id="pointer-btn" class="btn btn-sm btn-square join-item btn-primary" title="${t('shell.pointer')}">
         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -23,9 +26,9 @@ const MAP_TOOLS = `
       </button>
       <div class="inline-block join-item" id="add-pathway-tooltip" title="${t('shell.addPathwayExpand')}">
         <button id="add-pathway-btn" class="btn btn-sm btn-square" disabled>
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <circle cx="13.5" cy="4.5" r="1.75" stroke-width="2" />
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 7.5 11 12m0 0-2.5 8M11 12l4 4 .5 4m-2.7-10.8L8.5 10.5m4.7-2 3.8 2.5" />
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="${WALK.fill}" />
+            <path fill="none" stroke="currentColor" stroke-width="${WALK.width}" stroke-linecap="round" stroke-linejoin="round" d="${WALK.stroke}" />
           </svg>
         </button>
       </div>

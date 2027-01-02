@@ -46,7 +46,7 @@ export const timetable: Translation<typeof en> = {
     'Fragt nach einem Zeitversatz und ob die Reihenfolge der Haltestellen umgekehrt werden soll, und legt dann die Kopie mit einer generierten Fahrt-ID an. Kopiert auch die `stop_times` und frequencies.',
   'tt.reverseTripTitle': 'Fahrt {trip} umkehren',
   'tt.reverseTripText':
-    'Kehrt die `stop_times` um und nummeriert sie neu; die Zeiten werden gespiegelt, sodass die Fahrt weiterhin vorwärts läuft. Entfernt den Linienverlauf. `direction_id` bleibt unverändert, Sie sollten es also danach bei der Fahrt anpassen. Lässt sich im Verlauf rückgängig machen.',
+    'Kehrt die `stop_times` um; die Zeiten werden gespiegelt, sodass die Fahrt weiterhin vorwärts läuft. Entfernt den Linienverlauf. `direction_id` bleibt unverändert, Sie sollten es also danach bei der Fahrt anpassen. Lässt sich im Verlauf rückgängig machen.',
   'tt.shiftTripTitle': 'Fahrt {trip} verschieben',
   'tt.shiftTripText':
     'Addiert einen Versatz mit Vorzeichen zu jeder Zeit dieser Fahrt. Die Reihenfolge der Haltestellen bleibt gleich. Lässt sich im Verlauf rückgängig machen.',
@@ -75,6 +75,20 @@ export const timetable: Translation<typeof en> = {
   'tt.addFirstTrip': 'Erste Fahrt anlegen',
   'tt.directionNoTrips': '{name}: Keine Fahrten',
   'tt.error': 'Fehler',
+  'tt.diffRemovedTrips': 'Aus diesem Fahrplan entfernte Fahrten: {count}',
+  'tt.diffRemovedPeriod': 'Aus {trip} entfernter Taktzeitraum',
+  'tt.diffAddedPeriod': 'Hinzugefügter Taktzeitraum',
+  'tt.diffRevertStopTime': 'Diese Haltezeit auf die Referenz zurücksetzen',
+  'tt.diffRemoveStopTime': 'Diese hinzugefügte Haltezeit entfernen',
+  'tt.diffRestoreStopTime': 'Diese entfernte Haltezeit wiederherstellen',
+  'tt.diffRevertTripTimes':
+    'Die Haltezeiten von {trip} auf die Referenz zurücksetzen',
+  'tt.diffRestoreTrip': 'Wiederherstellen',
+  'tt.diffRestoreTripTitle':
+    'Fahrt {trip} mit ihren Haltezeiten wiederherstellen',
+  'tt.diffRestorePeriod': 'Diesen Taktzeitraum wiederherstellen',
+  'tt.diffStopTimeRemoved':
+    'Aus `stop_times.txt` entfernt (`stop_sequence` {sequence}). Mit der Schaltfläche neben der alten Zeit wiederherstellen oder oben eine Zeit eingeben.',
   'tt.noTrips':
     'Dieser Feed hat noch keine Fahrten, daher gibt es keinen Fahrplan.',
   'tt.tripNotFound': 'Die Fahrt {trip} gibt es in diesem Feed nicht.',
@@ -99,6 +113,7 @@ export const timetable: Translation<typeof en> = {
   'tt.noStopTimeYet': 'noch keine stop_time bei dieser Fahrt',
   'tt.moreFields':
     'Die übrigen Felder aus `stop_times.txt` für diese Haltestelle bearbeiten',
+  'tt.moreFieldsLabel': 'Weitere Felder',
   'tt.moreFieldsSet':
     'Hier sind weitere Felder aus `stop_times.txt` gesetzt: Klicken Sie, um sie anzuzeigen und zu bearbeiten',
   'tt.viewCompact': 'Kompakt',

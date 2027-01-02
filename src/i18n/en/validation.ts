@@ -117,9 +117,6 @@ export const validation = {
   'geoIo.notCollection': 'Expected a GeoJSON FeatureCollection, got {type}.',
   'gpx.noPoints': 'No track points found in GPX file',
   'gpx.noValidPoints': 'No valid track points found in GPX file',
-  'coords.invalid': 'Invalid coordinates: lat={lat}, lng={lng}',
-  'coords.lat': 'Invalid latitude: {lat}. Must be between -90 and 90',
-  'coords.lng': 'Invalid longitude: {lng}. Must be between -180 and 180',
   'stopRule.stationWithParent':
     "a station (`location_type`=1) must not have a `parent_station`, found '{parent}'",
   'stopRule.parentRequired':
@@ -257,19 +254,24 @@ export const validation = {
   'transferRule.walkingSpeed':
     '`min_transfer_time`={time} s is too short to walk {distance} at {speed}',
   'calendarRule.noActiveDay': 'monday to sunday are all 0',
-  'calendarRule.expired': 'the service last runs on {date}, before today',
+  'calendarRule.expired': 'the service is last active on {date}, before today',
   'calendarRule.feedExpiration':
     '`feed_end_date` {date} is within {days} days; publish a feed valid until at least {suggested}',
   'calendarRule.futureFeed':
     '`feed_start_date` {date} is after today ({today})',
   'calendarRule.futureCalendar':
-    'no service runs before {date}, after today ({today})',
+    'no service is active before {date}, after today ({today})',
   'calendarRule.gap': 'none between {from} and {to} ({days} days)',
   'calendarRule.bigGap': 'the service pauses: {gaps}',
   'calendarRule.extendsFar':
-    'the service runs until {date}, more than {days} days from today',
+    'the service is active until {date}, more than {days} days from today',
+  'calendarRule.beforeFeed':
+    'active from {date}, before `feed_start_date` {bound}',
+  'calendarRule.afterFeed':
+    'active until {date}, after `feed_end_date` {bound}',
+  'calendarRule.cannotTrim': 'cannot be trimmed to the feed dates',
   'calendarRule.feedBeyondWindow':
-    '`feed_info` covers {feedStart} to {feedEnd}, but services run {start} to {end}, more than {days} days apart',
+    '`feed_info` covers {feedStart} to {feedEnd}, but services are active {start} to {end}, more than {days} days apart',
   'fareRule.transferCountRequired':
     '`transfer_count` is required when `from_leg_group_id` equals `to_leg_group_id`',
   'fareRule.transferCountInvalid':

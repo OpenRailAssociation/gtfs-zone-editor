@@ -1,5 +1,5 @@
 /**
- * The editor's hash codec: its nine page variants and the routed content modal
+ * The editor's hash codec: its ten page variants and the routed content modal
  * on top, as URL search params. Kept free of the DOM so it can be tested alone.
  */
 
@@ -12,6 +12,9 @@ import {
   MODAL_TYPES,
   isPageState,
 } from '../types/page-state';
+
+/** `modal_changed=1`: Files shows only the rows that differ. */
+export const CHANGED_ROWS_PARAM = 'modal_changed';
 
 /**
  * Read the modal dimension out of a parsed hash.  An unknown modal name is
@@ -51,7 +54,9 @@ function parseModalParams(params: URLSearchParams): ModalState | null {
     type: type as PaneModalType,
     ...(table !== null && { table }),
     ...(row !== null && { row }),
-  };
+    ...(type === 'files' &&
+      params.get(CHANGED_ROWS_PARAM) === '1' && { changed: true }),
+  } as ModalState;
 }
 
 export const pageStateCodec: PageStateCodec<PageState> = {
@@ -94,6 +99,13 @@ export const pageStateCodec: PageStateCodec<PageState> = {
         params.set('shape', pageState.shape_id);
         break;
 
+      // Two params, since a composite key holds `:` and a table could not be
+      // split back off it.
+      case 'removed':
+        params.set('removed_table', pageState.table);
+        params.set('removed_key', pageState.key);
+        break;
+
       default:
         break;
     }
@@ -120,6 +132,9 @@ export const pageStateCodec: PageStateCodec<PageState> = {
         if (modal.row !== undefined) {
           params.set('modal_row', modal.row);
         }
+        if (modal.type === 'files' && modal.changed) {
+          params.set(CHANGED_ROWS_PARAM, '1');
+        }
       }
     }
 
@@ -127,7 +142,7 @@ export const pageStateCodec: PageStateCodec<PageState> = {
   },
 
   /**
-   * Priority: stop -> pathway -> zone -> location_group -> shape -> service (no
+   * Priority: removed -> stop -> pathway -> zone -> location_group -> shape -> service (no
    * route) -> route -> agency -> home. The `load=` command param is not page
    * state and is ignored with every other unknown param.
    */
@@ -135,6 +150,16 @@ export const pageStateCodec: PageStateCodec<PageState> = {
     const modal = parseModalParams(params);
     const withModal = (state: PageState): PageState =>
       modal ? { ...state, modal } : state;
+
+    const removedTable = params.get('removed_table');
+    const removedKey = params.get('removed_key');
+    if (removedTable !== null && removedKey !== null) {
+      return withModal({
+        type: 'removed',
+        table: removedTable,
+        key: removedKey,
+      });
+    }
 
     if (params.has('stop')) {
       return withModal({ type: 'stop', stop_id: params.get('stop')! });

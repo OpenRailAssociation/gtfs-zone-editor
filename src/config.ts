@@ -15,21 +15,21 @@ export const CONFIG = {
   // Editor (table view)
   // Rows the Files grid loads; a longer table shows its first rows only.
   FILES_GRID_MAX_ROWS: 100_000,
+  // Differing rows it loads at a time when it shows only those.
+  FILES_CHANGED_PAGE_ROWS: 1_000,
   CLUSTERIZE_ROWS_IN_BLOCK: 50,
   CLUSTERIZE_BLOCKS_IN_CLUSTER: 4,
 
-  // Long lists (home services, top-bar modals): rows a lazy list appends per
+  // Long lists (top-bar modals): rows a lazy list appends per
   // page as it scrolls.
   MODAL_LIST_ROWS: 50,
-  // Timetable browser: services above which a section lists each route's
-  // timetables instead of drawing a route x service matrix.
-  TIMETABLE_BROWSER_MAX_COLUMNS: 30,
+  // Timetable browser: routes, each with the rows of its services, a page
+  // appends.
+  TIMETABLE_BROWSER_ROUTES: 25,
   // Timetable opened on a trip: how long its column highlight holds before
   // fading, and how long the fade takes.
   TRIP_HIGHLIGHT_MS: 1_200,
   TRIP_HIGHLIGHT_FADE_MS: 1_000,
-  // Calendar month grid: service chips a day appends per page as it scrolls.
-  CALENDAR_DAY_CHIPS: 12,
 
   // Enum menus: option count above which the searchable modal opens instead.
   ENUM_MODAL_THRESHOLD: 15,
@@ -82,13 +82,6 @@ export const CONFIG = {
   // from here every stop is drawn in full.
   NEW_STOP_ZOOM: 12.5,
 
-  // Map spotlight: opacity/width treatment applied when a route is
-  // selected. Non-matching routes dim; the matched route's line and casing get
-  // a width bump.
-  SPOTLIGHT_ROUTE_DIM: 0.2,
-  SPOTLIGHT_LINE_BUMP: 1.35,
-  SPOTLIGHT_CASING_BUMP: 1.3,
-
   // Map spotlight: zoom range over which the direction arrows on the single
   // spotlighted route fade in, and their opacity once faded in. Ends above
   // the zooms the stops fade in over, so arrows appear last.
@@ -107,11 +100,11 @@ export const CONFIG = {
   MAP_TILE_TOLERANCE: 0.5,
   MAP_TILE_BUFFER: 64,
 
-  // Map spotlight: line-sort-key applied to the focused route so it paints
-  // above every other route. Far above any natural key (max ~90999).
+  // Map spotlight: line-sort-key of the focused route in the click area, so it wins
+  // a click over every other route. Far above any natural key (max ~90999).
   SPOTLIGHT_SORT_KEY: 1_000_000,
 
-  // Which day a week starts on in the calendar input and the month grid, 0 for
+  // Which day a week starts on in the calendar input and the service calendar, 0 for
   // Sunday through 6 for Saturday. The other gtfs.zone apps answer this
   // differently, so `calendar-input.ts` takes it as an argument rather than
   // holding an opinion.
@@ -126,4 +119,8 @@ export const CONFIG = {
   // unlike gtfs-zone-rt-viewer, this app has no local realtime stack to talk to in
   // dev.
   RT_BASE: 'https://rt.gtfs.zone',
+
+  // Folder whose osm-cells/ has the OSM shapes, published by
+  // gtfs-zone-stations. Asked only while the reader has the shapes on.
+  STATIONS_DATA: 'https://stations-data.gtfs.zone/',
 } as const;

@@ -98,7 +98,7 @@ import {
   duplicateSets,
   hashNumbers,
   nearStopSets,
-  serviceSignature,
+  serviceDaysKey,
   splitEqual,
 } from '../utils/duplicate-sets';
 import {
@@ -111,6 +111,7 @@ import {
   unreachableLocations,
   unreachableProblem,
 } from '../utils/pathway-rules';
+import { addedOutsideProblem } from '../utils/added-outside';
 import { isRedundantException } from '../utils/redundant-exceptions';
 import {
   elevatorEndpoints,
@@ -163,7 +164,13 @@ import {
   serviceRuns,
   totalServiceWindow,
 } from '../utils/calendar-rules';
+import { feedInfoBounds } from '../utils/feed-bounds';
 import { todayGtfsDate } from '../utils/gtfs-date';
+import {
+  activeOutside,
+  dayBounds,
+  outsideFeedProblem,
+} from '../utils/service-trim';
 import {
   buildStopCoordResolver,
   hasValidCoords,
@@ -206,10 +213,20 @@ export interface ValidationEntity {
   /** Value of that field. */
   value: string;
   /**
-   * A cleanup's proposal: the value it writes, rows it deletes with it, and
-   * for a merge the ids merged into the row.
+   * What a service's issue is about in place of `field`: fields of its
+   * `calendar` row and dates, which its page marks.
    */
-  cleanup?: { after: string; removes?: number; members?: string[] };
+  concerns?: { fields: string[]; dates: string[] };
+  /**
+   * A cleanup's proposal: the value it writes, rows it deletes and inserts
+   * with it, and for a merge the ids merged into the row.
+   */
+  cleanup?: {
+    after: string;
+    removes?: number;
+    adds?: number;
+    members?: string[];
+  };
   /** The full message, shown in place of `field: value` (deep pass issues). */
   detail?: string;
   /** The message by key and raw values, shown in place of `field: value`. */
@@ -2924,6 +2941,7 @@ const PASSES: [string, (c: Sweep) => Pass | void][] = [
   ['redundantExceptions', redundantExceptions],
   ['feedInfoWindow', feedInfoWindow],
   ['serviceDates', serviceDates],
+  ['addedDates', addedDates],
   ['duplicateShapes', duplicateShapes],
   ['duplicateServices', duplicateServices],
   ['duplicateStops', duplicateStops],
@@ -3230,7 +3248,7 @@ function* feedInfoWindow(c: Sweep): Pass {
     }
     c.push(
       'info',
-      `feed_info ${field} ${value}, services run ${field === 'feed_start_date' ? 'from' : 'until'} ${edge}`,
+      `feed_info ${field} ${value}, services are active ${field === 'feed_start_date' ? 'from' : 'until'} ${edge}`,
       'service_window_outside_feed_period',
       GTFS_TABLES.FEED_INFO,
       null,
@@ -3405,6 +3423,110 @@ function* serviceDates(c: Sweep): Pass {
       }
     }
   });
+
+  // Services active outside the feed's dates, one issue each
+  const bounds = dayBounds(feedInfoBounds(feedInfos));
+  if (!bounds) {
+    return;
+  }
+  const outside = new Map<string, Row[]>();
+  for (const [id, serviceRunsOf] of runs) {
+    if (activeOutside(serviceRunsOf, bounds)) {
+      outside.set(id, []);
+    }
+  }
+  if (outside.size === 0) {
+    return;
+  }
+  for (const row of dateRows) {
+    outside.get((row.service_id ?? '').trim())?.push(row);
+  }
+  for (const [id, dates] of outside) {
+    const calIndex = calendarAt.get(id);
+    const calendar =
+      calIndex === undefined ? undefined : calendarRows[calIndex];
+    const problem = outsideFeedProblem(runs.get(id)!, calendar, dates, bounds);
+    // A service without a calendar row is named by its first date outside.
+    const row =
+      calendar ??
+      dates.find((date) => (date.date ?? '').trim() === problem.dates[0])!;
+    const index = calIndex ?? dateRows.indexOf(row);
+    const file = calendar ? calFile : datesFile;
+    const field = calendar ? 'service_id' : 'date';
+    c.push(
+      'info',
+      `Row ${index + 1}: ${problem.message}`,
+      'service_outside_feed_dates',
+      file,
+      index + 1,
+      {
+        file,
+        id: rowId(tableOf(file), row),
+        field,
+        value: row[field] ?? '',
+        detail: problem.message,
+        concerns: { fields: problem.fields, dates: problem.dates },
+        ...(problem.trim && {
+          cleanup: {
+            after: problem.trim.range.join(' '),
+            removes: problem.trim.removes,
+          },
+        }),
+      }
+    );
+  }
+}
+
+/**
+ * added_date_outside_service_dates: once per service with a usable `calendar`
+ * range and an added date outside it (`addedOutsideProblem`).
+ */
+function* addedDates(c: Sweep): Pass {
+  const calendars = new Map<string, { row: Row; index: number }>();
+  allRows(c.s, 'calendar').forEach((row, index) => {
+    const id = row.service_id ?? '';
+    if (id !== '' && !calendars.has(id)) {
+      calendars.set(id, { row, index });
+    }
+  });
+  if (calendars.size === 0) {
+    return;
+  }
+  const exceptions = new Map<string, Row[]>();
+  yield* eachRow(c.s, 'calendar_dates', (row) => {
+    const id = row.service_id ?? '';
+    const list = exceptions.get(id);
+    if (list) {
+      list.push(row);
+    } else if (calendars.has(id)) {
+      exceptions.set(id, [row]);
+    }
+  });
+  for (const [id, { row, index }] of calendars) {
+    const problem = addedOutsideProblem(row, exceptions.get(id) ?? []);
+    if (!problem) {
+      continue;
+    }
+    c.push(
+      'info',
+      `Service '${id}' has ${problem.dates.length} added dates outside its start and end date`,
+      'added_date_outside_service_dates',
+      GTFS_TABLES.CALENDAR,
+      index + 1,
+      {
+        file: GTFS_TABLES.CALENDAR,
+        id: rowId('calendar', row),
+        field: 'service_id',
+        value: problem.range.join(' '),
+        concerns: { fields: [], dates: problem.dates },
+        cleanup: {
+          after: problem.extended.join(' '),
+          adds: problem.adds,
+          removes: problem.removes,
+        },
+      }
+    );
+  }
 }
 
 /**
@@ -3480,10 +3602,8 @@ function* duplicateShapes(c: Sweep): Pass {
 }
 
 /**
- * duplicate_service: services with the same calendar row (days and range, or
- * none) and the same calendar_dates rows (`serviceSignature`), so they run on
- * the same dates. `cleanup.removes` counts the merged services' calendar_dates
- * rows.
+ * duplicate_service: services that run on the same days (`serviceDaysKey`).
+ * `cleanup.removes` counts the merged services' calendar_dates rows.
  */
 function* duplicateServices(c: Sweep): Pass {
   const calendars = new Map<string, Row>();
@@ -3500,20 +3620,23 @@ function* duplicateServices(c: Sweep): Pass {
       dates.set(sid, [row]);
     }
   });
-  const bySignature = new Map<string, string[]>();
+  const byDays = new Map<string, string[]>();
   for (const sid of new Set([...calendars.keys(), ...dates.keys()])) {
     if (sid === '') {
       continue;
     }
-    const key = serviceSignature(calendars.get(sid), dates.get(sid) ?? []);
-    const ids = bySignature.get(key);
+    const key = serviceDaysKey(calendars.get(sid), dates.get(sid) ?? []);
+    if (key === null) {
+      continue;
+    }
+    const ids = byDays.get(key);
     if (ids) {
       ids.push(sid);
     } else {
-      bySignature.set(key, [sid]);
+      byDays.set(key, [sid]);
     }
   }
-  for (const set of duplicateSets(bySignature.values())) {
+  for (const set of duplicateSets(byDays.values())) {
     const removes = set.members.reduce(
       (sum, id) => sum + (dates.get(id)?.length ?? 0),
       0

@@ -156,19 +156,55 @@ export const issues: Translation<typeof en> = {
     'zwischen Haltestellen, die {min} bis {max} auseinanderliegen',
   'issues.transferWalkingSpeed':
     'deren `min_transfer_time` einen Fußweg schneller als {speed} verlangt',
-  'issues.noActiveDay': 'deren Dienst an keinem Wochentag fährt',
-  'issues.expiredCalendar': 'deren Dienst abgelaufen ist',
+  'issues.noActiveDay': 'deren Service an keinem Wochentag aktiv ist',
+  'issues.expiredCalendar': 'deren Service abgelaufen ist',
   'issues.feedExpiration7': 'deren `feed_end_date` innerhalb von 7 Tagen liegt',
   'issues.feedExpiration30':
     'deren `feed_end_date` innerhalb von 30 Tagen liegt',
   'issues.futureFeed': 'deren `feed_start_date` nach heute liegt',
   'issues.futureCalendar':
-    'des ersten Dienstes, wenn alle Dienste nach heute beginnen',
-  'issues.bigGapInService': 'deren Dienst mehr als 13 Tage pausiert',
+    'des ersten Service, wenn alle Services nach heute beginnen',
+  'issues.bigGapInService': 'deren Service mehr als 13 Tage pausiert',
   'issues.serviceExtendsFar':
-    'deren Dienst mehr als zwei Jahre im Voraus fährt',
+    'deren Service mehr als zwei Jahre im Voraus aktiv ist',
+  'issues.serviceOutsideFeed':
+    'deren Service außerhalb der Feed-Daten aktiv ist',
+  'issues.serviceOutsideFeedNote':
+    'Diese Services sind vor `feed_start_date` oder nach `feed_end_date` aus `feed_info` aktiv, daher können Validatoren und Routenplaner diese Tage ignorieren. Kürzen setzt `start_date` und `end_date` auf die Feed-Daten und löscht die Ausnahmen darüber hinaus. Wenn die Tage stimmen, ändern Sie stattdessen die Feed-Daten.',
+  'issues.trimService': 'Auf Feed-Daten kürzen',
+  'issues.trimServiceApply_one': '{count} Service kürzen',
+  'issues.trimServiceApply_other': '{count} Services kürzen',
+  'issues.trimServiceConfirm':
+    '{services} auf die Feed-Daten kürzen? `start_date` und `end_date` werden verschoben. Ein einziges Rückgängigmachen stellt alles wieder her.',
+  'issues.trimServiceDeleteConfirm':
+    '{services} auf die Feed-Daten kürzen? `start_date` und `end_date` werden verschoben, darüber hinaus gelöscht: {exceptions}. Ein einziges Rückgängigmachen stellt alles wieder her.',
+  'issues.trimTo': 'Kürzen auf {range}',
+  'issues.trimToDelete': 'Kürzen auf {range}, {exceptions} löschen',
+  'issues.addedOutside':
+    'mit hinzugefügten Daten außerhalb des eigenen Start- und Enddatums',
+  'issues.addedOutsideNote':
+    'Diese Services haben `calendar_dates`-Zeilen, die den Service vor `start_date` oder nach `end_date` aus `calendar` hinzufügen. Das ist gültig und die Tage sind aktiv, aber ein hinzugefügtes Datum weit weg von den anderen ist oft ein Fehler. Erweitern verschiebt `start_date` und `end_date` bis zu den hinzugefügten Daten und passt `calendar_dates` an, sodass dieselben Tage aktiv bleiben. Löschen macht die hinzugefügten Daten inaktiv.',
+  'issues.addedDates_one': '{count} hinzugefügtes Datum',
+  'issues.addedDates_other': '{count} hinzugefügte Daten',
+  'issues.movedDates_one': '{count} Start- oder Enddatum',
+  'issues.movedDates_other': '{count} Start- und Enddaten',
+  'issues.extendOrDeleteAdded': 'Erweitern auf {range} oder {dates} löschen',
+  'issues.extendService': 'Auf hinzugefügte Daten erweitern',
+  'issues.extendServiceApply_one': '{count} Service erweitern',
+  'issues.extendServiceApply_other': '{count} Services erweitern',
+  'issues.extendServiceConfirm':
+    '{services} auf die hinzugefügten Daten erweitern? Verschoben: {moved}; hinzugefügt: {added}; gelöscht: {deleted}. Dieselben Tage bleiben aktiv. Ein einziges Rückgängigmachen stellt alles wieder her.',
+  'issues.deleteAdded': 'Hinzugefügte Daten löschen',
+  'issues.deleteAddedApply_one':
+    'Hinzugefügte Daten von {count} Service löschen',
+  'issues.deleteAddedApply_other':
+    'Hinzugefügte Daten von {count} Services löschen',
+  'issues.deleteAddedConfirm_one':
+    '{dates} aus {services} löschen? {count} Tag wird inaktiv. Ein einziges Rückgängigmachen stellt alles wieder her.',
+  'issues.deleteAddedConfirm_other':
+    '{dates} aus {services} löschen? {count} Tage werden inaktiv. Ein einziges Rückgängigmachen stellt alles wieder her.',
   'issues.feedBeyondWindow':
-    'deren Feed-Daten mehr als 14 Tage über die Dienste hinausreichen',
+    'deren Feed-Daten mehr als 14 Tage über die Services hinausreichen',
   'issues.unusableTrip': 'mit nur einer stop_time',
   'issues.missingTripEdge':
     'die eine Fahrt ohne `arrival_time` oder `departure_time` beginnen oder beenden',
@@ -312,16 +348,16 @@ export const issues: Translation<typeof en> = {
   'issues.redundantExceptions':
     '`calendar_dates`-Zeilen, die den Kalender wiederholen',
   'issues.redundantExceptionsNote':
-    'Diese Ausnahmen fügen ein Datum hinzu, an dem der Kalender des Service ohnehin gilt, oder entfernen eines, an dem er nicht gilt: Sie ändern nichts. Nach dem Löschen bleiben die Verkehrstage jedes Service unverändert.',
+    'Diese Ausnahmen fügen den Service an einem Datum hinzu, an dem er laut Kalender schon aktiv ist, oder entfernen ihn an einem, an dem er inaktiv ist: Sie ändern nichts. Nach dem Löschen bleiben die aktiven Tage jedes Service unverändert.',
   'issues.deleteRedundant': 'Ausnahmen löschen',
   'issues.deleteRedundantApply_one': '{count} Service bereinigen',
   'issues.deleteRedundantApply_other': '{count} Services bereinigen',
   'issues.deleteRedundantConfirm':
-    '{exceptions} aus {services} löschen? Die Verkehrstage bleiben gleich. Ein einziges Rückgängigmachen stellt alles wieder her.',
+    '{exceptions} aus {services} löschen? Die aktiven Tage bleiben gleich. Ein einziges Rückgängigmachen stellt alles wieder her.',
   'issues.feedStartsLate': '`feed_start_date` nach dem ersten Betriebstag',
   'issues.feedEndsEarly': '`feed_end_date` vor dem letzten Betriebstag',
   'issues.feedInfoWindowNote':
-    'Services aus calendar oder `calendar_dates` verkehren außerhalb der Daten, die `feed_info` für den Feed angibt, daher können Validatoren und Routenplaner diese Tage ignorieren. Erweitern setzt das Datum auf den Rand des Betriebszeitraums; die Services bleiben unverändert.',
+    'Services aus calendar oder `calendar_dates` sind außerhalb der Daten aktiv, die `feed_info` für den Feed angibt, daher können Validatoren und Routenplaner diese Tage ignorieren. Erweitern setzt das Datum auf den Rand des Betriebszeitraums; die Services bleiben unverändert.',
   'issues.widenFeedDates': 'Auf Services erweitern',
   'issues.widenFeedDatesApply_one': '{count} Datumsangabe erweitern',
   'issues.widenFeedDatesApply_other': '{count} Datumsangaben erweitern',
@@ -330,9 +366,9 @@ export const issues: Translation<typeof en> = {
   'issues.duplicateShapes': 'Identische Shapes',
   'issues.duplicateShapesNote':
     'Diese Shapes haben dieselben Punkte und dasselbe `shape_dist_traveled` in derselben Reihenfolge. Zusammenführen verweist ihre Fahrten auf die erste Shape jeder Gruppe und löscht die anderen, jede Fahrt zeichnet also dieselbe Linie.',
-  'issues.duplicateServices': 'Services mit denselben Verkehrstagen',
+  'issues.duplicateServices': 'Services, die an denselben Tagen aktiv sind',
   'issues.duplicateServicesNote':
-    'Diese Services haben dieselbe calendar-Zeile (Wochentage und Zeitraum, oder keine) und dieselben `calendar_dates`-Zeilen. Zusammenführen verweist ihre Fahrten und Timeframes auf den ersten Service jeder Gruppe und löscht die anderen, jede Fahrt verkehrt also an denselben Tagen.',
+    'Diese Services sind an denselben Tagen aktiv, auch wenn ihre Zeilen in `calendar` und `calendar_dates` es anders ausdrücken. Beim Zusammenführen werden ihre Fahrten und Zeitfenster dem ersten Service jeder Gruppe zugeordnet und die anderen gelöscht; jede Fahrt behält also ihre Tage.',
   'issues.duplicateStops': 'Nahe Haltestellen mit gleichem Namen',
   'issues.duplicateStopsNote':
     'Diese Haltestellen haben dieselben `stop_name`, `location_type`, `parent_station`, `platform_code`, `stop_code` und `level_id` und liegen höchstens {distance} auseinander. Zusammenführen verweist ihre `stop_times`, transfers und Unterhaltestellen auf die erste Haltestelle jeder Gruppe und löscht die anderen. Prüfen Sie jede Gruppe: Haltestellen für entgegengesetzte Richtungen können denselben Namen tragen.',
@@ -403,6 +439,7 @@ export const issues: Translation<typeof en> = {
   'check.pass.redundantExceptions': 'überflüssige Ausnahmen',
   'check.pass.feedInfoWindow': 'Feed-Zeitraum',
   'check.pass.serviceDates': 'Betriebstage',
+  'check.pass.addedDates': 'hinzugefügte Daten',
   'check.pass.duplicateShapes': 'doppelte Linienverläufe',
   'check.pass.duplicateServices': 'doppelte Betriebskalender',
   'check.pass.duplicateStops': 'doppelte Haltestellen',

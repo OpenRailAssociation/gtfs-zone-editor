@@ -17,7 +17,12 @@ import {
   wireAutoZoomControl,
 } from 'gtfs-zone-web-common/map/auto-zoom';
 import type { EditorFeed } from '../feed/editor-feed';
-import { createEmptyFeed, loadFeed, restoreFeed } from '../feed/feed-loader';
+import {
+  createEmptyFeed,
+  feedLoadInFlight,
+  loadFeed,
+  restoreFeed,
+} from '../feed/feed-loader';
 import {
   deleteStoredFeed,
   listStoredFeeds,
@@ -63,8 +68,18 @@ import {
 } from '../utils/spec-origin';
 import { googleExtension } from 'gtfs-zone-web-common/gtfs/spec/extensions/google';
 import { t, tHtml } from '../i18n/messages';
-import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
-import { fileNameLink } from 'gtfs-zone-web-common/gtfs/field';
+import { onPageDiffChanged, pageDiffSummary } from './page-diff';
+import { diffFileName } from '../utils/diff-changes';
+import { diffDot } from '../utils/diff-field';
+import {
+  fileDiffDot,
+  fileDiffKey,
+  referenceOnlyFiles,
+} from '../utils/files-diff';
+import { isDiffFile } from '../feed/diff-files';
+import { urlHost, type ReferenceChoice } from '../utils/diff-mode';
+import { FULL_SCREEN_MODAL_BOX, setModalWidth } from '../utils/modal-box';
+import { renderCount } from '../utils/count-text';
 
 /** Row count of a table file, or line count of a non-spec entry. */
 interface FileCounts {
@@ -150,6 +165,8 @@ export class UIController {
   /** Overlay files the user added to the Files list, for one feed generation. */
   /** The file the Files modal is showing, null on the list. */
   private shownFile: string | null = null;
+  /** Files the Files list shows from the diff, being in the reference only. */
+  private referenceOnly = new Set<string>();
   private addedExtensionFiles: { gen: number; files: Set<string> } = {
     gen: -1,
     files: new Set(),
@@ -377,8 +394,46 @@ export class UIController {
     this.updateMapToolButtonState();
   }
 
+  /**
+   * Save what is still being typed into the open feed, before a load releases
+   * it: after the load the text would be dropped.
+   */
+  private async savePendingEdits(): Promise<void> {
+    if (!this.feed?.isOpen) {
+      return;
+    }
+    await flushInlineEdits();
+    await this.editor?.saveCurrentFileChanges();
+  }
+
+  /**
+   * After a load that failed or was cancelled: redraw the feed that was
+   * reopened, or open another when none was. `before` is the feed that was
+   * open when the load started.
+   */
+  private async recoverFromFailedLoad(before: {
+    id: string | null;
+    generation: number;
+  }): Promise<void> {
+    const feed = this.feed!;
+    if (!feed.isOpen) {
+      await this.openFallbackFeed();
+    } else if (feed.feedGeneration !== before.generation) {
+      // An open modal still shows rows read before the feed was reopened.
+      await getPageStateManager().clearModal();
+      await this.refreshAfterFeedSwap({
+        navigateHome: feed.feedId !== before.id,
+      });
+    }
+  }
+
+  private openFeedMark(): { id: string | null; generation: number } {
+    return { id: this.feed!.feedId, generation: this.feed!.feedGeneration };
+  }
+
   /** `refresh: false` leaves the post-load refresh to the caller (boot). */
   async loadGTFSFile(file: File, { navigateHome = true, refresh = true } = {}) {
+    const before = this.openFeedMark();
     try {
       console.log('Loading GTFS file:', file.name);
 
@@ -389,6 +444,7 @@ export class UIController {
         throw new Error(t('load.notZip'));
       }
 
+      await this.savePendingEdits();
       await loadFeed(this.feed!, { file }, file.name);
       const unknownFiles = (await categorizeFiles(this.feed!)).additional;
       if (unknownFiles.length > 0) {
@@ -411,9 +467,11 @@ export class UIController {
 
       console.timeEnd('[GTFS] loadGTFSFile total');
     } catch (error) {
-      // A cancelled load leaves whatever feed was already loaded untouched.
       if (error instanceof LoadCancelledError) {
         notify.info(t('common.loadCancelled'));
+        if (refresh) {
+          await this.recoverFromFailedLoad(before);
+        }
         return;
       }
       console.error('Error loading GTFS file:', error);
@@ -435,6 +493,9 @@ export class UIController {
           },
         ],
       });
+      if (refresh) {
+        await this.recoverFromFailedLoad(before);
+      }
     }
   }
 
@@ -493,6 +554,7 @@ export class UIController {
     const result = await showLoadModal(
       initialUrl ? null : this.currentSelection,
       {
+        boxClassName: FULL_SCREEN_MODAL_BOX,
         realtime: false,
         library: await this.feedLibrary((id) => {
           openDeleted ||= id === openId;
@@ -528,11 +590,67 @@ export class UIController {
   }
 
   /**
+   * The load modal as a picker for diff mode's reference: the stored feeds
+   * other than the open one, the catalog, a URL or a file. Null on cancel.
+   */
+  async pickReference(): Promise<ReferenceChoice | null> {
+    const openId = this.feed?.feedId ?? null;
+    const feeds = (await listStoredFeeds()).filter((s) => s.id !== openId);
+    const library: FeedLibrary | undefined =
+      feeds.length === 0
+        ? undefined
+        : {
+            feeds: feeds.map((s) => ({
+              id: s.id,
+              name: s.label,
+              ...s.counts,
+              edits: s.currentVersion,
+              bytes: storedBytes(s) || undefined,
+              lastOpened: s.lastOpened,
+              sourceUrl: s.sourceUrl ?? undefined,
+              sourceModified: s.sourceModified ?? undefined,
+            })),
+          };
+    const result = await showLoadModal(null, {
+      boxClassName: FULL_SCREEN_MODAL_BOX,
+      realtime: false,
+      library,
+    });
+
+    if (!result) {
+      return null;
+    }
+    if (result.kind === 'offer') {
+      throw new Error(`[UIController] unexpected load offer ${result.id}`);
+    }
+    if (result.kind === 'stored') {
+      const label = feeds.find((s) => s.id === result.id)?.label ?? result.id;
+      return { source: { stored: result.id }, label };
+    }
+    const src = result.selection.scheduled;
+    if (!src) {
+      return null;
+    }
+    if (src.kind === 'file') {
+      return { source: { file: src.file }, label: src.file.name };
+    }
+    const generic = [
+      commonT('load.customScheduledLabel'),
+      t('load.linkedFeed'),
+    ].includes(src.label);
+    return {
+      source: { url: resolvedScheduledUrl(src) },
+      label: generic ? urlHost(src.url) : src.label,
+    };
+  }
+
+  /**
    * Open stored feed `id` in place of the current one. On a failure or a
    * cancel, the active feed is reopened, or an empty one started.
    */
   async switchToStoredFeed(id: string, { navigateHome = true } = {}) {
     try {
+      await this.savePendingEdits();
       await restoreFeed(this.feed!, id);
       await this.refreshAfterFeedSwap({ navigateHome });
       notify.success(t('load.openedStored', { name: this.feed!.label }));
@@ -554,6 +672,10 @@ export class UIController {
 
   /** Reopen the active feed, or start an empty one when that fails. */
   private async openFallbackFeed() {
+    if (feedLoadInFlight()) {
+      console.log('[UIController] another load is running, no fallback needed');
+      return;
+    }
     try {
       if (await restoreFeed(this.feed!)) {
         await this.refreshAfterFeedSwap({ navigateHome: true });
@@ -586,6 +708,7 @@ export class UIController {
     const deleted = new Set<string>();
     let emptyChosen = false;
     const result = await showLoadModal(null, {
+      boxClassName: FULL_SCREEN_MODAL_BOX,
       realtime: false,
       library: await this.feedLibrary((id) => deleted.add(id)),
       linkedWith: linkedUrl ? UIController.linkedOffer(linkedUrl) : undefined,
@@ -665,9 +788,11 @@ export class UIController {
       label?: string;
     } = {}
   ) {
+    const before = this.openFeedMark();
     try {
       console.log('Loading GTFS from URL:', url);
 
+      await this.savePendingEdits();
       await loadFeed(this.feed!, { url }, label, sourceUrl);
       const unknownFiles = (await categorizeFiles(this.feed!)).additional;
       if (unknownFiles.length > 0) {
@@ -685,9 +810,11 @@ export class UIController {
 
       notify.success(t('load.loadedUrl'));
     } catch (error) {
-      // A cancelled load leaves whatever feed was already loaded untouched.
       if (error instanceof LoadCancelledError) {
         notify.info(t('common.loadCancelled'));
+        if (refresh) {
+          await this.recoverFromFailedLoad(before);
+        }
         return;
       }
       console.error('Error loading GTFS from URL:', error);
@@ -702,6 +829,9 @@ export class UIController {
           },
         ],
       });
+      if (refresh) {
+        await this.recoverFromFailedLoad(before);
+      }
     }
   }
 
@@ -721,6 +851,15 @@ export class UIController {
       }
     };
     getPageStateManager().addNavigationHandler(onNavigate);
+    const unsubscribeDiff = onPageDiffChanged(() => {
+      console.log('[UI] Files: diff changed, redrawing the list and file');
+      void this.updateFileList();
+      if (this.shownFile) {
+        this.editor!.refreshDiff().catch((err: unknown) =>
+          console.error('[UI] Files: redraw after diff failed:', err)
+        );
+      }
+    });
 
     try {
       await showFilesModal({
@@ -734,6 +873,16 @@ export class UIController {
             ?.addEventListener('click', () => {
               void this.navigateFiles();
             });
+          document
+            .getElementById('file-changed-only')
+            ?.addEventListener('change', (event) => {
+              if (this.shownFile) {
+                void this.navigateFiles(
+                  this.shownFile,
+                  (event.target as HTMLInputElement).checked
+                );
+              }
+            });
 
           if (initialFile) {
             void this.showFilesView(initialFile);
@@ -745,12 +894,23 @@ export class UIController {
       });
     } finally {
       getPageStateManager().removeNavigationHandler(onNavigate);
+      unsubscribeDiff();
     }
   }
 
-  /** Point the Files modal at a file, or at the list without one. */
-  private async navigateFiles(fileName?: string): Promise<void> {
-    await openModal({ type: 'files', ...(fileName && { table: fileName }) });
+  /**
+   * Point the Files modal at a file, on its changed rows only with `changed`,
+   * or at the list without one.
+   */
+  private async navigateFiles(
+    fileName?: string,
+    changed = false
+  ): Promise<void> {
+    await openModal({
+      type: 'files',
+      ...(fileName && { table: fileName }),
+      ...(changed && { changed: true }),
+    });
   }
 
   /**
@@ -762,7 +922,7 @@ export class UIController {
       this.showFileList();
       return;
     }
-    if (!(await this.isListedFile(fileName))) {
+    if (!(await this.listedFiles()).has(fileName)) {
       console.warn(
         `[UI] Files: ${fileName} is not in the list, showing the list`
       );
@@ -775,24 +935,34 @@ export class UIController {
       return;
     }
     if (this.shownFile === fileName) {
+      await this.editor!.syncChangedOnly();
       return;
     }
     await this.openFile(fileName);
   }
 
-  /** Whether the Files list shows the file, so a hash may name it. */
-  private async isListedFile(fileName: string): Promise<boolean> {
-    const files = await categorizeFiles(this.feed!);
-    if (overlayFileNames().includes(fileName)) {
-      const gen = this.feed!.feedGeneration;
-      const added =
-        this.addedExtensionFiles.gen === gen &&
-        this.addedExtensionFiles.files.has(fileName);
-      return added || files.extensions.includes(fileName);
+  /**
+   * The files the Files list shows, the ones only the diff reference has
+   * included while diff mode is on. A hash or a link may name any of them.
+   */
+  async listedFiles(): Promise<ReadonlySet<string>> {
+    if (!this.feed?.isOpen) {
+      return new Set();
     }
-    return [...files.required, ...files.optional, ...files.additional].includes(
-      fileName
-    );
+    const summary = pageDiffSummary();
+    const files = await categorizeFiles(this.feed);
+    const added =
+      this.addedExtensionFiles.gen === this.feed.feedGeneration
+        ? this.addedExtensionFiles.files
+        : [];
+    return new Set<string>([
+      ...files.required,
+      ...files.optional,
+      ...files.extensions,
+      ...files.additional,
+      ...added,
+      ...Object.keys(summary ?? {}).map(diffFileName),
+    ]);
   }
 
   async updateFileList(): Promise<void> {
@@ -803,8 +973,12 @@ export class UIController {
     }
     const files = await categorizeFiles(this.feed);
     const { required, optional, extensions, additional } = files;
+    this.addReferenceOnlyFiles(files);
     const lineCounts = new Map<string, number>();
     for (const fileName of additional) {
+      if (this.referenceOnly.has(fileName)) {
+        continue;
+      }
       lineCounts.set(fileName, (await this.feed.fileLines(fileName)) ?? 0);
     }
     const fileList = document.getElementById('file-list');
@@ -868,6 +1042,39 @@ export class UIController {
     }
 
     fileList.appendChild(menu);
+  }
+
+  /**
+   * In diff mode, list the files found in the reference only under their
+   * section, so they open to show what was there.
+   */
+  private addReferenceOnlyFiles(files: FileCategories): void {
+    this.referenceOnly.clear();
+    const summary = pageDiffSummary();
+    if (!summary) {
+      return;
+    }
+    const listed = new Set([
+      ...files.required,
+      ...files.optional,
+      ...files.extensions,
+      ...files.additional,
+    ]);
+    const overlay = new Set(overlayFileNames());
+    for (const file of referenceOnlyFiles(summary, listed)) {
+      this.referenceOnly.add(file);
+      if (overlay.has(file)) {
+        files.extensions.push(file);
+      } else if (!ALL_GTFS_FILES.includes(file)) {
+        files.additional.push(file);
+      } else if (
+        GTFS_FILES.some((f) => f.filename === file && f.presence === 'Required')
+      ) {
+        files.required.push(file);
+      } else {
+        files.optional.push(file);
+      }
+    }
   }
 
   /**
@@ -952,13 +1159,23 @@ export class UIController {
       nameSpan.appendChild(tag);
     }
     link.appendChild(nameSpan);
+    if (this.referenceOnly.has(fileName)) {
+      nameSpan.classList.add('line-through', 'opacity-60');
+    }
+    const diff = this.fileDiffHtml(fileName);
+    if (diff) {
+      const diffSpan = document.createElement('span');
+      diffSpan.className = 'ml-auto mr-2 flex items-center gap-1 text-xs';
+      diffSpan.innerHTML = diff;
+      link.appendChild(diffSpan);
+    }
 
     // Passthrough files have no table, so count lines instead of records
     if (counts.lines !== undefined) {
-      const lineSpan = document.createElement('span');
-      lineSpan.className = 'badge badge-ghost badge-sm';
-      lineSpan.textContent = t('files.lines', { count: counts.lines });
-      link.appendChild(lineSpan);
+      link.insertAdjacentHTML(
+        'beforeend',
+        renderCount(t('files.lines', { count: counts.lines }))
+      );
     } else {
       const count =
         counts.rows ??
@@ -966,10 +1183,10 @@ export class UIController {
           ? getZoneFeatures(this.feed!).length
           : undefined);
       if (count !== undefined) {
-        const countSpan = document.createElement('span');
-        countSpan.className = 'badge badge-neutral badge-sm';
-        countSpan.textContent = formatNumber(count);
-        link.appendChild(countSpan);
+        link.insertAdjacentHTML(
+          'beforeend',
+          renderCount(t('files.rows', { count }))
+        );
       }
     }
 
@@ -980,6 +1197,35 @@ export class UIController {
 
     listItem.appendChild(link);
     container.appendChild(listItem);
+  }
+
+  /**
+   * A listed file's diff in diff mode: its dot, and for a table or
+   * `locations.geojson` its counts by state. Null when it does not differ.
+   */
+  private fileDiffHtml(fileName: string): string | null {
+    const summary = pageDiffSummary();
+    const key = summary ? fileDiffKey(summary, fileName) : null;
+    if (!summary || key === null) {
+      return null;
+    }
+    const counts = summary[key];
+    const { state, formatting } = fileDiffDot(counts);
+    if (isDiffFile(key) && key !== GTFS_TABLES.LOCATIONS_GEOJSON) {
+      return diffDot(state, formatting);
+    }
+    const tint = {
+      added: 'text-success',
+      changed: 'text-warning',
+      removed: 'text-error',
+    } as const;
+    const parts = (['added', 'changed', 'removed'] as const)
+      .filter((kind) => counts[kind] > 0)
+      .map(
+        (kind) =>
+          `<span class="${tint[kind]}">${escapeHtml(t(`diff.${kind}`, { count: counts[kind] }))}</span>`
+      );
+    return `${diffDot(state, formatting)}${parts.join('<span class="opacity-50">,</span>')}`;
   }
 
   private async openFile(fileName: string) {
@@ -1008,6 +1254,7 @@ export class UIController {
     const editorView = document.getElementById('file-editor-view');
     if (listView && editorView) {
       listView.classList.remove('hidden');
+      setModalWidth(listView, 'reading');
       editorView.classList.add('hidden');
     }
 
@@ -1028,15 +1275,9 @@ export class UIController {
     const editorView = document.getElementById('file-editor-view');
     if (listView && editorView) {
       listView.classList.add('hidden');
+      setModalWidth(listView, 'full');
       editorView.classList.remove('hidden');
 
-      // Update file name display
-      const currentFileNameEl = document.getElementById('current-file-name');
-      if (currentFileNameEl) {
-        currentFileNameEl.innerHTML = fileNameLink(fileName);
-      }
-
-      // Open file in editor
       await this.editor!.openFile(fileName);
     }
   }
@@ -1045,9 +1286,10 @@ export class UIController {
     if (!(await this.confirmReplaceFeed())) {
       return;
     }
+    const before = this.openFeedMark();
     try {
+      await this.savePendingEdits();
       await createEmptyFeed(this.feed!, t('load.newEmpty'));
-      this.editor!.clearEditor();
       await this.refreshAfterFeedSwap({ navigateHome: true });
       this.showFileList();
 
@@ -1061,6 +1303,7 @@ export class UIController {
       notify.error(
         t('load.emptyFailed', { message: (error as Error).message })
       );
+      await this.recoverFromFailedLoad(before);
     }
   }
 

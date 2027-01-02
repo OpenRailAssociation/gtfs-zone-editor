@@ -1,9 +1,10 @@
 /**
  * Reference store: `openReference()` loads the reference file as a
  * read-only store holding the rows as imported, `closeReference()` drops it,
- * a failed load (full disk, session mode) leaves none, and on an unedited
- * feed key lookups and `where` read the same rows from it as from the live
- * store.
+ * a failed load (full disk, out of memory, session mode) leaves none, and on
+ * an unedited feed key lookups and `where` read the same rows from it as from
+ * the live store. A feed saved by v0.50, which named no reference, compares
+ * with its base while that is still the import.
  * The feed database runs on fake-indexeddb, a fresh one per test. Node has no
  * OPFS, so base files are bytes in memory, written and read by the real
  * base file format.
@@ -20,7 +21,12 @@ import type {
 import type { StoreContext } from 'gtfs-zone-web-common/gtfs/store/store-worker-core';
 import { FeedReference, type ReferenceStore } from '../src/feed/feed-reference';
 import type { Cond } from '../src/feed/feed-worker-api';
-import { QUOTA_MESSAGE } from '../src/feed/quota';
+import { IdbFeedLog, type FeedState } from '../src/feed/feed-log';
+import {
+  MEMORY_MESSAGE,
+  NO_IMPORT_MESSAGE,
+  QUOTA_MESSAGE,
+} from '../src/feed/quota';
 import { importZip, zipCsvs } from './feed-io';
 
 const { files, failNextLoad } = vi.hoisted(() => ({
@@ -139,8 +145,49 @@ async function imported() {
   const reference = new FeedReference();
   const ctx = await context();
   const api = feedWorkerApi(ctx, reference);
-  await api.commitImport('Test', { url: null, modified: null });
-  return { api, ctx, reference };
+  const { state } = await api.commitImport('Test', {
+    url: null,
+    modified: null,
+  });
+  return { api, ctx, reference, id: state.id };
+}
+
+/**
+ * Store feed `id` as v0.50 wrote it: no reference fields, and no file but
+ * the base. Returns the base name.
+ */
+async function savedByV050(id: string): Promise<string> {
+  const log = new IdbFeedLog(id);
+  const state: Partial<FeedState> = (await log.state())!;
+  delete state.referenceName;
+  delete state.referenceBytes;
+  delete state.compare;
+  await log.saveState(state as FeedState);
+  log.close();
+  for (const name of [...files.keys()]) {
+    if (name !== state.baseName) {
+      files.delete(name);
+    }
+  }
+  return state.baseName!;
+}
+
+/** Open stored feed `id` in a worker of its own, over its base file. */
+async function reopened(id: string, base: string) {
+  const { loadBaseFile } =
+    await import('gtfs-zone-web-common/gtfs/store/opfs-base');
+  let { store } = await loadBaseFile(base);
+  const ctx: StoreContext = {
+    store: () => store,
+    stream: () => ({}) as ReturnType<StoreContext['stream']>,
+    replaceStore: (s) => {
+      store = s;
+    },
+  };
+  const reference = new FeedReference();
+  const api = feedWorkerApi(ctx, reference);
+  const { state } = await api.open(id, base);
+  return { api, reference, state };
 }
 
 beforeEach(() => {
@@ -219,6 +266,13 @@ describe('reference store', () => {
     expect(reference.isOpen).toBe(true);
   });
 
+  it('names an out-of-memory load and keeps nothing', async () => {
+    const { api, reference } = await imported();
+    failNextLoad.error = new RangeError('Array buffer allocation failed');
+    await expect(api.openReference()).rejects.toThrow(MEMORY_MESSAGE);
+    expect(reference.isOpen).toBe(false);
+  });
+
   it('fails loudly in session mode', async () => {
     vi.stubGlobal('navigator', { storage: {} });
     const { api, reference } = await imported();
@@ -256,5 +310,38 @@ describe('reference store', () => {
       expect(got.length).toBeGreaterThan(0);
       expect(got).toEqual(where(live, table, conds));
     }
+  });
+
+  it('is the base of a never compacted feed saved by v0.50, and stays it', async () => {
+    const { api, id } = await imported();
+    await api.editFile('notes.txt', 'edited');
+    const base = await savedByV050(id);
+
+    const again = await reopened(id, base);
+    expect(again.state.referenceName).toBe(base);
+    await again.api.compact();
+    await again.api.openReference();
+    const asImported = (await importZip(FEED)).store;
+    expect(contents(again.reference.store())).toEqual(contents(asImported));
+    expect(files.has(base)).toBe(true);
+  });
+
+  it('is asked for on a compacted feed saved by v0.50', async () => {
+    const { api, id } = await imported();
+    await api.editFile('notes.txt', 'edited');
+    await api.compact();
+    const base = await savedByV050(id);
+
+    const again = await reopened(id, base);
+    await expect(again.api.openReference()).rejects.toThrow(NO_IMPORT_MESSAGE);
+    expect(again.reference.isOpen).toBe(false);
+
+    files.set('reference-other.bin', files.get(base)!.slice());
+    await again.api.setReference('reference-other.bin', 'Other', 1);
+    await again.api.openReference();
+    expect(again.reference.isOpen).toBe(true);
+
+    await again.api.clearReference();
+    await expect(again.api.openReference()).rejects.toThrow(NO_IMPORT_MESSAGE);
   });
 });

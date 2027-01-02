@@ -25,6 +25,12 @@ export const map: Translation<typeof en> = {
   'map.ok': 'OK',
   'map.coordsFailed':
     "Échec de la mise à jour des coordonnées de l'arrêt : {message}",
+  'map.moveStop': 'Déplacer sur la carte',
+  'map.placeStop': 'Placer sur la carte',
+  'map.moveHint': 'Faites glisser la carte pour déplacer l’arrêt',
+  'map.moveConfirm': 'Confirmer',
+  'map.movePosition': '{coords} (déplacé de {distance})',
+  'map.moveUnchanged': 'L’arrêt n’a pas été déplacé.',
   'map.servedBy': '{serves} voyages sur {total}',
   'map.servedByTitle': 'Desservi par {serves} voyages sur {total}',
   'map.routeDiagram': 'Schéma de ligne',
@@ -74,4 +80,10 @@ export const map: Translation<typeof en> = {
   'search.locationGroups': "Groupes d'emplacements",
   'search.shapes': 'Tracés',
   'search.shapeTerms': 'tracé forme shape',
+  'osm.switch': 'Formes OSM',
+  'osm.none': 'Aucune forme OSM ici',
+  'osm.switchTitle':
+    "Dessiner sous la station ce qu'OpenStreetMap a cartographié ici : quais, escaliers, bâtiments, etc. Les formes viennent de {host}, qui voit la zone de la station.",
+  'osm.notInGraph': "Le graphe n'a pas de lieux où dessiner des formes OSM",
+  'osm.failed': "Les formes OSM n'ont pas pu être chargées",
 };

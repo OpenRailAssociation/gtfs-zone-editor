@@ -49,7 +49,6 @@ export const modals: Translation<typeof en> = {
   'fares.routes': 'Linien',
   'fares.intro':
     'Fares v2: die Produkte, die Fahrgäste kaufen können, die Regeln, die daraus den Preis einer Reise ergeben, und die Geografie, auf die sich diese Regeln beziehen. Fares v1 ({files}) wird hier nicht bearbeitet: Öffnen Sie diese Tabellen in der Dateiansicht.',
-  'fares.reference': 'GTFS-Referenz',
   'fares.title': 'Tarife',
   'attributions.title': 'Quellenangaben',
   'attributions.note':
@@ -76,6 +75,7 @@ export const modals: Translation<typeof en> = {
     'Noch keine Umstiege. Legen Sie oben einen an, um einen Anschluss zu garantieren, ihm eine Mindestzeit zu geben oder ihn auszuschließen.',
   'transfers.new': 'Neuer Umstieg',
   'transfers.search': 'Stationen und Haltestellen suchen',
+  'transfers.platform': 'Bahnsteig {code}',
   'translations.title': 'Übersetzungen',
   'translations.intro':
     'Die Übersetzungen der Texte im Feed. Wählen Sie ein Feld, um seine Werte nach Sprache zu übersetzen, oder öffnen Sie „Alle Zeilen“ für die Rohdaten.',
@@ -87,7 +87,7 @@ export const modals: Translation<typeof en> = {
     'Legen Sie eine pro übersetztem Wert an. Benennen Sie das zu Übersetzende entweder über `record_id` oder über `field_value`, um jedes Feld mit genau diesem Wert zu übersetzen.',
   'translations.byValue': 'Nach Wert',
   'translations.byRecord': 'Nach Datensatz',
-  'translations.coverage': '{lang} {done} / {total} übersetzt',
+  'translations.coverage': '{lang}: {done} von {total} übersetzt',
   'translations.search': 'Text suchen',
   'translations.untranslatedOnly': 'Nur unübersetzte',
   'translations.addLanguage': 'Sprache hinzufügen',

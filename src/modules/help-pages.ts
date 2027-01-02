@@ -28,16 +28,9 @@ import {
   type HelpPage,
 } from 'gtfs-zone-web-common/ui/help-pages';
 import {
-  mapKeyLine,
-  mapKeyRow,
+  pathwayKeyRows,
   renderMapKey,
 } from 'gtfs-zone-web-common/gtfs/map-key';
-import {
-  PATHWAY_CATEGORIES,
-  PATHWAY_CATEGORY_ORDER,
-  PATHWAY_MODES,
-  modesInCategory,
-} from '../utils/pathway-modes';
 import { fileSpecUrl } from 'gtfs-zone-web-common/gtfs/field';
 import { t, tHtml } from '../i18n/messages';
 
@@ -410,12 +403,28 @@ const onDemandPage: HelpPage = {
 const ABOUT_APP: AboutApp = {
   name: 'edit.gtfs.zone',
   blurb: [t('help.intro')],
-  blurbFooter: t('help.about.validatorCredit', {
-    link: renderExternalLink(
-      'https://github.com/MobilityData/gtfs-validator',
-      'MobilityData GTFS Validator'
-    ),
-  }),
+  blurbFooter: [
+    t('help.about.validatorCredit', {
+      link: renderExternalLink(
+        'https://github.com/MobilityData/gtfs-validator',
+        'MobilityData GTFS Validator'
+      ),
+    }),
+    t('help.about.holidaysCredit', {
+      link: renderExternalLink(
+        'https://github.com/commenthol/date-holidays',
+        'date-holidays'
+      ),
+      sources: renderExternalLink(
+        'https://github.com/commenthol/date-holidays/blob/master/LICENSE',
+        t('help.about.holidaysSources')
+      ),
+      license: renderExternalLink(
+        'https://creativecommons.org/licenses/by-sa/4.0/',
+        'CC BY-SA 4.0'
+      ),
+    }),
+  ].join(' '),
   contactSubject: t('help.about.subject'),
   repo: 'gtfs-zone-editor',
   sibling: {
@@ -438,14 +447,7 @@ const mapKeyPage: HelpPage = {
     renderMapKey({
       unlocatedLabel: t('help.mapKey.unlocated'),
       title: t('help.mapKey.pathways'),
-      rows: PATHWAY_CATEGORY_ORDER.map((category) => {
-        const { color, dash } = PATHWAY_CATEGORIES[category];
-        return modesInCategory(category)
-          .map((mode) =>
-            mapKeyRow(mapKeyLine(color, dash), PATHWAY_MODES[mode].label)
-          )
-          .join('');
-      }).join(''),
+      rows: pathwayKeyRows(),
     }),
 };
 

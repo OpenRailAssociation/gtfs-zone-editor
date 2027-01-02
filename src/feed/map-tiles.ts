@@ -12,11 +12,9 @@ import type { FeedStore } from 'gtfs-zone-web-common/gtfs/store/feed-store';
 import { routeSortKey } from 'gtfs-zone-web-common/gtfs/route-sort';
 import {
   routeColor,
-  routeTextColor,
-  casingColor,
+  routeCasings,
 } from 'gtfs-zone-web-common/gtfs/route-colors';
 import {
-  stopLine,
   stopMarkers,
   stopNames,
   stopTileProperties,
@@ -30,6 +28,7 @@ import {
   buildStopCoordResolver,
   hasValidCoords,
 } from 'gtfs-zone-web-common/gtfs/stop-coords';
+import { routeStopLine } from '../utils/stop-lines';
 import { routeLines } from './route-lines';
 
 export type MapTileLayer = 'routes' | 'stops';
@@ -41,6 +40,8 @@ export interface MapRoutesBuilt {
 }
 
 const EXTENT = 4096;
+
+const NO_FEATURE = { type: 'Feature', geometry: null, properties: null };
 
 /**
  * An array-like that makes feature `i` only when geojson-vt asks for it, so
@@ -56,46 +57,33 @@ function lazyFeatures(
         return length;
       }
       if (typeof prop === 'string' && /^\d+$/.test(prop)) {
-        return make(Number(prop));
+        // geojson-vt skips a feature without a geometry, but throws on null.
+        return make(Number(prop)) ?? NO_FEATURE;
       }
       return Reflect.get(target, prop, receiver);
     },
   });
 }
 
-/** What a stop is indexed with: its marker, and the station it is part of. */
-type IndexedStop = StopFeatureProperties & { station_id: string };
+const LINE_COLUMNS = [
+  'route_id',
+  'route_short_name',
+  'route_long_name',
+  'route_color',
+  'route_text_color',
+  'route_type',
+  'route_sort_order',
+];
 
-/** Every route as a line for the stop markers, coloured as the map draws it. */
+/** Every route as a line for the stop markers. */
 function stopLines(store: FeedStore): Map<string, StopLine> {
   const lines = new Map<string, StopLine>();
-  store.scan(
-    'routes',
-    [
-      'route_id',
-      'route_short_name',
-      'route_long_name',
-      'route_color',
-      'route_text_color',
-      'route_type',
-      'route_sort_order',
-    ],
-    ([id, short_name, long_name, color, textColor, type, sort_order]) => {
-      const drawn = routeColor(id, color);
-      lines.set(
-        id,
-        stopLine({
-          id,
-          short_name,
-          long_name,
-          color: drawn,
-          text_color: routeTextColor(drawn, textColor),
-          type: parseInt(type, 10),
-          sort_order,
-        })
-      );
-    }
-  );
+  store.scan('routes', LINE_COLUMNS, (cells) => {
+    const route = Object.fromEntries(
+      LINE_COLUMNS.map((column, i) => [column, cells[i]])
+    );
+    lines.set(route.route_id, routeStopLine(route));
+  });
   return lines;
 }
 
@@ -108,13 +96,10 @@ function stopTile(tile: GeoJSONVTTile, z: number): GeoJSONVTTile {
   return {
     ...tile,
     features: tile.features.map((feature) => {
-      const stop = feature.tags as unknown as IndexedStop;
+      const stop = feature.tags as unknown as StopFeatureProperties;
       return {
         ...feature,
-        tags: {
-          ...stopTileProperties(stop, z, CONFIG.MAP_STOPS_MAXZOOM),
-          station_id: stop.station_id,
-        },
+        tags: stopTileProperties(stop, z, CONFIG.MAP_STOPS_MAXZOOM),
       };
     }),
   } as unknown as GeoJSONVTTile;
@@ -166,7 +151,7 @@ export class MapTiles {
         properties: {
           route_id: g.routeId,
           color,
-          colorDark: casingColor(color),
+          ...routeCasings(color),
           // line-sort-key: mode rank blended with the route's line count.
           sortKey: routeSortKey(route.type, g.lineStarts.length),
         },
@@ -199,33 +184,7 @@ export class MapTiles {
       store.hasTable(table) ? store.rows(table).map((r) => r.row) : [];
     const stops = rows('stops') as unknown as Stops[];
     const pathways = rows('pathways') as unknown as Pathways[];
-    const byId = new Map<string, Stops>();
-    for (const s of stops) {
-      byId.set(String(s.stop_id), s);
-    }
     const resolve = buildStopCoordResolver(stops, pathways);
-
-    // The station a stop belongs to: itself for a station, else the nearest
-    // location_type=1 ancestor, else ''.
-    const stationOf = (stop: Stops): string => {
-      if (locationType(stop) === 1) {
-        return String(stop.stop_id);
-      }
-      let current = stop;
-      for (let i = 0; i < 5; i++) {
-        const parent = current.parent_station
-          ? byId.get(String(current.parent_station))
-          : undefined;
-        if (!parent) {
-          return '';
-        }
-        if (locationType(parent) === 1) {
-          return String(parent.stop_id);
-        }
-        current = parent;
-      }
-      return '';
-    };
 
     const columns = {
       ids: stops.map((s) => String(s.stop_id)),
@@ -238,7 +197,8 @@ export class MapTiles {
     );
     const names = stopNames(
       columns,
-      stops.map((s) => s.stop_name)
+      stops.map((s) => s.stop_name),
+      stops.map((s) => s.platform_code)
     );
 
     let skipped = 0;
@@ -254,12 +214,11 @@ export class MapTiles {
         return null;
       }
       drawn++;
-      const properties: IndexedStop = {
+      const properties: StopFeatureProperties = {
         ...markers[i],
         stop_id: columns.ids[i],
         name: names[i],
         unlocated: hasValidCoords(stop) ? undefined : true,
-        station_id: stationOf(stop),
       };
       return {
         type: 'Feature',

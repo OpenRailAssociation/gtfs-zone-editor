@@ -16,6 +16,7 @@ interface ShortcutHost {
   };
   mapController?: {
     clearHighlights: () => void;
+    isMovingStop: () => boolean;
   };
   searchController?: {
     clearSearch: () => void;
@@ -26,6 +27,9 @@ interface ShortcutHost {
     readonly canRedo: boolean;
     undo: () => Promise<void>;
     redo: () => Promise<void>;
+  };
+  diffController?: {
+    toggle: () => Promise<void>;
   };
 }
 
@@ -75,12 +79,22 @@ export function editorShortcuts(host: ShortcutHost): ShortcutCommand[] {
         clearSearches(host);
       },
     },
+    {
+      keys: 'd',
+      description: t('shortcut.diff'),
+      handler: (e) => {
+        e?.preventDefault();
+        return host.feed?.isOpen ? host.diffController?.toggle() : undefined;
+      },
+    },
 
     // Undo / redo. Not allowed in input fields: inside a text field or
     // CodeMirror the native undo stack is what the user means.
     {
       keys: 'ctrl+z',
       description: t('shortcut.undo'),
+      allowInModal: () => true,
+      allowInSelect: true,
       handler: (e) => {
         e?.preventDefault();
         return host.feed?.isOpen && host.feed.canUndo
@@ -91,6 +105,8 @@ export function editorShortcuts(host: ShortcutHost): ShortcutCommand[] {
     {
       keys: 'ctrl+shift+z',
       description: t('shortcut.redo'),
+      allowInModal: () => true,
+      allowInSelect: true,
       handler: (e) => {
         e?.preventDefault();
         return host.feed?.isOpen && host.feed.canRedo
@@ -116,6 +132,9 @@ function clearSearches(host: ShortcutHost): void {
     mapSearch.blur();
   }
 
-  host.mapController?.clearHighlights();
+  // Escape in a field must not end a move by dropping the selection.
+  if (!host.mapController?.isMovingStop()) {
+    host.mapController?.clearHighlights();
+  }
   host.searchController?.clearSearch();
 }

@@ -45,7 +45,6 @@ export const modals = {
   'fares.routes': 'Routes',
   'fares.intro':
     'Fares v2: the products a rider can buy, the rules that price a journey out of them, and the geography those rules refer to. Fares v1 ({files}) is not edited here: open those tables in the file viewer.',
-  'fares.reference': 'GTFS reference',
   'fares.title': 'Fares',
   'attributions.title': 'Attributions',
   'attributions.note':
@@ -72,6 +71,7 @@ export const modals = {
     'No transfers yet. Add one above to make a connection timed, to give it a minimum time, or to rule it out.',
   'transfers.new': 'New transfer',
   'transfers.search': 'Search stations and stops',
+  'transfers.platform': 'Platform {code}',
   'translations.title': 'Translations',
   'translations.intro':
     "The translations of the feed's text. Pick a field to translate its values by language, or open All rows for the raw rows.",
@@ -83,7 +83,7 @@ export const modals = {
     'Add one per translated value. Name what to translate either by `record_id`, or by `field_value` to translate every field holding that exact value.',
   'translations.byValue': 'By value',
   'translations.byRecord': 'By record',
-  'translations.coverage': '{lang} {done} / {total} translated',
+  'translations.coverage': '{lang}: {done} of {total} translated',
   'translations.search': 'Search text',
   'translations.untranslatedOnly': 'Untranslated only',
   'translations.addLanguage': 'Add a language',

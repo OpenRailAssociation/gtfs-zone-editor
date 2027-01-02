@@ -23,13 +23,23 @@ import { requestPersistentStorage } from 'gtfs-zone-web-common/util/storage';
 import { feedProgressIndicator } from 'gtfs-zone-web-common/ui/progress-indicator';
 import { t, tHtml } from '../i18n/messages';
 import type { EditorFeed } from './editor-feed';
-import { importFeed, openStoredFeed, recoverStoredFeedZip } from './feed-boot';
+import {
+  importFeed,
+  openStoredFeed,
+  prepareReference,
+  recoverStoredFeedZip,
+} from './feed-boot';
 import type { Persistence } from './feed-worker-api';
 
 const OPERATION = 'feed-load';
 
 let inFlight = false;
 let sessionNoticeShown = false;
+
+/** Whether a load, a restore or a reference build is running. */
+export function feedLoadInFlight(): boolean {
+  return inFlight;
+}
 
 function progressStatus(label: string, p: LoadProgress): string {
   if (p.stage === 'index') {
@@ -163,6 +173,23 @@ async function reopenStored(feed: EditorFeed): Promise<void> {
   } catch (err) {
     console.error('[FeedLoader] could not reopen the stored feed', err);
   }
+}
+
+/**
+ * Build a diff reference file under the progress bar (see
+ * `prepareReference`). The open feed stays open. Throws `LoadCancelledError`
+ * on a cancel.
+ */
+export function buildReference(
+  source: { url: string } | { file: File } | { stored: string },
+  label: string
+): Promise<{ name: string; bytes: number }> {
+  return withProgress(
+    t('diff.loadingReference', { name: label }),
+    ({ signal, onProgress }) =>
+      prepareReference(source, { signal, onProgress }),
+    label
+  );
 }
 
 /**

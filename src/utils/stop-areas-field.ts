@@ -10,7 +10,7 @@
  * which only read; writes here go in as patches.
  */
 
-import { showOptionPickerModal } from '../modules/option-picker-modal';
+import { showOptionPickerModal } from 'gtfs-zone-web-common/ui/option-picker';
 import { promptNewEntity } from '../modules/entity-form-modal';
 import { nextEntityId } from './inline-entity-creator';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';

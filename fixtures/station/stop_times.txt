@@ -1,0 +1,5 @@
+trip_id,arrival_time,departure_time,stop_id,stop_sequence
+red_1,08:00:00,08:00:00,deep_red,1
+red_1,08:06:00,08:06:00,halt,2
+blue_1,08:10:00,08:10:00,deep_blue,1
+blue_1,08:18:00,08:18:00,flat_1,2

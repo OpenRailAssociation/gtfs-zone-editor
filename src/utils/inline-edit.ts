@@ -26,7 +26,7 @@ import {
 } from 'gtfs-zone-web-common/ui/color-input';
 import { CONFIG } from '../config';
 import { t } from '../i18n/messages';
-import { showOptionPickerModal } from '../modules/option-picker-modal';
+import { showOptionPickerModal } from 'gtfs-zone-web-common/ui/option-picker';
 import { getFeedActiveRange } from './feed-active-range';
 import {
   keyToGridDirection,
@@ -121,6 +121,12 @@ export interface InlineEditorOptions {
    */
   suggestions?: string[];
   /**
+   * Enter commits and then runs the primary action of the dialog the field is
+   * in, as in any other form. For fields that are the dialog's form: in a
+   * table inside a dialog, Enter only commits its cell.
+   */
+  submitsDialog?: boolean;
+  /**
    * Called after the span has been restored, and only when the value changed.
    * Never called on Escape.
    *
@@ -177,11 +183,28 @@ export function hasLiveEditor(): boolean {
   return liveInput !== null;
 }
 
+/** What waits for the live editor to close. */
+let afterClose: (() => void)[] = [];
+
 /**
- * Close the live editor without committing, for a caller that has captured its
- * text with `getLiveEditorState` and reopens it after a re-render. Chrome fires
- * `blur` on a focused input the re-render removes, which would otherwise commit
- * the half-typed text.
+ * Run `fn` once the live editor inside `root` has closed, committed or not.
+ * False, with nothing queued, when there is none. For a redraw of `root`:
+ * removing the focused input blurs it, which commits the half-typed value.
+ */
+export function afterLiveEditor(root: HTMLElement, fn: () => void): boolean {
+  if (!liveInput || !root.contains(liveInput)) {
+    return false;
+  }
+  afterClose.push(fn);
+  return true;
+}
+
+/**
+ * Close the live editor without committing: when the feed under it is
+ * replaced, or for a caller that has captured its text with
+ * `getLiveEditorState` and reopens it after a re-render. Chrome fires `blur` on
+ * a focused input the re-render removes, which would otherwise commit the
+ * half-typed text.
  */
 export function discardLiveEditor(): void {
   liveCancel?.();
@@ -338,6 +361,9 @@ export function openInlineEditor(
       liveInput = null;
       liveCommit = null;
       liveCancel = null;
+      const waiting = afterClose;
+      afterClose = [];
+      waiting.forEach((fn) => queueMicrotask(fn));
     }
   };
   const commit = (): void => {
@@ -430,7 +456,17 @@ export function openInlineEditor(
 
     if (e.key === 'Enter') {
       e.preventDefault();
+      // Found first: the commit takes the input out of the dialog.
+      const dialog =
+        options.submitsDialog && !e.isComposing && !e.repeat
+          ? input.closest('.modal')
+          : null;
       input.blur();
+      dialog
+        ?.querySelector<HTMLButtonElement>(
+          'button[data-modal-primary]:not(:disabled)'
+        )
+        ?.click();
     }
   });
 }
@@ -453,7 +489,7 @@ export interface InlineMenuOptions {
   onPick: (value: string, label: string) => void;
 }
 
-/** Class on the floating menu, so a second open can clear the first. */
+/** Class on the floating menu. */
 const MENU_CLASS = 'inline-enum-menu';
 
 function renderMenuRow(row: InlineMenuOption, currentValue: string): string {
@@ -513,6 +549,18 @@ async function pickFromModal(options: InlineMenuOptions): Promise<void> {
   }
 }
 
+/** Closes the open menu without picking; null when none is open. */
+let closeMenu: (() => void) | null = null;
+
+/** Close the open menu, if there is one, without picking. */
+export function closeInlineMenu(): void {
+  closeMenu?.();
+}
+
+export function hasInlineMenu(): boolean {
+  return document.querySelector(`.${MENU_CLASS}`) !== null;
+}
+
 /**
  * Open a small menu of fixed options anchored under a span.
  *
@@ -524,7 +572,7 @@ export function openInlineMenu(
   span: HTMLElement,
   options: InlineMenuOptions
 ): void {
-  document.querySelectorAll(`.${MENU_CLASS}`).forEach((el) => el.remove());
+  closeInlineMenu();
   if (options.options.length > CONFIG.ENUM_MODAL_THRESHOLD) {
     void pickFromModal(options);
     return;
@@ -542,6 +590,7 @@ export function openInlineMenu(
   document.body.appendChild(menu);
 
   const close = (): void => {
+    closeMenu = null;
     menu.remove();
     document.removeEventListener('mousedown', onOutside, true);
     document.removeEventListener('keydown', onKeydown, true);
@@ -581,6 +630,7 @@ export function openInlineMenu(
     pick(row.dataset.value ?? '');
   });
 
+  closeMenu = close;
   document.addEventListener('mousedown', onOutside, true);
   document.addEventListener('keydown', onKeydown, true);
 }

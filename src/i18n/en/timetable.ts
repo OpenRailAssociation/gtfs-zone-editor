@@ -42,7 +42,7 @@ export const timetable = {
     'Asks for a time offset and whether to reverse the stop order, then creates the copy with a generated trip ID. Copies the `stop_times` and frequencies too.',
   'tt.reverseTripTitle': 'Reverse trip {trip}',
   'tt.reverseTripText':
-    'Reverses and renumbers the `stop_times`, mirroring the times so the trip still runs forward. Clears the shape. Leaves `direction_id` alone, so you likely want to update it on the trip afterwards. Undoable from the Changes panel.',
+    'Reverses the `stop_times`, mirroring the times so the trip still runs forward. Clears the shape. Leaves `direction_id` alone, so you likely want to update it on the trip afterwards. Undoable from the Changes panel.',
   'tt.shiftTripTitle': 'Shift trip {trip}',
   'tt.shiftTripText':
     'Adds a signed offset to every time of this trip. Stop order is unchanged. Undoable from the Changes panel.',
@@ -70,6 +70,18 @@ export const timetable = {
   'tt.addFirstTrip': 'Add first trip',
   'tt.directionNoTrips': '{name}: No trips',
   'tt.error': 'Error',
+  'tt.diffRemovedTrips': 'Trips removed from this timetable: {count}',
+  'tt.diffRemovedPeriod': 'Headway period removed from {trip}',
+  'tt.diffAddedPeriod': 'Headway period added',
+  'tt.diffRevertStopTime': 'Revert this stop time to the reference',
+  'tt.diffRemoveStopTime': 'Remove this added stop time',
+  'tt.diffRestoreStopTime': 'Restore this removed stop time',
+  'tt.diffRevertTripTimes': 'Revert the stop times of {trip} to the reference',
+  'tt.diffRestoreTrip': 'Restore',
+  'tt.diffRestoreTripTitle': 'Restore trip {trip} with its stop times',
+  'tt.diffRestorePeriod': 'Restore this headway period',
+  'tt.diffStopTimeRemoved':
+    'Removed from `stop_times.txt` (`stop_sequence` {sequence}). Restore it with the button beside the old time, or enter a time above.',
   'tt.noTrips': 'This feed has no trips yet, so there is no timetable.',
   'tt.tripNotFound': 'Trip {trip} is not in this feed.',
   'tt.tripNotInRoute':
@@ -91,6 +103,7 @@ export const timetable = {
   'tt.earlierThanPrevious': 'Earlier than the previous stop ({time})',
   'tt.noStopTimeYet': 'no stop_time on this trip yet',
   'tt.moreFields': 'Edit the other `stop_times.txt` fields of this stop',
+  'tt.moreFieldsLabel': 'More fields',
   'tt.moreFieldsSet':
     'Other `stop_times.txt` fields are set here: click to see and edit them',
   'tt.viewCompact': 'Compact',

@@ -3,16 +3,29 @@
  * the reverse (routes at a stop), held on the main thread for synchronous
  * readers such as the map's spotlight.
  *
- * Built in the worker once per feed and again after any edit to trips,
- * stop_times or routes. Until a build lands, readers see the previous build
+ * Built in the worker once per feed and again after an edit to trips,
+ * stop_times or routes that can change it (`changesRouteRefs`). Until a build lands, readers see the previous build
  * (or nothing on a fresh feed); `onChange` fires when one lands.
  */
 
-import type { EditorFeed } from './editor-feed';
+import type { EditorFeed, FeedEditEvent } from './editor-feed';
 import type { RouteRefs } from './feed-worker-api';
+import { writesColumns, type ColumnSources } from './patch-build';
 
 const EMPTY: RouteRefs = { stops: [], zones: [], groups: [] };
-const SOURCE_TABLES = ['trips', 'stop_times', 'routes'];
+/** What the build reads: an update of other columns leaves it as it was. */
+const SOURCES: ColumnSources = {
+  trips: ['trip_id', 'route_id'],
+  stop_times: ['trip_id', 'stop_id', 'location_id', 'location_group_id'],
+  routes: 'all',
+};
+
+/** Whether an edit or history move can change the index. */
+export function changesRouteRefs(
+  e: Pick<FeedEditEvent, 'tables' | 'patch'>
+): boolean {
+  return writesColumns(e, SOURCES);
+}
 
 /** Whether the same routes stop at the same stops in both builds. */
 function sameService(
@@ -45,7 +58,7 @@ export class RouteRefsIndex {
   constructor(private readonly feed: EditorFeed) {
     feed.onFeedReplaced(() => this.rebuild(false));
     feed.onEdit((e) => {
-      if (e.tables.some((t) => SOURCE_TABLES.includes(t))) {
+      if (changesRouteRefs(e)) {
         this.rebuild(e.kind === 'change');
       }
     });

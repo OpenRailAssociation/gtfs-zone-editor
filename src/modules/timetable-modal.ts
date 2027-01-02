@@ -15,12 +15,16 @@
  * Both funnel into `refreshCurrentTimetable`, which replaces `#schedule-view`
  * in place and carries the scroll position, the open cell editor and the grid
  * selection across the rebuild.
+ *
+ * An edit that takes its service out of the feed closes it.
  */
 
 import type { ScheduleController } from './schedule-controller';
 import type { EditorFeed } from '../feed/editor-feed';
 import type { NavigationEvent } from 'gtfs-zone-web-common/ui/page-state-manager';
 import { PageState, TimetableModalState } from '../types/page-state';
+import { EDGE_TO_EDGE_MODAL_BOX } from '../utils/modal-box';
+import { pageDiffOn } from './page-diff';
 import { getPageStateManager } from './page-state-manager';
 import { showModal } from 'gtfs-zone-web-common/ui/modal-utils';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
@@ -29,15 +33,13 @@ import {
   dropTripInState,
   resolveTripTarget,
   timetableNavigation,
+  timetableServiceGone,
 } from '../utils/timetable-trip';
 
 export interface TimetableModalDeps {
   scheduleController: ScheduleController;
   feed: EditorFeed;
 }
-
-/** Room for a wide grid: the modal is the timetable, not a dialog about it. */
-const BOX_CLASS = 'max-w-none w-[98vw] h-[95vh] max-h-none';
 
 /**
  * Point `modal` at the timetable its trip runs in, warning when the trip is
@@ -174,10 +176,42 @@ export async function showTimetableModal(
   };
   getPageStateManager().addNavigationHandler(onNavigate);
 
+  // Closes the modal when an edit, mostly an undo or a redo, took away the
+  // service it shows. A rename has re-pointed the timetable by now.
+  const closeIfServiceGone = async () => {
+    const target = scheduleController.wantedTimetable();
+    if (!target) {
+      return;
+    }
+    const { version, feedGeneration } = feed;
+    const gone = await timetableServiceGone(feed, target);
+    // After another edit its own check decides.
+    if (
+      !gone ||
+      closed ||
+      feed.version !== version ||
+      feed.feedGeneration !== feedGeneration ||
+      scheduleController.wantedTimetable()?.service_id !== target.service_id
+    ) {
+      return;
+    }
+    console.log(
+      `[TimetableModal] service ${target.service_id} gone, closing timetable`
+    );
+    await getPageStateManager().clearModal();
+  };
+
   const offEdit = feed.onEdit((e) => {
-    rebuild();
+    // In diff mode the summary refresh that follows every edit, failed or not,
+    // redraws the timetable with the new marks (`onPageDiffChanged`).
+    if (!pageDiffOn()) {
+      rebuild();
+    }
     dropDeletedHashTrip(feed, e.tables).catch((err: unknown) =>
       console.error('[TimetableModal] dropping deleted trip failed:', err)
+    );
+    closeIfServiceGone().catch((err: unknown) =>
+      console.error('[TimetableModal] closing on a gone service failed:', err)
     );
   });
 
@@ -185,9 +219,9 @@ export async function showTimetableModal(
     await showModal({
       title: t('tt.title'),
       body,
-      actions: [{ label: t('common.close'), onClick: () => {} }],
+      actions: [],
       escapeAction: 0,
-      boxClassName: BOX_CLASS,
+      boxClassName: EDGE_TO_EDGE_MODAL_BOX,
       onMount: () => scheduleController.applyTimetableSelection(),
     });
   } finally {

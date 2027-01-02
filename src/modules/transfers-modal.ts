@@ -18,30 +18,47 @@ import {
 } from './editable-table';
 import type { EditorFeed } from '../feed/editor-feed';
 import { getEntityDisplay } from '../utils/entity-display';
+import { fileLink } from '../utils/file-link';
 import { specStoreName } from '../utils/spec-field-edit';
 import { validateTransferRow } from '../utils/fares-rules';
 import { GTFS_FIELD_SPECS, GTFS_TABLES } from '../types/gtfs';
 import { t } from '../i18n/messages';
+import { formatNumber } from 'gtfs-zone-web-common/i18n/fmt';
+import { renderCount } from '../utils/count-text';
 import { CONFIG } from '../config';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { renderModalLoading } from '../utils/modal-loading';
+import { diffDot } from '../utils/diff-field';
+import { onPageDiffChanged, removedEntities } from './page-diff';
 import {
   bindListSearch,
   mountLazyList,
   type LazyList,
 } from 'gtfs-zone-web-common/ui/lazy-list';
+import { FULL_SCREEN_MODAL_BOX } from '../utils/modal-box';
+import { generateCompositeKeyFromRecord } from '../utils/gtfs-primary-keys';
+import {
+  feedStopDetail,
+  isConnectionTransfer,
+  objectLink,
+  transferColumns,
+  type TransferConnection,
+} from '../utils/transfer-stops';
 
 export type TransfersModalDeps = EditableTableDeps;
 
-/** Which station's group to open on, and which row to draw attention to. */
+/** Which station's group to open on, and which rows to draw attention to. */
 export interface TransfersModalTarget {
   focusStopId?: string;
   rowKey?: string;
+  /** Scroll to the transfers between these two stops, whichever way they go. */
+  connection?: TransferConnection;
 }
 
 const STORE = specStoreName(GTFS_TABLES.TRANSFERS);
 const STOPS_STORE = specStoreName(GTFS_TABLES.STOPS);
 const NEW_INSTANCE_ID = 'transfers-new';
+const STOP_WIDTH = 'min-w-68';
 
 /** Key of the group holding rows with no from stop (types 4 and 5). */
 const TRIP_GROUP_KEY = '';
@@ -55,8 +72,10 @@ interface TransferGroup {
   /** The distinct from_stop_ids whose rows make up the group. */
   fromStopIds: string[];
   count: number;
+  /** Transfers from the group's stops only in the reference, in diff mode. */
+  removed: number;
   countByType: Map<string, number>;
-  /** Lowercased station and from stop names and ids, for the search box. */
+  /** Lowercased station and from stop names, ids and details, to search. */
   searchText: string;
 }
 
@@ -102,9 +121,8 @@ async function buildGroups(
   const fromIdsByKey = new Map<string, Set<string>>();
   const counts = await feed.countBy2(STORE, 'from_stop_id', 'transfer_type');
 
-  for (const [fromStopId, perType] of Object.entries(counts)) {
+  const groupFor = (fromStopId: string): TransferGroup => {
     const key = groupKeyFor(fromStopId, stops);
-
     let group = byKey.get(key);
     if (!group) {
       const station = stops.get(key);
@@ -119,25 +137,40 @@ async function buildGroups(
               }).primary,
         fromStopIds: [],
         count: 0,
+        removed: 0,
         countByType: new Map(),
         searchText: '',
       };
       byKey.set(key, group);
       fromIdsByKey.set(key, new Set());
     }
+    fromIdsByKey.get(key)!.add(fromStopId);
+    return group;
+  };
+
+  for (const [fromStopId, perType] of Object.entries(counts)) {
+    const group = groupFor(fromStopId);
     for (const [rawType, n] of Object.entries(perType)) {
       const type = rawType || '0';
       group.count += n;
       group.countByType.set(type, (group.countByType.get(type) ?? 0) + n);
     }
-    fromIdsByKey.get(key)!.add(fromStopId);
+  }
+  // A group whose live rows are all gone still lists its removed ones.
+  const removed = await removedEntities('transfers');
+  for (const { row } of removed) {
+    groupFor(row.from_stop_id ?? '').removed++;
   }
 
   for (const group of byKey.values()) {
     group.fromStopIds = [...fromIdsByKey.get(group.key)!];
     const terms = [group.key, group.label];
     for (const id of group.fromStopIds) {
+      const stop = feed.byKey(STOPS_STORE, id);
       terms.push(id, stops.get(id)?.name ?? '');
+      if (stop) {
+        terms.push(feedStopDetail(feed, stop));
+      }
     }
     group.searchText = terms.join('\n').toLowerCase();
   }
@@ -155,8 +188,8 @@ async function buildGroups(
   return groups;
 }
 
-/** "3 Timed transfer" style chips, one per transfer_type present. */
-function renderTypeChips(group: TransferGroup): string {
+/** "3 Timed transfer" counts, one per transfer_type present. */
+function renderTypeCounts(group: TransferGroup): string {
   const enumValues =
     GTFS_FIELD_SPECS[GTFS_TABLES.TRANSFERS].transfer_type.enumValues ?? [];
   return [...group.countByType.entries()]
@@ -165,22 +198,33 @@ function renderTypeChips(group: TransferGroup): string {
       const label =
         enumValues.find((value) => String(value.value) === type)?.label ??
         t('transfers.type', { type });
-      return `<span class="badge badge-ghost badge-sm whitespace-nowrap" title="transfer_type ${escapeHtml(type)}">${count} ${escapeHtml(label)}</span>`;
+      return renderCount(
+        `${formatNumber(count)} ${label}`,
+        `transfer_type ${type}`
+      );
     })
     .join('');
+}
+
+function renderRemovedCount(group: TransferGroup): string {
+  if (group.removed === 0) {
+    return '';
+  }
+  return `<span class="flex items-center gap-1 text-xs text-error" data-diff-removed-count>${diffDot('removed', false)}${escapeHtml(t('diff.removed', { count: group.removed }))}</span>`;
 }
 
 function renderGroupSummary(group: TransferGroup): string {
   const id =
     group.key !== TRIP_GROUP_KEY && group.label !== group.key
-      ? `<span class="font-mono text-xs opacity-60">${escapeHtml(group.key)}</span>`
+      ? `<span class="font-mono text-xs opacity-60">${objectLink({ type: 'stop', stop_id: group.key }, group.key)}</span>`
       : '';
   return `
     <summary class="cursor-pointer py-2 flex flex-wrap items-center gap-2">
       <span class="font-medium">${escapeHtml(group.label)}</span>
       ${id}
-      <span class="text-xs opacity-60">${t('transfers.rows', { count: group.count })}</span>
-      <span class="flex flex-wrap gap-1">${renderTypeChips(group)}</span>
+      ${group.countByType.size > 1 ? renderCount(t('transfers.rows', { count: group.count })) : ''}
+      <span class="flex flex-wrap gap-x-3">${renderTypeCounts(group)}</span>
+      ${renderRemovedCount(group)}
     </summary>`;
 }
 
@@ -201,24 +245,39 @@ export async function showTransfersModal(
   const expanded = new Set<string>();
   // Group instances currently holding handlers, by group key.
   const installed = new Map<string, EditableTableConfig>();
-  // Row to scroll to and highlight once its group has rendered.
-  let pendingHighlight: { group: string; rowKey: string } | null = null;
+  // Rows to highlight each time their group renders, and to scroll to once.
+  let highlight: {
+    group: string;
+    isMatch: (row: Record<string, unknown>, key: string) => boolean;
+  } | null = null;
+  let isScrollPending = false;
+  const highlightRows = (next: NonNullable<typeof highlight>): void => {
+    highlight = next;
+    isScrollPending = true;
+  };
 
   /** Open the target's group, drawing enough pages to reach it. */
   const focusTarget = (loaded: TransferGroup[]): void => {
-    if (target.focusStopId === undefined) {
+    const { connection, rowKey } = target;
+    const stopId = connection?.from_stop_id ?? target.focusStopId;
+    if (stopId === undefined) {
       return;
     }
-    const key = groupKeyFor(target.focusStopId, stops);
+    const key = groupKeyFor(stopId, stops);
     const index = loaded.findIndex((group) => group.key === key);
     if (index === -1) {
-      console.warn(`[Transfers] no transfers from ${target.focusStopId}`);
+      console.warn(`[Transfers] no transfers from ${stopId}`);
       return;
     }
     expanded.add(key);
     focusIndex = index;
-    if (target.rowKey) {
-      pendingHighlight = { group: key, rowKey: target.rowKey };
+    if (connection) {
+      highlightRows({
+        group: key,
+        isMatch: (row) => isConnectionTransfer(row, connection),
+      });
+    } else if (rowKey) {
+      highlightRows({ group: key, isMatch: (_row, k) => k === rowKey });
     }
   };
 
@@ -267,11 +326,10 @@ export async function showTransfersModal(
       rows,
       deps,
       hideNewRow: true,
-      columnOverrides: {
-        from_stop_id: { widthClass: 'min-w-48' },
-        to_stop_id: { widthClass: 'min-w-48' },
-      },
+      ...transferColumns(deps.feed, STOP_WIDTH),
       validateRow: validateTransferRow,
+      diffRemovedFilter: (r) =>
+        groupKeyFor(r.from_stop_id ?? '', stops) === group.key,
       onInsert: onRowsWritten,
       onUpdate: onRowsWritten,
       onDelete: onRowsWritten,
@@ -286,15 +344,22 @@ export async function showTransfersModal(
     installed.set(group.key, config);
     installEditableTableHandlers(config);
 
-    if (pendingHighlight?.group === group.key) {
-      const rowKey = pendingHighlight.rowKey;
-      pendingHighlight = null;
-      const row = body.querySelector(`[data-et-row="${CSS.escape(rowKey)}"]`);
-      if (row instanceof HTMLElement) {
-        row.scrollIntoView({ block: 'center' });
-        row.classList.add('bg-primary/10');
-      } else {
-        console.warn(`[Transfers] no row for ${rowKey}`);
+    if (highlight?.group === group.key) {
+      const { isMatch } = highlight;
+      const marked = rows.flatMap((row) => {
+        const key = generateCompositeKeyFromRecord(STORE, row);
+        const el = isMatch(row, key)
+          ? body.querySelector(`[data-et-row="${CSS.escape(key)}"]`)
+          : null;
+        return el ? [el] : [];
+      });
+      marked.forEach((el) => el.classList.add('bg-primary/10'));
+      if (isScrollPending) {
+        isScrollPending = false;
+        if (marked.length === 0) {
+          console.warn(`[Transfers] no row to show in group "${group.key}"`);
+        }
+        marked[0]?.scrollIntoView({ block: 'center' });
       }
     }
   };
@@ -324,14 +389,14 @@ export async function showTransfersModal(
 
   /** Fill the open groups of a page just appended. */
   const fillOpenGroups = async (slice: TransferGroup[]): Promise<void> => {
-    const highlighting = pendingHighlight !== null;
+    const scrolling = isScrollPending;
     await Promise.all(
       slice
         .filter((group) => expanded.has(group.key))
         .map((group) => renderGroupBody(group))
     );
     const scroller = groupsEl()?.closest('.scroll-rows');
-    if (restoreScrollTop !== null && !highlighting && scroller) {
+    if (restoreScrollTop !== null && !scrolling && scroller) {
       scroller.scrollTop = restoreScrollTop;
     }
     restoreScrollTop = null;
@@ -380,17 +445,16 @@ export async function showTransfersModal(
     tableName: GTFS_TABLES.TRANSFERS,
     rows: [],
     deps,
-    columnOverrides: {
-      from_stop_id: { widthClass: 'min-w-48' },
-      to_stop_id: { widthClass: 'min-w-48' },
-    },
+    ...transferColumns(deps.feed, STOP_WIDTH),
     validateRow: validateTransferRow,
+    // The new row's table holds no rows, so it lists no removed ones either.
+    diffRemovedFilter: () => false,
     onInsert: (key, record) => {
       stops = readStops(deps.feed);
       const group = groupKeyFor(String(record.from_stop_id ?? ''), stops);
       console.log(`[Transfers] inserted ${key} into group "${group}"`);
       expanded.add(group);
-      pendingHighlight = { group, rowKey: key };
+      highlightRows({ group, isMatch: (_row, k) => k === key });
       void renderNew();
       onRowsWritten();
     },
@@ -466,13 +530,17 @@ export async function showTransfersModal(
   };
 
   installEditableTableHandlers(newConfig);
+  // Removed rows can add or empty groups, so the groups are rebuilt.
+  const offDiff = onPageDiffChanged(() => {
+    if (groupsEl()) {
+      onRowsWritten();
+    }
+  });
 
   await showModal({
     title: t('transfers.title'),
     body: `
-      <p class="text-sm opacity-70 mb-3">${escapeHtml(NOTE)}
-        <a href="https://gtfs.org/documentation/schedule/reference/#transferstxt"
-           target="_blank" rel="noopener noreferrer" class="link">${t('fares.reference')}</a>.</p>
+      <p class="text-sm opacity-70 mb-3">${escapeHtml(NOTE)} ${fileLink(GTFS_TABLES.TRANSFERS)}</p>
       <div class="mb-4">
         <h4 class="text-sm font-semibold mb-1">${t('transfers.new')}</h4>
         <div id="transfers-new"></div>
@@ -483,12 +551,13 @@ export async function showTransfersModal(
         <span id="transfers-total" class="text-sm opacity-60"></span>
       </div>
       <div class="scroll-rows"><div id="transfers-groups">${renderModalLoading()}</div></div>`,
-    boxClassName: 'max-w-6xl',
+    boxClassName: FULL_SCREEN_MODAL_BOX,
     escapeAction: 0,
     actions: [{ label: t('common.close'), onClick: () => {} }],
     onMount,
   });
 
+  offDiff();
   uninstallAll();
   uninstallEditableTableHandlers(NEW_INSTANCE_ID);
 }

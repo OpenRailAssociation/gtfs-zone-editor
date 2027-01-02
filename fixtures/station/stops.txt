@@ -1,0 +1,14 @@
+stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station,level_id,platform_code,wheelchair_boarding
+deep,Deep Square,46.94600,7.43400,1,,,,1
+deep_north,North entrance,46.94640,7.43410,2,deep,deep_street,,1
+deep_south,South entrance,46.94560,7.43380,2,deep,deep_street,,
+deep_tickets,Ticket hall,46.94620,7.43410,3,deep,deep_hall,,
+deep_passage,Passage,46.94580,7.43390,3,deep,deep_hall,,
+deep_red,Red Line platform,46.94600,7.43370,0,deep,deep_red,R,1
+deep_red_front,Front of the train,46.94615,7.43365,4,deep_red,deep_red,,
+deep_red_rear,Rear of the train,46.94588,7.43374,4,deep_red,deep_red,,
+deep_blue,Blue Line platform,46.94580,7.43430,0,deep,deep_blue,B,1
+flat,Flat Junction,46.95000,7.44000,1,,,,
+flat_1,Flat Junction platform 1,46.95010,7.44010,0,flat,,1,
+flat_2,Flat Junction platform 2,46.94990,7.44010,0,flat,,2,
+halt,Park Halt,46.94200,7.42800,0,,,,

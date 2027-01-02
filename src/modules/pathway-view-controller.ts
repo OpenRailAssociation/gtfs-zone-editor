@@ -2,15 +2,23 @@ import type { Pathways, Stops } from '../types/gtfs-entities';
 import type { EditorFeed } from '../feed/editor-feed';
 import { renderInlineEntityFields } from '../utils/inline-editable-field';
 import { GTFS_TABLES } from '../types/gtfs';
-import { ENTITY_REF_BTN } from '../utils/entity-references';
+import {
+  ENTITY_REF_BTN,
+  PATHWAY_SWITCH_ATTR,
+} from '../utils/entity-references';
 import { getStopDisplay, renderOptionLabel } from '../utils/entity-display';
-import { pathwayModeLabel } from '../utils/pathway-modes';
+import { modeName } from 'gtfs-zone-web-common/gtfs/station/station-labels';
+import {
+  directionArrow,
+  pathwayDirection,
+} from 'gtfs-zone-web-common/gtfs/station/pathway-direction';
+import { escapeHtml } from 'gtfs-zone-web-common/util/escape-html';
 import { pageHeaderEyebrow } from 'gtfs-zone-web-common/ui/breadcrumb-trail';
 import { t } from '../i18n/messages';
-
-function escapeAttr(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-}
+import { diffBadge, diffHeaderActions } from '../utils/diff-field';
+import { deleteButton, entityHeader } from '../utils/entity-header';
+import { renderPathwayDirection } from '../utils/pathway-switch';
+import { entityDiff, pageDiffOn } from './page-diff';
 
 export interface PathwayViewDependencies {
   feed: EditorFeed;
@@ -47,22 +55,29 @@ export class PathwayViewController {
         pathway_id
       );
 
-      const modeLabel = pathwayModeLabel(Number(pathway.pathway_mode) || 1);
-
+      const modeLabel = modeName(String(pathway.pathway_mode ?? ''));
+      // The fields above loaded this pathway's diff.
+      const entity = pageDiffOn() ? entityDiff('pathways', pathway_id) : null;
       return `
         <div class="p-4 space-y-4">
           <div class="space-y-4">
-            <div class="flex items-center justify-between">
-              <h2 class="text-lg font-semibold">Pathway: ${escapeAttr(modeLabel)}</h2>
-              <button class="btn btn-sm btn-error btn-outline delete-pathway-btn" data-pathway-id="${escapeAttr(pathway_id)}">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
-              </button>
-            </div>
+            ${entityHeader({
+              titleHtml: escapeHtml(
+                t('view.pathwayTitle', { mode: modeLabel })
+              ),
+              diffBadge: entity ? diffBadge(entity) : '',
+              diffActions: entity
+                ? diffHeaderActions(entity, {
+                    revert: { table: 'pathways', key: pathway_id },
+                  })
+                : '',
+              remove: deleteButton('delete-pathway-btn', {
+                'pathway-id': pathway_id,
+              }),
+            })}
             <div class="card bg-base-100 shadow-lg">
               <div class="card-body p-4">
-                ${this.renderEndpoints(pathway, fromStop, toStop)}
+                ${this.renderDirection(pathway, fromStop, toStop)}
                 <div class="divider my-2"></div>
                 <div class="max-w-md">
                   ${fieldsHtml}
@@ -81,10 +96,37 @@ export class PathwayViewController {
     }
   }
 
-  private renderEndpoints(
+  /** The map and its lists open one row for both directions of a pathway. */
+  private renderDirection(
     pathway: Pathways,
     fromStop: Stops | null,
     toStop: Stops | null
+  ): string {
+    const direction = pathwayDirection(
+      this.dependencies.feed.table('pathways') as Pathways[],
+      pathway
+    );
+    const names = new Map([
+      [pathway.from_stop_id, fromStop?.stop_name],
+      [pathway.to_stop_id, toStop?.stop_name],
+    ]);
+    return `
+      ${this.renderEndpoints(pathway, fromStop, toStop, direction.isTwoWay)}
+      ${renderPathwayDirection(
+        direction,
+        pathway,
+        (stop_id) => names.get(stop_id),
+        (pathway_id) =>
+          `${PATHWAY_SWITCH_ATTR} data-pathway-id="${escapeHtml(pathway_id)}"`
+      )}
+    `;
+  }
+
+  private renderEndpoints(
+    pathway: Pathways,
+    fromStop: Stops | null,
+    toStop: Stops | null,
+    isTwoWay: boolean
   ): string {
     const renderCrumb = (
       typeLabel: string,
@@ -92,19 +134,19 @@ export class PathwayViewController {
       stop: Stops | null
     ): string => {
       const stopLabel = stop
-        ? escapeAttr(
+        ? escapeHtml(
             renderOptionLabel(
               getStopDisplay(stop as unknown as Record<string, string>)
             )
           )
-        : escapeAttr(stop_id);
-      return `<button type="button" class="flex flex-col hover:underline text-left ${ENTITY_REF_BTN}" data-stop-id="${escapeAttr(stop_id)}">${pageHeaderEyebrow(typeLabel)}<span class="block leading-tight break-words">${stopLabel}</span></button>`;
+        : escapeHtml(stop_id);
+      return `<button type="button" class="flex flex-col hover:underline text-left ${ENTITY_REF_BTN}" data-stop-id="${escapeHtml(stop_id)}">${pageHeaderEyebrow(typeLabel)}<span class="block leading-tight break-words">${stopLabel}</span></button>`;
     };
 
     return `
       <div class="flex flex-wrap items-start gap-x-2 gap-y-2 text-sm">
         ${renderCrumb(t('view.from'), pathway.from_stop_id, fromStop)}
-        <span aria-hidden="true" class="pt-4 opacity-40 select-none">/</span>
+        <span class="pt-5">${directionArrow(isTwoWay)}</span>
         ${renderCrumb(t('view.to'), pathway.to_stop_id, toStop)}
       </div>
     `;

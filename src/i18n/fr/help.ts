@@ -4,17 +4,18 @@ import type { help as en } from '../en/help';
 /** Guide pages, in French. */
 export const help: Translation<typeof en> = {
   'help.welcome.label': 'Bienvenue',
-  'help.welcome.title': 'Charger, modifier et exporter un flux GTFS',
+  'help.welcome.title':
+    'Modifiez les arrêts, horaires, tarifs et cheminements de station GTFS',
   'help.intro':
-    'edit.gtfs.zone est un éditeur de données de transport GTFS dans le navigateur. Toutes les données restent dans votre navigateur : aucun serveur, aucun compte.',
+    'edit.gtfs.zone est un éditeur de données de transport GTFS dans le navigateur. Votre flux reste dans votre navigateur, sans compte. La carte et ce qui est affiché autour du flux viennent de serveurs, qui voient la zone que vous regardez.',
   'help.welcome.load': 'Charger un flux',
   'help.welcome.loadText': 'Depuis une URL ou un fichier local.',
   'help.welcome.edit': "Modifier n'importe quelle table",
   'help.welcome.editText':
-    'Agences, lignes, arrêts, voyages et tous les autres fichiers.',
-  'help.welcome.place': 'Placer les arrêts sur la carte',
+    'Horaires, tracés, tarifs et tous les autres fichiers.',
+  'help.welcome.place': 'Placer arrêts et stations sur la carte',
   'help.welcome.placeText':
-    'Ajoutez et positionnez les arrêts directement sur la carte.',
+    'Placez les arrêts et reliez les quais par des cheminements.',
   'help.welcome.check': 'Vérifier le flux',
   'help.welcome.checkText':
     "Validation au fil de l'eau par rapport à la spécification GTFS.",
@@ -31,7 +32,7 @@ export const help: Translation<typeof en> = {
   'help.new.feedInfo': 'Renseigner les informations du flux',
   'help.new.agency': 'Ajouter une agence',
   'help.new.services': 'Ajouter quelques services',
-  'help.new.servicesText': 'Les jours où le service circule.',
+  'help.new.servicesText': 'Les jours où le service est actif.',
   'help.new.routes': "Ajouter des lignes à l'agence",
   'help.new.trip': 'Relier une ligne à un service',
   'help.new.tripText': 'En créant un voyage.',
@@ -140,6 +141,9 @@ export const help: Translation<typeof en> = {
   'help.about.sibling': 'suivez un flux GTFS Realtime sur une carte en direct',
   'help.about.validatorCredit':
     'De nombreuses règles de vérification sont reprises du {link} (Apache-2.0).',
+  'help.about.holidaysCredit':
+    'Les jours fériés viennent de {link} (code ISC, données {license}, {sources}).',
+  'help.about.holidaysSources': 'Wikipédia et autres sources',
   'help.mapKey.label': 'Légende de la carte',
   'help.mapKey.title': 'Lire les symboles de la carte',
   'help.mapKey.unlocated': 'Nœud sans position',

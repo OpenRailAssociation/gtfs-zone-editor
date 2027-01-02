@@ -1,16 +1,16 @@
 /** Guide pages, in English. */
 export const help = {
   'help.welcome.label': 'Welcome',
-  'help.welcome.title': 'Load, edit, and export a GTFS feed',
+  'help.welcome.title':
+    'Edit GTFS stops, timetables, fares and station pathways',
   'help.intro':
-    'edit.gtfs.zone is a browser-based GTFS transit data editor. All data stays in your browser. No server, no account required.',
+    'edit.gtfs.zone is a browser-based GTFS transit data editor. Your feed stays in your browser, no account required. The map and what is shown around the feed come from servers, which see the area you look at.',
   'help.welcome.load': 'Load a feed',
   'help.welcome.loadText': 'From a URL or a local file.',
   'help.welcome.edit': 'Edit any table',
-  'help.welcome.editText':
-    'Agencies, routes, stops, trips, and every other file.',
-  'help.welcome.place': 'Place stops on the map',
-  'help.welcome.placeText': 'Add and position stops directly on the map.',
+  'help.welcome.editText': 'Timetables, shapes, fares, and every other file.',
+  'help.welcome.place': 'Map stops and stations',
+  'help.welcome.placeText': 'Place stops, and connect platforms with pathways.',
   'help.welcome.check': 'Check the feed',
   'help.welcome.checkText': 'Validate against the GTFS spec as you go.',
   'help.welcome.export': 'Export a zip',
@@ -26,7 +26,7 @@ export const help = {
   'help.new.feedInfo': 'Fill in the feed information',
   'help.new.agency': 'Add an agency',
   'help.new.services': 'Add a few services',
-  'help.new.servicesText': 'The days the service runs.',
+  'help.new.servicesText': 'The days the service is active.',
   'help.new.routes': 'Add routes under the agency',
   'help.new.trip': 'Connect a route to a service',
   'help.new.tripText': 'Do this by creating a trip.',
@@ -134,6 +134,9 @@ export const help = {
   'help.about.sibling': 'watch a GTFS Realtime feed on a live map',
   'help.about.validatorCredit':
     'Many Check rules are ported from the {link} (Apache-2.0).',
+  'help.about.holidaysCredit':
+    'Holidays come from {link} (code ISC, data {license}, {sources}).',
+  'help.about.holidaysSources': 'Wikipedia and other sources',
   'help.mapKey.label': 'Map Key',
   'help.mapKey.title': 'Reading the map symbols',
   'help.mapKey.unlocated': 'Node with no location',

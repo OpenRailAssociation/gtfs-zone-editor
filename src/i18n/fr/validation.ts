@@ -124,10 +124,6 @@ export const validation: Translation<typeof en> = {
   'geoIo.notCollection': 'FeatureCollection GeoJSON attendue, reçu : {type}.',
   'gpx.noPoints': 'Aucun point de trace dans le fichier GPX',
   'gpx.noValidPoints': 'Aucun point de trace valide dans le fichier GPX',
-  'coords.invalid': 'Coordonnées invalides : lat={lat}, lng={lng}',
-  'coords.lat': 'Latitude invalide : {lat}. Doit être comprise entre -90 et 90',
-  'coords.lng':
-    'Longitude invalide : {lng}. Doit être comprise entre -180 et 180',
   'stopRule.stationWithParent':
     "une station (`location_type`=1) ne doit pas avoir de `parent_station`, trouvé '{parent}'",
   'stopRule.parentRequired':
@@ -272,19 +268,24 @@ export const validation: Translation<typeof en> = {
     '`min_transfer_time`={time} s est trop court pour marcher {distance} à {speed}',
   'calendarRule.noActiveDay': 'monday à sunday valent tous 0',
   'calendarRule.expired':
-    "le service circule pour la dernière fois le {date}, avant aujourd'hui",
+    "le service est actif pour la dernière fois le {date}, avant aujourd'hui",
   'calendarRule.feedExpiration':
     "`feed_end_date` {date} tombe dans les {days} jours ; publiez un flux valide jusqu'au {suggested} au moins",
   'calendarRule.futureFeed':
     "`feed_start_date` {date} est après aujourd'hui ({today})",
   'calendarRule.futureCalendar':
-    "aucun service ne circule avant le {date}, après aujourd'hui ({today})",
+    "aucun service n'est actif avant le {date}, après aujourd'hui ({today})",
   'calendarRule.gap': 'aucun entre le {from} et le {to} ({days} jours)',
   'calendarRule.bigGap': "le service s'interrompt : {gaps}",
   'calendarRule.extendsFar':
-    "le service circule jusqu'au {date}, à plus de {days} jours d'ici",
+    "le service est actif jusqu'au {date}, à plus de {days} jours d'ici",
+  'calendarRule.beforeFeed':
+    'actif dès le {date}, avant `feed_start_date` ({bound})',
+  'calendarRule.afterFeed':
+    "actif jusqu'au {date}, après `feed_end_date` ({bound})",
+  'calendarRule.cannotTrim': 'ne peut pas être raccourci aux dates du flux',
   'calendarRule.feedBeyondWindow':
-    "`feed_info` couvre du {feedStart} au {feedEnd}, mais les services circulent du {start} au {end}, plus de {days} jours d'écart",
+    "`feed_info` couvre du {feedStart} au {feedEnd}, mais les services sont actifs du {start} au {end}, plus de {days} jours d'écart",
   'fareRule.transferCountRequired':
     '`transfer_count` est obligatoire quand `from_leg_group_id` est égal à `to_leg_group_id`',
   'fareRule.transferCountInvalid':

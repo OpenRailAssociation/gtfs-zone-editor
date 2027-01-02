@@ -65,12 +65,20 @@ import {
   deleteRedundantExceptions,
   describeRedundantDelete,
 } from '../utils/redundant-exceptions-delete';
+import {
+  deleteAddedOutside,
+  describeDeleteAdded,
+  describeExtend,
+  extendToAddedDates,
+} from '../utils/added-outside';
+import { describeServiceTrim, trimServices } from '../utils/service-trim';
+import { calendarDateKeyService } from '../utils/gtfs-primary-keys';
 import { describeMerge, mergeDuplicates } from '../utils/merge-duplicates';
 import {
   describeRouteNetworkFix,
   fixRouteNetworkIds,
 } from '../utils/route-network-fix';
-import { formatGtfsDate } from '../utils/gtfs-date';
+import { formatGtfsDate, formatGtfsDateRange } from '../utils/gtfs-date';
 import { getEntityDisplay, renderOptionLabel } from '../utils/entity-display';
 import { CONFIG } from '../config';
 import { FARES_TABLES } from '../utils/fares-tables';
@@ -1324,6 +1332,126 @@ const ISSUE_KINDS: Record<IssueCode, IssueKind> = {
       ],
     },
   },
+  service_outside_feed_dates: {
+    label: rowsLabel(tHtml('issues.serviceOutsideFeed')),
+    note: () => tHtml('issues.serviceOutsideFeedNote'),
+    detail: (entity) => entity.detail,
+    fix: {
+      preview: (entities) =>
+        entities.map(({ cleanup }) => {
+          if (!cleanup) {
+            return undefined;
+          }
+          const [start, end] = cleanup.after.split(' ');
+          const range = formatGtfsDateRange(start, end);
+          return {
+            text: cleanup.removes
+              ? t('issues.trimToDelete', {
+                  range,
+                  exceptions: t('count.exceptions', { count: cleanup.removes }),
+                })
+              : t('issues.trimTo', { range }),
+          };
+        }),
+      actions: [
+        {
+          id: 'trim-services',
+          label: t('issues.trimService'),
+          apply: (selected) =>
+            t('issues.trimServiceApply', { count: selected.length }),
+          destructive: true,
+          confirm: (entities) => {
+            const services = t('count.services', { count: entities.length });
+            const count = entities.reduce(
+              (sum, entity) => sum + (entity.cleanup?.removes ?? 0),
+              0
+            );
+            return count === 0
+              ? tHtml('issues.trimServiceConfirm', { services })
+              : tHtml('issues.trimServiceDeleteConfirm', {
+                  services,
+                  exceptions: t('count.exceptions', { count }),
+                });
+          },
+          run: async (entities, deps) =>
+            describeServiceTrim(await trimServices(entities, deps.feed)),
+        },
+      ],
+    },
+  },
+  added_date_outside_service_dates: {
+    label: rowsLabel(tHtml('issues.addedOutside')),
+    note: () => tHtml('issues.addedOutsideNote'),
+    detail: (entity) =>
+      collapsedList(
+        (entity.concerns?.dates ?? []).map(formatGtfsDate),
+        CONFIG.ISSUE_DETAIL_DATES
+      ),
+    fix: {
+      preview: (entities) =>
+        entities.map((entity) => {
+          const [start, end] = (entity.cleanup?.after ?? '').split(' ');
+          return {
+            text: t('issues.extendOrDeleteAdded', {
+              range: formatGtfsDateRange(start, end),
+              dates: t('issues.addedDates', {
+                count: entity.concerns?.dates.length ?? 0,
+              }),
+            }),
+          };
+        }),
+      actions: [
+        {
+          id: 'extend-to-added-dates',
+          label: t('issues.extendService'),
+          apply: (selected) =>
+            t('issues.extendServiceApply', { count: selected.length }),
+          confirm: (entities) => {
+            const total = (count: (entity: ValidationEntity) => number) =>
+              entities.reduce((sum, entity) => sum + count(entity), 0);
+            return tHtml('issues.extendServiceConfirm', {
+              services: t('count.services', { count: entities.length }),
+              moved: t('issues.movedDates', {
+                count: total(({ value, cleanup }) => {
+                  const after = (cleanup?.after ?? '').split(' ');
+                  return value.split(' ').filter((date, i) => date !== after[i])
+                    .length;
+                }),
+              }),
+              added: t('count.exceptions', {
+                count: total(({ cleanup }) => cleanup?.adds ?? 0),
+              }),
+              deleted: t('count.exceptions', {
+                count: total(({ cleanup }) => cleanup?.removes ?? 0),
+              }),
+            });
+          },
+          run: async (entities, deps) =>
+            describeExtend(await extendToAddedDates(entities, deps.feed)),
+        },
+        {
+          id: 'delete-added-dates',
+          label: t('issues.deleteAdded'),
+          apply: (selected) =>
+            t('issues.deleteAddedApply', { count: selected.length }),
+          destructive: true,
+          confirm: (entities) => {
+            const count = entities.reduce(
+              (sum, entity) => sum + (entity.concerns?.dates.length ?? 0),
+              0
+            );
+            return tHtml('issues.deleteAddedConfirm', {
+              count,
+              dates: t('issues.addedDates', { count }),
+              services: t('count.services', { count: entities.length }),
+            });
+          },
+          run: async (entities, deps) =>
+            describeDeleteAdded(await deleteAddedOutside(entities, deps.feed)),
+        },
+      ],
+    },
+  },
   duplicate_shape: duplicateKind(
     () => tHtml('issues.duplicateShapes'),
     () => tHtml('issues.duplicateShapesNote'),
@@ -1685,6 +1813,13 @@ function describeEntity(
     // A service defined only in calendar_dates.txt still has its page.
     return { label, href: idHref(entity.file, entity.id) };
   }
+  if (entity.file === 'calendar_dates.txt' && entity.id !== '') {
+    // Not mirrored, so there is no row to read the service from.
+    return {
+      label,
+      href: idHref(entity.file, calendarDateKeyService(entity.id)),
+    };
+  }
   if (WHOLE_SHAPE_CODES.has(code)) {
     return { label, href: idHref(entity.file, entity.id) };
   }
@@ -1817,6 +1952,9 @@ export interface RowIssue {
 
 const issuesByRow = new Map<string, RowIssue[]>();
 
+/** The issues on `calendar_dates` rows, by service_id. */
+const dateIssuesByService = new Map<string, RowIssue[]>();
+
 /** The timetable's files: a publish that changes their issues redraws it. */
 const TIMETABLE_FILES = new Set(['trips.txt', 'stop_times.txt']);
 
@@ -1843,6 +1981,7 @@ const SEVERITY_RANK: Record<RowIssue['severity'], number> = {
 /** Index the groups' entities by row. */
 function indexRowIssues(groups: IssueGroup[]): void {
   issuesByRow.clear();
+  dateIssuesByService.clear();
   const timetableParts: string[] = [];
   for (const group of groups) {
     const key = groupKey(group);
@@ -1855,12 +1994,22 @@ function indexRowIssues(groups: IssueGroup[]): void {
         entity,
       };
       issuesByRow.set(row, [...(issuesByRow.get(row) ?? []), issue]);
+      if (entity.file === 'calendar_dates.txt' && entity.id !== '') {
+        const service_id = calendarDateKeyService(entity.id);
+        dateIssuesByService.set(service_id, [
+          ...(dateIssuesByService.get(service_id) ?? []),
+          issue,
+        ]);
+      }
       if (TIMETABLE_FILES.has(entity.file)) {
         timetableParts.push(`${key}|${entity.id}|${entity.value}`);
       }
     }
   }
-  for (const issues of issuesByRow.values()) {
+  for (const issues of [
+    ...issuesByRow.values(),
+    ...dateIssuesByService.values(),
+  ]) {
     issues.sort(
       (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
     );
@@ -1897,6 +2046,22 @@ function publishFeedIssues(
       console.error('[FeedIssues] publish listener failed:', error);
     }
   }
+}
+
+/**
+ * Forget the published issues: they name rows of a feed that is no longer
+ * open. Until a pass publishes, `feedIssuesFromLoadedFeed` is false, which
+ * the badge and Check show as a pass under way rather than as no issues.
+ */
+export function clearFeedIssues(): void {
+  currentGroups = [];
+  groupsByKey.clear();
+  indexRowIssues([]);
+  publishedSource = undefined;
+  validatedKey = null;
+  publishedGeneration = null;
+  console.log('[FeedIssues] cleared');
+  progressChanged();
 }
 
 export function setFeedIssueRevalidator(next: FeedIssueRevalidator): void {
@@ -2137,17 +2302,64 @@ export function getFieldIssues(
 ): RowIssue[] {
   const onKey = field === keyFieldOf(file);
   return getRowIssues(file, recordId).filter((issue) =>
-    isWholeRowIssue(issue) ? onKey : issue.entity.field === field
+    issue.entity.concerns
+      ? issue.entity.concerns.fields.includes(field)
+      : isWholeRowIssue(issue)
+        ? onKey
+        : issue.entity.field === field
   );
 }
 
 /**
+ * The issues on a service's dates, by date and then by row: those on its
+ * `calendar_dates` rows, and those of the service that concern a date. A date
+ * can be blank or malformed, as in the file.
+ */
+export function getServiceDateIssues(
+  service_id: string
+): Map<string, RowIssue[]> {
+  const out = new Map<string, RowIssue[]>();
+  for (const issue of [
+    ...getRowIssues('calendar.txt', service_id).filter(
+      ({ entity }) => entity.concerns
+    ),
+    ...(dateIssuesByService.get(service_id) ?? []),
+  ]) {
+    const dates = issue.entity.concerns?.dates ?? [
+      issue.entity.id.slice(service_id.length + 1).trim(),
+    ];
+    for (const date of dates) {
+      out.set(date, [...(out.get(date) ?? []), issue]);
+    }
+  }
+  for (const issues of out.values()) {
+    issues.sort(
+      (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
+    );
+  }
+  return new Map([...out].sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+/**
  * What a row's issue markers show, so a page can tell whether a publish
- * changed them and it needs a redraw.
+ * changed them and it needs a redraw. `calendar_dates.txt` is asked for by
+ * service_id, for all of its rows.
  */
 export function rowIssueSignature(file: string, recordId: string): string {
-  return getRowIssues(file, recordId)
-    .map((issue) => `${issue.key}=${issue.entity.value}`)
+  const issues =
+    file === 'calendar_dates.txt'
+      ? (dateIssuesByService.get(recordId) ?? [])
+      : getRowIssues(file, recordId);
+  return issues
+    .map(({ key, entity }) =>
+      [
+        `${key}=${entity.value}`,
+        ...(file === 'calendar_dates.txt' ? [entity.id] : []),
+        ...(entity.concerns
+          ? [entity.detail, entity.concerns.fields, entity.concerns.dates]
+          : []),
+      ].join('|')
+    )
     .join('\n');
 }
 
@@ -2243,6 +2455,8 @@ export function rowIssuesSlotAttrs(file: string, recordId: string): string {
 export interface IssueMarking {
   /** A badge button opening Check on the worst issue. */
   marker: string;
+  /** Its colour, for a badge that is no button. */
+  badgeClass: string;
   /** Border and text classes for an entity page's field box. */
   fieldClass: string;
   /** Text classes for a timetable value. */
@@ -2270,9 +2484,16 @@ function issueDescriptionLines(issue: RowIssue): string[] {
   );
 }
 
-function markIssues(issues: RowIssue[]): IssueMarking {
+/** The marking of a set of issues, from the first, the worst. */
+export function markIssues(issues: RowIssue[]): IssueMarking {
   if (issues.length === 0) {
-    return { marker: '', fieldClass: '', textClass: '', titles: [] };
+    return {
+      marker: '',
+      badgeClass: '',
+      fieldClass: '',
+      textClass: '',
+      titles: [],
+    };
   }
   const worst = issues[0];
   const classes = SEVERITY_CLASSES[worst.severity];
@@ -2289,6 +2510,7 @@ function markIssues(issues: RowIssue[]): IssueMarking {
     .join('\n\n');
   return {
     marker: `<button type="button" tabindex="-1" class="badge badge-xs ${classes.badge} cursor-pointer field-tooltip-trigger" data-field-issue-marker ${checkLinkAttrs(worst)} data-tooltip-content="${escapeHtml(tooltip)}" aria-label="${escapeHtml(label)}">!</button>`,
+    badgeClass: classes.badge,
     fieldClass: classes.field,
     textClass: classes.text,
     titles,

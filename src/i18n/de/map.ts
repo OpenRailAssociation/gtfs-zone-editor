@@ -25,6 +25,12 @@ export const map: Translation<typeof en> = {
   'map.ok': 'OK',
   'map.coordsFailed':
     'Die Koordinaten der Haltestelle konnten nicht aktualisiert werden: {message}',
+  'map.moveStop': 'Auf der Karte verschieben',
+  'map.placeStop': 'Auf der Karte platzieren',
+  'map.moveHint': 'Karte verschieben, um die Haltestelle zu bewegen',
+  'map.moveConfirm': 'Bestätigen',
+  'map.movePosition': '{coords} ({distance} verschoben)',
+  'map.moveUnchanged': 'Die Haltestelle wurde nicht verschoben.',
   'map.servedBy': '{serves} von {total} Fahrten',
   'map.servedByTitle': 'Bedient von {serves} von {total} Fahrten',
   'map.routeDiagram': 'Linienschema',
@@ -74,4 +80,11 @@ export const map: Translation<typeof en> = {
   'search.locationGroups': 'Ortsgruppen',
   'search.shapes': 'Linienverläufe',
   'search.shapeTerms': 'linienverlauf verlauf form shape',
+  'osm.switch': 'OSM-Formen',
+  'osm.none': 'Keine OSM-Formen hier',
+  'osm.switchTitle':
+    'Unter der Station zeichnen, was OpenStreetMap hier kartiert hat, etwa Bahnsteige, Treppen und Gebäude. Die Formen kommen von {host}; dort ist das Gebiet der Station zu sehen.',
+  'osm.notInGraph':
+    'Der Graph hat keine Orte, an denen OSM-Formen gezeichnet werden können',
+  'osm.failed': 'Die OSM-Formen konnten nicht geladen werden',
 };

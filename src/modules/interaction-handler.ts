@@ -1,8 +1,6 @@
 import {
   Map as MapLibreMap,
-  GeoJSONSource,
   MapMouseEvent,
-  MapTouchEvent,
   Point,
   MapGeoJSONFeature,
 } from 'maplibre-gl';
@@ -17,28 +15,59 @@ import {
   locationIdClash,
   readNewLocationIdOwners,
 } from '../utils/location-id-owners';
-import { resolveThemeColor } from 'gtfs-zone-web-common/util/theme-color';
+import { mapAccent, mapGround } from 'gtfs-zone-web-common/map/basemap-control';
+import { stopImageId } from 'gtfs-zone-web-common/map/stop-marker-style';
+import { GRID, STATE_RING } from 'gtfs-zone-web-common/marks/tokens';
 import { GTFS_TABLES } from '../types/gtfs';
 import { fieldLabel, gtfsField } from 'gtfs-zone-web-common/gtfs/field';
 import { t, tHtml } from '../i18n/messages';
+import type { DiffFeatureProps } from '../feed/diff-geometry';
+import {
+  DIFF_CLICK_LAYERS,
+  DIFF_LINES_CLICK_LAYER,
+  DIFF_ZONES_LAYER,
+  readDiffProps,
+} from '../utils/diff-map-style';
+import {
+  chooseFeedTarget,
+  clickTargetsAt,
+  stationTargetsAt,
+  type ClickTarget,
+} from './map-click-chooser';
+import { TRANSFER_CLICK_LAYERS, TRANSFER_STUB_RADIUS } from './layer-manager';
+import {
+  PATHWAY_SPOTS_LAYER,
+  STATION_STACKS_LAYER,
+} from 'gtfs-zone-web-common/map/station-internals';
 
 /** The marker shown while the New stop modal is open. */
 const PENDING_STOP_SOURCE = 'pending-stop';
+const PENDING_STOP_RING_LAYER = 'pending-stop-ring';
 const PENDING_STOP_LAYER = 'pending-stop';
-/** The marker that follows the pointer while a stop is dragged. */
-const DRAG_STOP_SOURCE = 'drag-stop';
-const DRAG_STOP_LAYER = 'drag-stop';
+const PENDING_STOP_PX = 20;
+
+/** A transfer line or ring, as the direction that it is opened by. */
+export interface TransferEdge {
+  from_stop_id: string;
+  to_stop_id: string;
+}
 
 export interface InteractionCallbacks {
   onRouteClick?: (route_id: string) => void;
   onStopClick?: (stop_id: string) => void;
   onPathwayClick?: (pathway_id: string) => void;
+  onTransferClick?: (edge: TransferEdge) => void;
   onZoneClick?: (location_id: string) => void;
   onPathwayCreated?: (pathway_id: string) => void;
   onModeChange?: (mode: MapMode) => void;
-  onStopDragComplete?: (stop_id: string, lat: number, lng: number) => void;
   onStopCreated?: (stop_id: string) => void;
   onEmptyClick?: () => void;
+  /** What a click in the open station would mean, as the pointer moves. */
+  onHover?: (targets: readonly ClickTarget[]) => void;
+  /** The transfer a click would open, as the pointer moves; null for none. */
+  onTransferHover?: (edge: TransferEdge | null) => void;
+  /** A diff mode feature; drawn above everything, so it wins every click. */
+  onDiffFeatureClick?: (props: DiffFeatureProps) => void;
 }
 
 export class InteractionHandler {
@@ -47,18 +76,15 @@ export class InteractionHandler {
   private callbacks: InteractionCallbacks = {};
   private currentMode: MapMode = MapMode.NAVIGATE;
 
-  // Drag state
-  private isDragging = false;
-  private draggedStopId: string | null = null;
-
-  // Currently highlighted stop (draggable in NAVIGATE mode)
-  private highlightedStopId: string | null = null;
+  private pointer: Point | null = null;
+  private hoverFrame = 0;
+  /** What `onHover` was last told. */
+  private hoveredKey = '';
+  /** What `onTransferHover` was last told. */
+  private hoveredTransferKey = '';
 
   // Whether an inline editor was open when the current press started
   private hadLiveEditorOnPress = false;
-
-  // Where the dragged stop is now; null until the pointer moves
-  private dragPosition: [number, number] | null = null;
 
   // Callback to retrieve the currently expanded station id from MapController
   private getExpandedStationId: (() => string | null) | null = null;
@@ -84,10 +110,6 @@ export class InteractionHandler {
 
   public setGetExpandedStationId(fn: () => string | null): void {
     this.getExpandedStationId = fn;
-  }
-
-  public setHighlightedStop(stop_id: string | null): void {
-    this.highlightedStopId = stop_id;
   }
 
   /**
@@ -127,80 +149,141 @@ export class InteractionHandler {
     // Primary click handler
     this.map.on('click', this.handleMapClick.bind(this));
 
-    // Mouse events for dragging. The live-editor snapshot is taken here, not
-    // in the click handler: the browser blurs and commits the editor as the
-    // default action of this same mousedown, so by click time it is gone.
-    this.map.on('mousedown', (e) => {
-      this.hadLiveEditorOnPress = hasLiveEditor();
-      this.handleMouseDown(e);
-    });
-    this.map.on('mousemove', this.handleMouseMove.bind(this));
-    this.map.on('mouseup', this.handleMouseUp.bind(this));
+    this.map.on('mousemove', (e) => this.followPointer(e.point));
+    this.map.on('mouseout', () => this.followPointer(null));
 
-    // Touch events for dragging (mobile)
-    this.map.on('touchstart', (e) => {
-      this.hadLiveEditorOnPress = hasLiveEditor();
-      this.handleTouchStart(e);
-    });
-    this.map.on('touchmove', this.handleTouchMove.bind(this));
-    this.map.on('touchend', this.handleTouchEnd.bind(this));
-
-    // Always-on hover handlers for the stop clickarea layer: show grab
-    // cursor on highlighted stop. Only the clickarea is used for hit-testing:
-    // its radius collapses to 0 for stops hidden by the low-zoom fade, so
-    // invisible stops don't react to hover or clicks.
-    this.map.on('mouseenter', 'stops-clickarea', (e) => {
-      const features = this.map.queryRenderedFeatures(e.point, {
-        layers: ['stops-clickarea'],
-      });
-      const stop_id = features[0]?.properties?.stop_id;
-      if (
-        this.currentMode === MapMode.NAVIGATE &&
-        stop_id === this.highlightedStopId &&
-        !this.isDragging
-      ) {
-        this.map.getCanvas().style.cursor = 'grab';
-      } else if (this.currentMode === MapMode.NAVIGATE) {
-        this.map.getCanvas().style.cursor = 'pointer';
-      }
-    });
-
-    this.map.on('mouseleave', 'stops-clickarea', () => {
-      if (!this.isDragging) {
-        this.updateCursor(this.currentMode);
-      }
-    });
-
-    // Pointer cursor over routes. Routes are not draggable, so this is a
-    // plain pointer/reset pair; still gated on !isDragging so it doesn't
-    // stomp the 'grabbing' cursor if a route passes under a dragged stop.
-    for (const layer of ['routes-clickarea', 'routes-label']) {
-      this.map.on('mouseenter', layer, () => {
-        if (this.currentMode === MapMode.NAVIGATE && !this.isDragging) {
-          this.map.getCanvas().style.cursor = 'pointer';
-        }
-      });
-
-      this.map.on('mouseleave', layer, () => {
-        if (!this.isDragging) {
-          this.updateCursor(this.currentMode);
-        }
+    // The live-editor snapshot is taken on press, not in the click handler:
+    // the browser blurs and commits the editor as the default action of this
+    // same mousedown, so by click time it is gone.
+    for (const press of ['mousedown', 'touchstart'] as const) {
+      this.map.on(press, () => {
+        this.hadLiveEditorOnPress = hasLiveEditor();
       });
     }
 
-    // Zone polygons. Registered up front like the route handlers above: the
-    // layer is added later, when a feed with locations.geojson loads.
-    this.map.on('mouseenter', 'zones-fill', () => {
-      if (this.currentMode === MapMode.NAVIGATE && !this.isDragging) {
-        this.map.getCanvas().style.cursor = 'pointer';
-      }
-    });
-
-    this.map.on('mouseleave', 'zones-fill', () => {
-      if (!this.isDragging) {
+    // Pointer cursor over whatever a click selects. Only the clickarea is
+    // used for stops: its radius collapses to 0 for stops hidden by the
+    // low-zoom fade, so invisible stops don't react to hover or clicks. Some
+    // of these layers are added later, when a feed that has them loads.
+    for (const layer of [
+      'stops-clickarea',
+      'routes-clickarea',
+      'routes-label',
+      'zones-fill',
+      PATHWAY_SPOTS_LAYER,
+      STATION_STACKS_LAYER,
+      ...TRANSFER_CLICK_LAYERS,
+      ...DIFF_CLICK_LAYERS,
+    ]) {
+      this.map.on('mouseenter', layer, () => {
+        if (this.currentMode === MapMode.NAVIGATE) {
+          this.map.getCanvas().style.cursor = 'pointer';
+        }
+      });
+      this.map.on('mouseleave', layer, () => {
         this.updateCursor(this.currentMode);
+      });
+    }
+  }
+
+  /**
+   * Once per frame, and only while a station is open or transfers are drawn: it
+   * asks many layers.
+   */
+  private followPointer(point: Point | null): void {
+    const isIdle = this.hoverFrame === 0;
+    this.pointer = point;
+    if (!isIdle) {
+      return;
+    }
+    this.hoverFrame = requestAnimationFrame(() => {
+      this.hoverFrame = 0;
+      const at =
+        this.currentMode === MapMode.NAVIGATE && !this.map.isMoving()
+          ? this.pointer
+          : null;
+      this.hoverTransfer(at && this.transferAt(at));
+      const targets =
+        at && this.getExpandedStationId?.() ? this.navigationTargetsAt(at) : [];
+      const key = targets.map((x) => `${x.table}|${x.key}`).join();
+      if (key !== this.hoveredKey) {
+        this.hoveredKey = key;
+        this.callbacks.onHover?.(targets);
       }
     });
+  }
+
+  private hoverTransfer(edge: TransferEdge | null): void {
+    if (edge) {
+      // Coming off a stop's click area, which just took the cursor away.
+      this.map.getCanvas().style.cursor = 'pointer';
+    }
+    const key = edge ? `${edge.from_stop_id}|${edge.to_stop_id}` : '';
+    if (key !== this.hoveredTransferKey) {
+      this.hoveredTransferKey = key;
+      this.callbacks.onTransferHover?.(edge);
+    }
+  }
+
+  /**
+   * The nearest transfer that a click at `point` means. A stop goes first only
+   * where its marker is hit, as with pathways.
+   */
+  private transferAt(point: Point): TransferEdge | null {
+    const hits = this.queryFeaturesOnLayers(point, TRANSFER_CLICK_LAYERS);
+    if (
+      hits.length === 0 ||
+      this.queryFeaturesOnLayers(point, [DIFF_LINES_CLICK_LAYER]).length > 0
+    ) {
+      return null;
+    }
+    const { targets, isNear } = stationTargetsAt(this.map, point);
+    if (targets.length > 0 && !isNear) {
+      return null;
+    }
+    const [{ properties }] = hits
+      .map(({ geometry, properties }) => ({
+        properties,
+        away: this.pxTo(geometry, point),
+      }))
+      .sort((a, b) => a.away - b.away);
+    return {
+      from_stop_id: String(properties.from_stop_id),
+      to_stop_id: String(properties.to_stop_id),
+    };
+  }
+
+  /**
+   * The stops, or else the pathways, that a navigation click at `point` means.
+   * The click area around a stop reaches over the route labels beside it, so a
+   * stop goes before a label only where its marker is hit.
+   */
+  private navigationTargetsAt(point: Point): ClickTarget[] {
+    const { targets, isNear } = stationTargetsAt(this.map, point);
+    const isOnLabel =
+      isNear && this.queryFeaturesOnLayers(point, ['routes-label']).length > 0;
+    return isOnLabel ? [] : targets;
+  }
+
+  /** From a point to a transfer's straight line, or to its ring. */
+  private pxTo(geometry: GeoJSON.Geometry, point: Point): number {
+    const px = (at: GeoJSON.Position) =>
+      this.map.project(at as [number, number]);
+    if (geometry.type === 'Point') {
+      return Math.abs(
+        px(geometry.coordinates).dist(point) - TRANSFER_STUB_RADIUS
+      );
+    }
+    if (geometry.type !== 'LineString') {
+      return Infinity;
+    }
+    const start = px(geometry.coordinates[0]);
+    const along = px(geometry.coordinates.at(-1)!).sub(start);
+    const from = point.sub(start);
+    const share =
+      (from.x * along.x + from.y * along.y) /
+      (along.x ** 2 + along.y ** 2 || 1);
+    return from.dist(along.mult(Math.max(0, Math.min(1, share))));
   }
 
   /**
@@ -226,6 +309,8 @@ export class InteractionHandler {
         break;
       case MapMode.ADD_PATHWAY:
         void this.handleAddPathwayClick(e);
+        break;
+      case MapMode.MOVE_STOP:
         break;
       case MapMode.NAVIGATE:
       default:
@@ -254,36 +339,19 @@ export class InteractionHandler {
    * Handle navigation mode clicks (stops, pathways, and routes)
    */
   private handleNavigationClick(e: MapMouseEvent): void {
-    // Query features at click point, prioritizing stops over pathways over routes
-    const stopFeatures = this.queryFeaturesOnLayers(e.point, [
-      'stops-clickarea',
-    ]);
-
-    if (stopFeatures.length > 0) {
-      // Handle stop click - this takes priority over everything
-      const stopFeature = stopFeatures[0];
-      const stop_id = stopFeature.properties?.stop_id;
-
-      if (stop_id && this.callbacks.onStopClick) {
-        console.log('clicked on stop', stop_id);
-        this.callbacks.onStopClick(stop_id);
-      }
-      return; // Exit early to prevent route clicks
+    const transfer = this.transferAt(e.point);
+    if (transfer) {
+      this.callbacks.onTransferClick?.(transfer);
+      return;
     }
-
-    // Check for pathway features (drawn zoomed into a station, or expanded)
-    // The clickarea is 16px wide and fully covers the drawn lines, so it is
-    // the sole hit-test layer for pathways.
-    const pathwayFeatures = this.queryFeaturesOnLayers(e.point, [
-      'pathways-clickarea',
-    ]);
-
-    if (pathwayFeatures.length > 0) {
-      const pathway_id = pathwayFeatures[0].properties?.pathway_id;
-      if (pathway_id && this.callbacks.onPathwayClick) {
-        console.log('clicked on pathway', pathway_id);
-        this.callbacks.onPathwayClick(pathway_id);
-      }
+    // Stops come first and then pathways, but a changed line drawn over both
+    // is on top of them.
+    const targets = this.navigationTargetsAt(e.point);
+    if (targets.length > 0) {
+      void this.openTargets(targets);
+      return;
+    }
+    if (this.openDiffFeatureAt(e.point, DIFF_LINES_CLICK_LAYER)) {
       return;
     }
 
@@ -312,6 +380,9 @@ export class InteractionHandler {
 
     // Zones last: they are neighbourhood-sized polygons, so anything drawn on
     // top of one wins the click.
+    if (this.openDiffFeatureAt(e.point, DIFF_ZONES_LAYER)) {
+      return;
+    }
     const zoneFeatures = this.queryFeaturesOnLayers(e.point, ['zones-fill']);
 
     if (zoneFeatures.length > 0) {
@@ -325,6 +396,31 @@ export class InteractionHandler {
 
     // No features found at click point
     this.callbacks.onEmptyClick?.();
+  }
+
+  private openDiffFeatureAt(point: Point, layer: string): boolean {
+    const [hit] = this.queryFeaturesOnLayers(point, [layer]);
+    const props = readDiffProps(hit?.properties);
+    if (!props || !this.callbacks.onDiffFeatureClick) {
+      return false;
+    }
+    this.callbacks.onDiffFeatureClick(props);
+    return true;
+  }
+
+  /** Do what a click on one of `targets` does; the user picks from several. */
+  public async openTargets(targets: ClickTarget[]): Promise<void> {
+    const target = await chooseFeedTarget(this.feed, targets);
+    if (!target) {
+      return;
+    }
+    if (target.removed) {
+      this.callbacks.onDiffFeatureClick?.(target.removed);
+    } else if (target.table === 'stops') {
+      this.callbacks.onStopClick?.(target.key);
+    } else {
+      this.callbacks.onPathwayClick?.(target.key);
+    }
   }
 
   /**
@@ -390,7 +486,7 @@ export class InteractionHandler {
    */
   private showPendingStopMarker(lng: number, lat: number): void {
     this.removePendingStopMarker();
-    const accent = resolveThemeColor('--color-primary', '#3b82f6');
+    const accent = mapAccent(this.map);
     this.map.addSource(PENDING_STOP_SOURCE, {
       type: 'geojson',
       data: {
@@ -400,21 +496,35 @@ export class InteractionHandler {
       },
     });
     this.map.addLayer({
-      id: PENDING_STOP_LAYER,
+      id: PENDING_STOP_RING_LAYER,
       type: 'circle',
       source: PENDING_STOP_SOURCE,
       paint: {
-        'circle-radius': 7,
+        'circle-radius': PENDING_STOP_PX / 2 + STATE_RING.gap,
         'circle-color': accent,
-        'circle-stroke-color': '#ffffff',
-        'circle-stroke-width': 2,
+        'circle-opacity': STATE_RING.fill,
+        'circle-stroke-color': accent,
+        'circle-stroke-width': STATE_RING.selected,
+      },
+    });
+    this.map.addLayer({
+      id: PENDING_STOP_LAYER,
+      type: 'symbol',
+      source: PENDING_STOP_SOURCE,
+      layout: {
+        'icon-image': stopImageId(mapGround(this.map), 'stop', 'large'),
+        'icon-size': PENDING_STOP_PX / GRID,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
       },
     });
   }
 
   private removePendingStopMarker(): void {
-    if (this.map.getLayer(PENDING_STOP_LAYER)) {
-      this.map.removeLayer(PENDING_STOP_LAYER);
+    for (const id of [PENDING_STOP_LAYER, PENDING_STOP_RING_LAYER]) {
+      if (this.map.getLayer(id)) {
+        this.map.removeLayer(id);
+      }
     }
     if (this.map.getSource(PENDING_STOP_SOURCE)) {
       this.map.removeSource(PENDING_STOP_SOURCE);
@@ -425,16 +535,18 @@ export class InteractionHandler {
    * Handle add pathway mode clicks (two-click: from_stop -> to_stop -> modal)
    */
   private async handleAddPathwayClick(e: MapMouseEvent): Promise<void> {
-    const stopFeatures = this.queryFeaturesOnLayers(e.point, [
-      'stops-clickarea',
-    ]);
-
-    if (stopFeatures.length === 0) {
-      return;
-    }
-
-    const stop_id = stopFeatures[0].properties?.stop_id as string;
-    if (!stop_id) {
+    const endpoints = clickTargetsAt(this.map, e.point).filter(
+      ({ table, key, removed }) =>
+        table === 'stops' &&
+        !removed &&
+        this.feed.byKey('stops', key)?.location_type !== '1'
+    );
+    const stop_id =
+      endpoints.length > 0
+        ? (await chooseFeedTarget(this.feed, endpoints))?.key
+        : (this.queryFeaturesOnLayers(e.point, ['stops-clickarea'])[0]
+            ?.properties?.stop_id as string | undefined);
+    if (!stop_id || this.currentMode !== MapMode.ADD_PATHWAY) {
       return;
     }
 
@@ -476,7 +588,7 @@ export class InteractionHandler {
     }
 
     const pathways = this.feed.table('pathways');
-    const endpoints = `
+    const intro = `
       <div>
         <div class="label">${fieldLabel(gtfsField(GTFS_TABLES.PATHWAYS, 'from_stop_id'), { label: t('map.fromStop') })}</div>
         <div class="font-mono text-sm bg-base-200 px-3 py-2 rounded">${fromStopId}</div>
@@ -490,7 +602,7 @@ export class InteractionHandler {
     void promptNewEntity({
       title: t('map.newPathway'),
       createLabel: t('map.createPathway'),
-      intro: endpoints,
+      intro,
       id: {
         table: 'pathways',
         suggested: firstFreeId(
@@ -539,159 +651,6 @@ export class InteractionHandler {
         this.setMapMode(MapMode.NAVIGATE);
       }
     });
-  }
-
-  /**
-   * Handle mouse down events (for dragging)
-   */
-  private handleMouseDown(e: MapMouseEvent): void {
-    if (this.currentMode !== MapMode.NAVIGATE) {
-      return;
-    }
-
-    const features = this.map.queryRenderedFeatures(e.point, {
-      layers: ['stops-clickarea'],
-    });
-
-    if (features.length === 0) {
-      return;
-    }
-
-    const stop_id = features[0].properties?.stop_id;
-    if (!stop_id || stop_id !== this.highlightedStopId) {
-      return;
-    }
-
-    e.preventDefault();
-    this.draggedStopId = stop_id;
-    this.isDragging = true;
-    this.map.getCanvas().style.cursor = 'grabbing';
-  }
-
-  /**
-   * Handle mouse move events (for dragging)
-   */
-  private handleMouseMove(e: MapMouseEvent): void {
-    if (!this.isDragging || !this.draggedStopId) {
-      return;
-    }
-
-    this.moveDragMarker(e.lngLat.lng, e.lngLat.lat);
-  }
-
-  /**
-   * Handle mouse up events (finish dragging)
-   */
-  private handleMouseUp(): void {
-    if (!this.isDragging || !this.draggedStopId) {
-      return;
-    }
-
-    // A press without a move leaves the stop where it was.
-    if (this.dragPosition && this.callbacks.onStopDragComplete) {
-      const [lng, lat] = this.dragPosition;
-      console.log(`Stop ${this.draggedStopId} moved to: ${lat}, ${lng}`);
-      this.callbacks.onStopDragComplete(this.draggedStopId, lat, lng);
-    }
-
-    // Clean up drag state
-    this.removeDragMarker();
-    this.draggedStopId = null;
-    this.isDragging = false;
-    this.updateCursor(this.currentMode);
-  }
-
-  /**
-   * Handle touch start events (for dragging on mobile)
-   */
-  private handleTouchStart(e: MapTouchEvent): void {
-    if (e.points.length !== 1) {
-      return;
-    }
-    if (this.currentMode !== MapMode.NAVIGATE) {
-      return;
-    }
-
-    const features = this.map.queryRenderedFeatures(e.point, {
-      layers: ['stops-clickarea'],
-    });
-
-    if (features.length === 0) {
-      return;
-    }
-
-    const stop_id = features[0].properties?.stop_id;
-    if (!stop_id || stop_id !== this.highlightedStopId) {
-      return;
-    }
-
-    e.preventDefault();
-    this.draggedStopId = stop_id;
-    this.isDragging = true;
-    this.map.getCanvas().style.cursor = 'grabbing';
-  }
-
-  /**
-   * Handle touch move events (for dragging on mobile)
-   */
-  private handleTouchMove(e: MapTouchEvent): void {
-    if (e.points.length !== 1) {
-      return;
-    }
-    if (!this.isDragging || !this.draggedStopId) {
-      return;
-    }
-
-    e.preventDefault();
-    this.moveDragMarker(e.lngLat.lng, e.lngLat.lat);
-  }
-
-  /**
-   * Handle touch end events (finish dragging on mobile)
-   */
-  private handleTouchEnd(_e: MapTouchEvent): void {
-    this.handleMouseUp();
-  }
-
-  /**
-   * Draw the dragged stop at the pointer. The stop's own circle stays in the
-   * tiles until the drop's edit re-indexes them.
-   */
-  private moveDragMarker(lng: number, lat: number): void {
-    this.dragPosition = [lng, lat];
-    const data: GeoJSON.Feature = {
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: [lng, lat] },
-      properties: {},
-    };
-    const source = this.map.getSource(DRAG_STOP_SOURCE) as
-      GeoJSONSource | undefined;
-    if (source) {
-      source.setData(data);
-      return;
-    }
-    this.map.addSource(DRAG_STOP_SOURCE, { type: 'geojson', data });
-    this.map.addLayer({
-      id: DRAG_STOP_LAYER,
-      type: 'circle',
-      source: DRAG_STOP_SOURCE,
-      paint: {
-        'circle-radius': 7,
-        'circle-color': resolveThemeColor('--color-primary', '#3b82f6'),
-        'circle-stroke-color': '#ffffff',
-        'circle-stroke-width': 2,
-      },
-    });
-  }
-
-  private removeDragMarker(): void {
-    this.dragPosition = null;
-    if (this.map.getLayer(DRAG_STOP_LAYER)) {
-      this.map.removeLayer(DRAG_STOP_LAYER);
-    }
-    if (this.map.getSource(DRAG_STOP_SOURCE)) {
-      this.map.removeSource(DRAG_STOP_SOURCE);
-    }
   }
 
   /**
@@ -806,19 +765,11 @@ export class InteractionHandler {
    */
   public destroy(): void {
     // Reset state
-    this.isDragging = false;
-    this.draggedStopId = null;
     this.currentMode = MapMode.NAVIGATE;
     this.callbacks = {};
 
     // Remove event listeners
     this.map.off('click', this.handleMapClick);
-    this.map.off('mousedown', this.handleMouseDown);
-    this.map.off('mousemove', this.handleMouseMove);
-    this.map.off('mouseup', this.handleMouseUp);
-    this.map.off('touchstart', this.handleTouchStart);
-    this.map.off('touchmove', this.handleTouchMove);
-    this.map.off('touchend', this.handleTouchEnd);
 
     console.log('Interaction handler destroyed');
   }

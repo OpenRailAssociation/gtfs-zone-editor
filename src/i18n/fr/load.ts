@@ -53,6 +53,8 @@ export const load: Translation<typeof en> = {
   'files.extensions': 'Fichiers {origin}',
   'files.addExtension': 'Ajouter un fichier',
   'files.additional': 'Fichiers supplémentaires',
+  'files.rows_one': '{count} ligne',
+  'files.rows_other': '{count} lignes',
   'files.lines_one': '{count} ligne',
   'files.lines_other': '{count} lignes',
   'load.emptyCreated': 'Nouveau flux GTFS vide créé.',

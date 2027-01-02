@@ -42,14 +42,20 @@ import type {
   DiffEntry,
   DiffGroupEntity,
 } from './feed-diff';
+import type { DiffGeometry } from './diff-geometry';
+import type { StationRows } from 'gtfs-zone-web-common/gtfs/station/station-rows';
+import type { DiffFileEntity } from './diff-files';
+import type { DiffRowCursor, DiffRowPage } from './diff-rows';
+import type { DiffRevert, RevertRequest } from './diff-revert';
 import type { ExportFileSize } from './feed-export';
 import type { FeedState, NetworksMode } from './feed-log';
+import type { HolidayRegion } from '../utils/holidays';
+import type { ServiceCalendar } from '../utils/service-calendar';
 import { QUOTA_MESSAGE } from './quota';
 import { notify } from 'gtfs-zone-web-common/ui/notification-system';
 import { t } from '../i18n/messages';
 import type {
   Cond,
-  ExceptionBounds,
   FileTable,
   Moved,
   Persistence,
@@ -92,6 +98,13 @@ export interface FeedEditEvent {
 
 /** Non-table entries the main thread holds as text. */
 const MIRRORED_FILES: readonly string[] = ['locations.geojson'];
+
+/** Tables `serviceCalendar` reads. */
+const SERVICE_TABLES: readonly string[] = [
+  'calendar',
+  'calendar_dates',
+  'trips',
+];
 
 /** Tables are named as in the store (`stops`), never as files (`stops.txt`). */
 function assertStoreName(table: string): void {
@@ -136,7 +149,13 @@ export class EditorFeed {
 
   private feedListeners = new Set<() => void>();
   private editListeners = new Set<(e: FeedEditEvent) => void>();
+  private holidayRegionListeners = new Set<() => void>();
   private mirrorListeners = new Set<(c: MirrorChange | null) => void>();
+  /** `serviceCalendar` per side, until an edit or a swap can change it. */
+  private serviceCalendars = new Map<
+    'live' | 'reference',
+    Promise<ServiceCalendar>
+  >();
   private renameFollower: ((rename: PatchRename) => void) | null = null;
 
   // ===== Lifecycle =====
@@ -166,6 +185,11 @@ export class EditorFeed {
 
   get networksMode(): NetworksMode {
     return this.requireState().networksMode;
+  }
+
+  /** The region holidays are taken from; null follows the time zone. */
+  get holidayRegion(): HolidayRegion | null {
+    return this.requireState().holidayRegion ?? null;
   }
 
   /** feed_info.feed_version as imported; null without feed_info. */
@@ -400,9 +424,27 @@ export class EditorFeed {
     return out;
   }
 
-  /** calendar_dates date bounds per service_id (built in the worker). */
-  exceptionBounds(): Promise<Record<string, ExceptionBounds>> {
-    return this.requireClient().call('exceptionBounds');
+  /**
+   * Every service's dates and trip count, read once until an edit touches
+   * them. `reference` is the diff reference, with renamed services under
+   * their live ids; it throws while none is open. Callers share the result:
+   * do not write to it.
+   */
+  serviceCalendar(
+    side: 'live' | 'reference' = 'live'
+  ): Promise<ServiceCalendar> {
+    let calendar = this.serviceCalendars.get(side);
+    if (!calendar) {
+      const read = this.requireClient().call('serviceCalendar', side);
+      read.catch(() => {
+        if (this.serviceCalendars.get(side) === read) {
+          this.serviceCalendars.delete(side);
+        }
+      });
+      this.serviceCalendars.set(side, read);
+      calendar = read;
+    }
+    return calendar;
   }
 
   /** Point and trip counts of every shape (built in the worker). */
@@ -567,6 +609,7 @@ export class EditorFeed {
       reportIfQuota(err);
       throw err;
     });
+    this.serviceCalendars.delete('reference');
     if (this.client === client) {
       this.referenceLoaded = true;
       console.log('[EditorFeed] reference open');
@@ -585,9 +628,65 @@ export class EditorFeed {
       return;
     }
     await client.call('closeReference');
+    this.serviceCalendars.delete('reference');
     if (this.client === client) {
       this.referenceLoaded = false;
       console.log('[EditorFeed] reference closed');
+    }
+  }
+
+  /** False when an earlier version did not keep the feed as imported. */
+  get hasImportReference(): boolean {
+    return Boolean(this.feedState?.referenceName);
+  }
+
+  /** Label of the reference compared with; null when it is the import. */
+  get referenceLabel(): string | null {
+    return this.feedState?.compare?.label ?? null;
+  }
+
+  /**
+   * Compare with reference file `name` instead (see `setReference`). Drops
+   * the open reference and diff; call `openReference` to load the new one.
+   */
+  async setReference(
+    name: string,
+    label: string,
+    bytes: number
+  ): Promise<void> {
+    const client = this.requireClient();
+    await client
+      .call('setReference', name, label, bytes)
+      .catch((err: unknown) => {
+        reportIfQuota(err);
+        throw err;
+      })
+      .finally(() => this.serviceCalendars.delete('reference'));
+    if (this.client === client) {
+      this.requireState().compare = { name, label, bytes };
+      this.referenceLoaded = false;
+      console.log(`[EditorFeed] comparing with ${label}`);
+    }
+  }
+
+  /** Compare with the import again (see `clearReference`). */
+  async clearReference(): Promise<void> {
+    const client = this.requireClient();
+    if (!this.requireState().compare) {
+      console.log('[EditorFeed] already comparing with the import');
+      return;
+    }
+    await client
+      .call('clearReference')
+      .catch((err: unknown) => {
+        reportIfQuota(err);
+        throw err;
+      })
+      .finally(() => this.serviceCalendars.delete('reference'));
+    if (this.client === client) {
+      this.requireState().compare = null;
+      this.referenceLoaded = false;
+      console.log('[EditorFeed] comparing with the import');
     }
   }
 
@@ -606,6 +705,19 @@ export class EditorFeed {
   }
 
   /**
+   * Differing rows of `table` with both sides, at most `limit` from `cursor`
+   * (null: the start), the removed ones last. A cursor holds until the next
+   * edit.
+   */
+  diffRows(
+    table: string,
+    cursor: DiffRowCursor | null,
+    limit: number
+  ): Promise<DiffRowPage> {
+    return this.requireClient().call('diffRows', table, cursor, limit);
+  }
+
+  /**
    * One differing row with its reference and live rows; null when unchanged.
    * For stop_times, `key` is a trip_id and the entity holds the trip's rows.
    */
@@ -614,6 +726,46 @@ export class EditorFeed {
     key: string
   ): Promise<DiffEntity | DiffGroupEntity | null> {
     return this.requireClient().call('diffEntity', table, key);
+  }
+
+  /**
+   * The ops that revert one diff entry (or `fields` of it) to the reference,
+   * with its label, a rename to take back, and the parent and child entries
+   * restored or available; null when the entry is not in the diff. Send the
+   * ops with `apply`.
+   */
+  diffRevert(req: RevertRequest): Promise<DiffRevert | null> {
+    return this.requireClient().call('diffRevert', req);
+  }
+
+  /** The differing entities of `keys` in one call; unchanged keys are left out. */
+  diffEntities(
+    table: string,
+    keys: string[]
+  ): Promise<(DiffEntity | DiffGroupEntity)[]> {
+    return this.requireClient().call('diffEntities', table, keys);
+  }
+
+  /**
+   * One differing entry of non-table file `name`: both texts for the whole
+   * file (key `WHOLE_FILE`), or both features of a `locations.geojson`
+   * feature id; null when unchanged.
+   */
+  diffFileEntity(name: string, key: string): Promise<DiffFileEntity | null> {
+    return this.requireClient().call('diffFileEntity', name, key);
+  }
+
+  /**
+   * GeoJSON of what differs on the map: stops, shapes, and stop lists of
+   * trips without a shape. Unchanged elements are left out.
+   */
+  diffGeometry(): Promise<DiffGeometry> {
+    return this.requireClient().call('diffGeometry');
+  }
+
+  /** The rows of one station of the reference; null when it has none. */
+  referenceStation(station_id: string): Promise<StationRows | null> {
+    return this.requireClient().call('referenceStation', station_id);
   }
 
   history(): Promise<(FeedPatchRecord & { applied: boolean })[]> {
@@ -657,10 +809,12 @@ export class EditorFeed {
   async edit(patch: FeedPatch): Promise<void> {
     const client = this.requireClient();
     const versions = await client.call('edit', patch).catch((err: unknown) => {
+      this.serviceCalendars.clear();
       reportIfQuota(err);
       throw err;
     });
     const targets = patchTargets(patch);
+    this.dropServiceCalendars(targets.tables);
     await this.refreshFiles(client, targets.files);
     if (this.client !== client) {
       return;
@@ -693,36 +847,49 @@ export class EditorFeed {
   /** Replace (or with null remove) a non-table entry, as one undo step. */
   async editFile(name: string, text: string | null): Promise<void> {
     const client = this.requireClient();
-    const before = this.currentVersions.current;
-    const versions = await client
+    const { versions, patch } = await client
       .call('editFile', name, text)
       .catch((err: unknown) => {
         reportIfQuota(err);
         throw err;
       });
-    if (this.client !== client || versions.current === before) {
+    if (this.client !== client || !patch) {
       return;
     }
     if (MIRRORED_FILES.includes(name)) {
       this.setFile(name, text);
     }
     this.currentVersions = versions;
-    this.emitEdit({ kind: 'change', versions, tables: [], files: [name] });
+    this.emitEdit({
+      kind: 'change',
+      versions,
+      tables: [],
+      files: [name],
+      patch,
+    });
+  }
+
+  /**
+   * Resolves once every edit already sent is saved: the worker runs calls one
+   * at a time, in order. Await it before a reload.
+   */
+  async settled(): Promise<void> {
+    await this.requireClient().call('byKeys', 'agency', []);
   }
 
   async undo(): Promise<void> {
     const client = this.requireClient();
-    await this.applyMove(client, 'undo', await client.call('undo'));
+    await this.applyMove(client, 'undo', client.call('undo'));
   }
 
   async redo(): Promise<void> {
     const client = this.requireClient();
-    await this.applyMove(client, 'redo', await client.call('redo'));
+    await this.applyMove(client, 'redo', client.call('redo'));
   }
 
   async jumpTo(version: number): Promise<void> {
     const client = this.requireClient();
-    await this.applyMove(client, 'jump', await client.call('jumpTo', version));
+    await this.applyMove(client, 'jump', client.call('jumpTo', version));
   }
 
   async setNetworksMode(mode: NetworksMode): Promise<void> {
@@ -741,16 +908,46 @@ export class EditorFeed {
     }
   }
 
+  /** Kept in this browser with the feed's state, never in the GTFS. */
+  async setHolidayRegion(region: HolidayRegion | null): Promise<void> {
+    const client = this.requireClient();
+    await client.call('setHolidayRegion', region);
+    if (this.client === client) {
+      this.requireState().holidayRegion = region;
+      console.log(
+        `[EditorFeed] holidays of ${region ? [region.country, region.state].filter(Boolean).join('-') : 'the time zone'}`
+      );
+      for (const listener of this.holidayRegionListeners) {
+        try {
+          listener();
+        } catch (err) {
+          console.error('[EditorFeed] holiday region listener threw:', err);
+        }
+      }
+    }
+  }
+
+  /** Subscribe to the holiday region being changed. Returns an unsubscribe. */
+  onHolidayRegionChanged(listener: () => void): () => void {
+    this.holidayRegionListeners.add(listener);
+    return () => this.holidayRegionListeners.delete(listener);
+  }
+
   // ===== Internals =====
 
   private async applyMove(
     client: FeedClient,
     kind: 'undo' | 'redo' | 'jump',
-    moved: Moved | null
+    move: Promise<Moved | null>
   ): Promise<void> {
+    const moved = await move.catch((err: unknown) => {
+      this.serviceCalendars.clear();
+      throw err;
+    });
     if (!moved || this.client !== client) {
       return;
     }
+    this.dropServiceCalendars(moved.tables);
     await this.refreshFiles(client, moved.files);
     if (this.client !== client) {
       return;
@@ -865,6 +1062,20 @@ export class EditorFeed {
   private dropCaches(): void {
     this.rowsCache.clear();
     this.keyIndex.clear();
+    this.serviceCalendars.clear();
+  }
+
+  /**
+   * Drop what an edit of `tables` can change. An edit of any table can pair a
+   * renamed service or part it again, which re-keys the reference side. A
+   * failed edit drops both sides instead: a read made before the worker took
+   * the edit back holds it.
+   */
+  private dropServiceCalendars(tables: string[]): void {
+    this.serviceCalendars.delete('reference');
+    if (tables.some((table) => SERVICE_TABLES.includes(table))) {
+      this.serviceCalendars.delete('live');
+    }
   }
 
   private requireClient(): FeedClient {

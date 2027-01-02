@@ -13,10 +13,12 @@ import { CellComparer, presentColumns } from './diff-cells';
 import type { RenameMaps } from './diff-renames';
 import {
   GroupComparer,
+  GroupPresence,
   columnsOf,
   emptyResult,
   oneSided,
   oneSidedColumns,
+  pairBySequence,
   pairEntry,
   type GroupComparison,
   type GroupIds,
@@ -47,6 +49,24 @@ export function presentShapeColumns(s: ReferenceStore): Set<string> {
   return present;
 }
 
+/** Per shape of `ids`, the columns with a value in any of its points. */
+export function* shapeColumns(
+  s: ReferenceStore,
+  ids: Iterable<string>
+): Iterable<[string, Set<string>]> {
+  for (const id of ids) {
+    yield [id, presentColumns(rowsOf(s, id))];
+  }
+}
+
+function comparer(cols: string[], maps: RenameMaps): GroupComparer {
+  return new GroupComparer(
+    new CellComparer(TABLE, cols, maps),
+    SEQ,
+    pairBySequence(TABLE, SEQ)
+  );
+}
+
 /** Diff every shape of the reference against `live`. */
 export function diffShapes(
   ref: ReferenceStore,
@@ -60,13 +80,19 @@ export function diffShapes(
     return out;
   }
   const cols = columnsOf(ref, live, TABLE);
-  const cmp = new GroupComparer(new CellComparer(TABLE, cols, maps), SEQ);
+  const cmp = comparer(cols, maps);
   const presentA = new Set<string>();
   const presentB = new Set<string>();
+  const perShape = new GroupPresence();
   const addPresent = (present: Set<string>, rows: Row[]): void => {
     for (const col of presentColumns(rows)) {
       present.add(col);
     }
+  };
+  const addLive = (id: string, rows: Row[]): void => {
+    const cols = presentColumns(rows);
+    perShape.set(id, cols);
+    cols.forEach((col) => presentB.add(col));
   };
   const inB = new Set(idsB);
   const paired = new Set<string>();
@@ -81,7 +107,7 @@ export function diffShapes(
     }
     paired.add(idB);
     const b = live.shapeRows(idB);
-    addPresent(presentB, b);
+    addLive(idB, b);
     const c = cmp.compare(a, b);
     repeats += c.repeats;
     const entry = pairEntry(c, idA === idB ? null : idA, SHAPE_ID);
@@ -92,7 +118,7 @@ export function diffShapes(
   for (const idB of idsB) {
     if (!paired.has(idB)) {
       const b = live.shapeRows(idB);
-      addPresent(presentB, b);
+      addLive(idB, b);
       out.entries.set(idB, oneSided('added', b.length));
     }
   }
@@ -100,6 +126,8 @@ export function diffShapes(
   if (idsA.length > 0 && idsB.length > 0) {
     oneSidedColumns(out, cols, presentA, presentB);
   }
+  out.refPresent = presentA;
+  out.live = perShape;
   if (repeats > 0) {
     console.warn(
       `[FeedDiff] shapes: ${repeats} point(s) repeat a shape_pt_sequence of their shape; they show as added or removed`
@@ -115,8 +143,7 @@ export function shapeGroup(
   ids: GroupIds,
   maps: RenameMaps
 ): GroupComparison {
-  const cmp = new CellComparer(TABLE, columnsOf(ref, live, TABLE), maps);
-  return new GroupComparer(cmp, SEQ).compare(
+  return comparer(columnsOf(ref, live, TABLE), maps).compare(
     rowsOf(ref, ids.ref),
     rowsOf(live, ids.live)
   );

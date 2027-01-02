@@ -1,3 +1,4 @@
+import type { EditorFeed } from '../feed/editor-feed';
 import {
   timetableModalState,
   type PageState,
@@ -156,6 +157,29 @@ export function dropTripInState(
       modal.direction_id
     ),
   };
+}
+
+/**
+ * Whether nothing in the feed names the service a timetable shows any more: no
+ * calendar row, no exception and no trip of its route. Such a timetable has
+ * nothing to show and nothing to add a trip to.
+ */
+export async function timetableServiceGone(
+  feed: Pick<EditorFeed, 'byKey' | 'where'>,
+  { route_id, service_id }: TimetableKey
+): Promise<boolean> {
+  const ofService = { col: 'service_id', eq: service_id };
+  if (
+    feed.byKey('calendar', service_id) ||
+    (await feed.where('calendar_dates', [ofService])).length > 0
+  ) {
+    return false;
+  }
+  const trips = await feed.where('trips', [
+    ofService,
+    { col: 'route_id', eq: route_id },
+  ]);
+  return trips.length === 0;
 }
 
 /** The route, service and direction a timetable shows. */

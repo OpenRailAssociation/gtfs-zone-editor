@@ -48,6 +48,8 @@ export const load = {
   'files.extensions': '{origin} files',
   'files.addExtension': 'Add a file',
   'files.additional': 'Additional Files',
+  'files.rows_one': '{count} row',
+  'files.rows_other': '{count} rows',
   'files.lines_one': '{count} line',
   'files.lines_other': '{count} lines',
   'load.emptyCreated': 'New empty GTFS feed created.',

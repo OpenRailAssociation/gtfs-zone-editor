@@ -9,6 +9,46 @@ import { PageStateManager, initPageStateManager } from './page-state-manager';
 import { buildBreadcrumbs } from './breadcrumbs';
 import type { EditorFeed } from '../feed/editor-feed';
 import { getZoneFeature } from './zone-store';
+import { diffInParams } from '../utils/diff-mode';
+import { keepRestoredPage } from '../utils/removed-page';
+import type { PageLocation } from '../types/page-state';
+
+/** Whether the row a page shows is in the live feed. */
+export async function pageRowExists(
+  feed: EditorFeed,
+  state: PageLocation
+): Promise<boolean> {
+  switch (state.type) {
+    case 'route':
+      return feed.byKey('routes', state.route_id) !== null;
+    case 'stop':
+      return feed.byKey('stops', state.stop_id) !== null;
+    case 'agency':
+      return feed.byKey('agency', state.agency_id) !== null;
+    case 'service':
+      return (
+        feed.byKey('calendar', state.service_id) !== null ||
+        (await feed.findOne(
+          'calendar_dates',
+          'service_id',
+          state.service_id
+        )) !== null
+      );
+    case 'pathway':
+      return feed.byKey('pathways', state.pathway_id) !== null;
+    case 'zone':
+      return getZoneFeature(feed, state.location_id) !== null;
+    case 'location_group':
+      return feed.byKey('location_groups', state.location_group_id) !== null;
+    case 'shape':
+      return (
+        (await feed.findOne('shapes', 'shape_id', state.shape_id)) !== null
+      );
+    case 'home':
+    case 'removed':
+      return true;
+  }
+}
 
 /**
  * Initialize the page state system with GTFS integration
@@ -28,33 +68,11 @@ export function initializePageStateWithGTFS(
     if (!feed.isOpen) {
       return state.type === 'home';
     }
-    switch (state.type) {
-      case 'route':
-        return feed.byKey('routes', state.route_id) !== null;
-      case 'stop':
-        return feed.byKey('stops', state.stop_id) !== null;
-      case 'agency':
-        return feed.byKey('agency', state.agency_id) !== null;
-      case 'service':
-        return (
-          feed.byKey('calendar', state.service_id) !== null ||
-          (await feed.findOne(
-            'calendar_dates',
-            'service_id',
-            state.service_id
-          )) !== null
-        );
-      case 'zone':
-        return getZoneFeature(feed, state.location_id) !== null;
-      case 'location_group':
-        return feed.byKey('location_groups', state.location_group_id) !== null;
-      case 'shape':
-        return (
-          (await feed.findOne('shapes', 'shape_id', state.shape_id)) !== null
-        );
-      default:
-        return true;
-    }
+    return keepRestoredPage(
+      state,
+      await pageRowExists(feed, state),
+      diffInParams(new URLSearchParams(pageStateManager.getFeedParams()))
+    );
   });
 
   return pageStateManager;

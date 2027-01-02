@@ -4,17 +4,18 @@ import type { help as en } from '../en/help';
 /** Guide pages, in German. */
 export const help: Translation<typeof en> = {
   'help.welcome.label': 'Willkommen',
-  'help.welcome.title': 'GTFS-Feed laden, bearbeiten und exportieren',
+  'help.welcome.title':
+    'GTFS-Haltestellen, Fahrpläne, Tarife und Wege in Stationen bearbeiten',
   'help.intro':
-    'edit.gtfs.zone ist ein browserbasierter Editor für GTFS-Fahrplandaten. Alle Daten bleiben in Ihrem Browser. Kein Server, kein Konto nötig.',
+    'edit.gtfs.zone ist ein browserbasierter Editor für GTFS-Fahrplandaten. Ihr Feed bleibt in Ihrem Browser, kein Konto nötig. Die Karte und was um den Feed herum gezeigt wird, kommen von Servern, die das betrachtete Gebiet sehen.',
   'help.welcome.load': 'Feed laden',
   'help.welcome.loadText': 'Von einer URL oder aus einer lokalen Datei.',
   'help.welcome.edit': 'Jede Tabelle bearbeiten',
   'help.welcome.editText':
-    'Verkehrsunternehmen, Linien, Haltestellen, Fahrten und jede andere Datei.',
-  'help.welcome.place': 'Haltestellen auf der Karte setzen',
+    'Fahrpläne, Linienverläufe, Tarife und jede andere Datei.',
+  'help.welcome.place': 'Haltestellen und Stationen auf der Karte',
   'help.welcome.placeText':
-    'Haltestellen direkt auf der Karte hinzufügen und platzieren.',
+    'Haltestellen setzen und Bahnsteige mit Wegen verbinden.',
   'help.welcome.check': 'Feed prüfen',
   'help.welcome.checkText':
     'Laufende Validierung gegen die GTFS-Spezifikation.',
@@ -32,7 +33,7 @@ export const help: Translation<typeof en> = {
   'help.new.feedInfo': 'Feed-Informationen ausfüllen',
   'help.new.agency': 'Verkehrsunternehmen hinzufügen',
   'help.new.services': 'Einige Services hinzufügen',
-  'help.new.servicesText': 'Die Tage, an denen der Service verkehrt.',
+  'help.new.servicesText': 'Die Tage, an denen der Service aktiv ist.',
   'help.new.routes': 'Linien unter dem Verkehrsunternehmen hinzufügen',
   'help.new.trip': 'Eine Linie mit einem Service verbinden',
   'help.new.tripText': 'Dazu legen Sie eine Fahrt an.',
@@ -146,6 +147,9 @@ export const help: Translation<typeof en> = {
     'einen GTFS-Realtime-Feed auf einer Live-Karte verfolgen',
   'help.about.validatorCredit':
     'Viele Prüfregeln stammen aus dem {link} (Apache-2.0).',
+  'help.about.holidaysCredit':
+    'Feiertage stammen aus {link} (Code ISC, Daten {license}, {sources}).',
+  'help.about.holidaysSources': 'Wikipedia und weitere Quellen',
   'help.mapKey.label': 'Legende',
   'help.mapKey.title': 'Die Kartensymbole lesen',
   'help.mapKey.unlocated': 'Knoten ohne Standort',

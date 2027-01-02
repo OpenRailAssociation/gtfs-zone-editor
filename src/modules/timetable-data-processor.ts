@@ -48,6 +48,8 @@ export interface EditableStopTime {
   /** Set only when `ref.kind === 'stop'`, for the edit path. */
   stop_id?: string;
   stop_sequence: string;
+  /** Its index among the trip's rows, in trip order. */
+  row: number;
   arrival_time: string | null;
   departure_time: string | null;
   isSkipped: boolean;
@@ -141,6 +143,8 @@ export interface TimetableData {
   showArrivalDeparture?: boolean; // Whether to show separate arrival/departure columns
   sequence?: RouteSequence;
   graph?: RouteGraph;
+  /** The stop's topmost parent_station, the station the strip folds it into. */
+  stationRoot?: (stop_id: string) => string;
 }
 
 /**
@@ -292,6 +296,7 @@ export class TimetableDataProcessor {
       directionName,
       sequence,
       graph,
+      stationRoot: (stop_id) => source.stationRoot(stop_id),
     };
   }
 
@@ -300,9 +305,9 @@ export class TimetableDataProcessor {
    * order, sorted by first departure time.
    *
    * `sequence.positionOf(trip_id, i)` maps the i-th entry of the trip's own
-   * sorted stop_times to its row on the strip. That index space is the same
-   * one `GTFSRouteSource.stopTimesForTrip` sorts into internally, so walking
-   * `stop_times` sorted the same way here keeps the two aligned.
+   * sorted stop_times to its row on the strip. That index space is the store's
+   * trip order, which `GTFSRouteSource.stopTimesForTrip` keeps too, so walking
+   * `stop_times` as read keeps the two aligned.
    *
    * @param trips - Trips to align, already filtered to route/service/direction
    * @param sequence - The route's canonical stop order
@@ -332,10 +337,8 @@ export class TimetableDataProcessor {
     });
 
     const tripsWithStopTimes = trips.map((trip) => {
-      const stopTimes = (byTrip.get(trip.trip_id) ?? []).sort(
-        (a, b) =>
-          parseInt(String(a.stop_sequence)) - parseInt(String(b.stop_sequence))
-      );
+      // In trip order: the store sorts them, numberless rows last.
+      const stopTimes = byTrip.get(trip.trip_id) ?? [];
       const first = stopTimes[0];
       const last = stopTimes[stopTimes.length - 1];
       const firstDepartureTime =
@@ -459,6 +462,7 @@ export class TimetableDataProcessor {
           ref,
           stop_id: ref.kind === 'stop' ? ref.id : undefined,
           stop_sequence: String(st.stop_sequence),
+          row: inputPosition,
           arrival_time: arrival_time,
           departure_time: departure_time,
           isSkipped: false,

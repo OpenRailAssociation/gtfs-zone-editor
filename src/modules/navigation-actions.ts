@@ -16,6 +16,14 @@ import {
   ModalTransient,
   getModalRouter,
 } from 'gtfs-zone-web-common/ui/modal-router';
+import type { TransferConnection } from '../utils/transfer-stops';
+
+declare module 'gtfs-zone-web-common/ui/modal-router' {
+  interface ModalTransient {
+    /** The two stops whose transfers the transfers modal scrolls to. */
+    connection?: TransferConnection;
+  }
+}
 
 /**
  * Navigate to home page (agencies list)

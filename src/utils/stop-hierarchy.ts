@@ -21,7 +21,7 @@ const MAX_DEPTH = 3;
  * id is known and the array is empty.
  */
 export function collectDescendantStops(
-  feed: EditorFeed,
+  feed: Pick<EditorFeed, 'byKey' | 'table'>,
   stop_id: string
 ): FeedRow[] {
   const root = feed.byKey('stops', stop_id);
