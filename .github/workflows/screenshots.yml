@@ -17,6 +17,8 @@ jobs:
     uses: gtfs-zone/.github/.github/workflows/screenshots.yml@b141579408cd2578acb0b10e5b9e92863b399ea6 # main
     with:
       app: edit
+      # Must match the @playwright/test version in pnpm-lock.yaml.
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
     secrets:
       # Unset: Argos falls back to its GitHub App.
       argos-token: ${{ secrets.ARGOS_TOKEN }}
